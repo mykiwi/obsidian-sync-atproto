@@ -13,6 +13,7 @@ export default defineConfig({
   },
   test: {
     include: ["tests/**/*.test.ts"],
+    globalSetup: "./tools/test-setup.mjs",
     testTimeout: 120_000,
     hookTimeout: 120_000,
   },

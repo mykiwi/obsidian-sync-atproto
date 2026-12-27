@@ -8,44 +8,32 @@ lockfile = true
 [env]
 _.path = ["{{config_root}}/node_modules/.bin"]
 
-[vars]
-# Node modules are not external: a dependency that needs one breaks the build
-# here, and not the plugin on iOS and Android.
-bundle = "esbuild src/main.ts --bundle --format=cjs --platform=browser --target=es2021 --external:obsidian --external:electron --external:@codemirror/* --external:@lezer/* --outfile=dist/main.js"
-
 [tasks.install]
 description = "Install the npm packages"
 run = "pnpm install"
 sources = ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml"]
-outputs = ["node_modules/.modules.yaml"]
+outputs = { auto = true }
 
 [tasks.lexicons]
 description = "Generate the TypeScript of the lexicons in lexicons/"
 depends = ["install"]
 run = "lex build --lexicons ./lexicons --out ./src/lexicons --clear --index-file"
-
-[tasks.manifest]
-description = "Copy the manifest next to the bundle"
-run = "mkdir -p dist && cp manifest.json dist/"
+sources = ["lexicons/**/*.json", "package.json"]
+outputs = ["src/lexicons/index.ts"]
 
 [tasks.vault]
 description = "Create the test vault in vault/, with the plugin linked"
-run = "mkdir -p vault/.obsidian/plugins && ln -sfn ../../../dist vault/.obsidian/plugins/atproto"
+run = "mkdir -p dist-dev vault/.obsidian/plugins && ln -sfn ../../../dist-dev vault/.obsidian/plugins/atproto"
 
 [tasks.dev]
 description = "Rebuild the plugin in the test vault at each change"
-depends = ["lexicons", "manifest", "vault"]
-run = "{{vars.bundle}} --sourcemap=inline --watch=forever"
-
-[tasks."dev:build"]
-description = "Build the plugin for the test vault, in dist-dev/"
-depends = ["lexicons"]
-run = "esbuild src/main.ts --bundle --format=cjs --platform=browser --target=es2021 --external:obsidian --external:electron --external:@codemirror/* --external:@lezer/* --outfile=dist-dev/main.js --sourcemap=inline && mkdir -p dist-dev && cp manifest.json styles.css dist-dev/"
+depends = ["lexicons", "vault"]
+run = "node tools/build.mjs dev"
 
 [tasks.build]
 description = "Build the plugin for a release, in dist/"
-depends = ["lexicons", "manifest"]
-run = "{{vars.bundle}} --minify && cp styles.css dist/"
+depends = ["lexicons"]
+run = "node tools/build.mjs release"
 
 [tasks.format]
 description = "Format the files"
@@ -62,7 +50,7 @@ run = "eslint --max-warnings 0 ."
 
 [tasks."check:types"]
 depends = ["lexicons"]
-run = "tsc"
+run = ["tsc", "tsc -p tools"]
 
 [tasks."check:test"]
 depends = ["lexicons"]

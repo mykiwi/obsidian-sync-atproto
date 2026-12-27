@@ -8,6 +8,7 @@ export default defineConfig(
     ".claude",
     "dist",
     "dist-dev",
+    "dist-site",
     "vault",
     "src/lexicons",
     "eslint.config.mjs",
@@ -32,7 +33,7 @@ export default defineConfig(
     rules: { "no-restricted-globals": "off" },
   },
   {
-    files: ["src/**/*.ts", "tests/**/*.ts"],
+    files: ["src/**/*.ts", "tests/**/*.ts", "tools/**/*.mjs"],
     plugins: { jsdoc },
     settings: {
       jsdoc: {
@@ -161,6 +162,29 @@ export default defineConfig(
       ],
       "no-inline-comments": "error",
       "no-warning-comments": "error",
+    },
+  },
+  {
+    // The tools are programs for Node, and never a part of the plugin. Their
+    // comments hold their types, which `tsc` checks.
+    files: ["tools/**/*.mjs"],
+    languageOptions: {
+      globals: globals.node,
+      parserOptions: { projectService: false },
+    },
+    rules: {
+      // These are for code that runs in the application.
+      "no-console": "off",
+      "no-unsanitized/method": "off",
+      "obsidianmd/no-nodejs-modules": "off",
+      "obsidianmd/prefer-active-doc": "off",
+      "obsidianmd/rule-custom-message": "off",
+      "jsdoc/no-types": "off",
+      "jsdoc/check-tag-names": ["error", { typed: false }],
+      "jsdoc/check-types": "error",
+      "jsdoc/valid-types": "error",
+      "jsdoc/require-param-type": "error",
+      "jsdoc/require-returns-type": "error",
     },
   },
   {
