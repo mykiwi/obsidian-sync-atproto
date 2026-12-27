@@ -580,8 +580,14 @@ export class Users {
     }
     const hash = this.model.know(file.bytes);
     this.model.untrashed.add(`${actor.name} ${hash}`);
-    // During a reconstruction, an old content only says that the device is late.
-    if (actor.device.engine.state.get("firstDone")) {
+    // During a reconstruction, an old content only says that the device is late,
+    // when the file was there from the start.
+    const { state } = actor.device.engine;
+    const initial = state.get("initial");
+    if (
+      state.get("firstDone") ||
+      (initial !== undefined && !initial.includes(file.path))
+    ) {
       for (const removal of actor.binned.get(file) ?? []) {
         removal.undone = true;
         actor.fresh.push(removal);

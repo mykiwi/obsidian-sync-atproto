@@ -348,6 +348,7 @@ export class SyncEngine {
       same: 0,
       update: 0,
       both: 0,
+      tooLarge: 0,
     };
     const known = new Set(index.keys());
     for (const [path, match] of matchUntracked(context, found.untracked)) {
@@ -358,6 +359,7 @@ export class SyncEngine {
       }
       const { size } = found.untracked.get(path)!;
       if (size > settings.maxSize) {
+        preview.tooLarge += 1;
         continue;
       }
       preview.send += 1;
@@ -375,10 +377,13 @@ export class SyncEngine {
       if (
         !known.has(file) &&
         hash !== null &&
-        size <= settings.maxSize &&
         ignoredPath(context, path) === null &&
         vault.nameProblem(path) === null
       ) {
+        if (size > settings.maxSize) {
+          preview.tooLarge += 1;
+          continue;
+        }
         preview.receive += 1;
         preview.receiveBytes += size;
       }
@@ -387,21 +392,25 @@ export class SyncEngine {
   }
 
   /**
-   * Count the files of this disk whose last state is not in the journal.
+   * Count the files of this disk whose last state may not be in the journal.
+   *
+   * A file that cannot be read or compared counts: nothing says that its last
+   * state left. The next cycle still has everything to see, renames included.
    *
    * @returns The number of files, deletions included.
    */
   async unsent(): Promise<number> {
-    const { context } = this;
-    const { tracked, untracked } = await scan(context);
-    let count = 0;
+    const context = { ...this.context, state: this.context.state.fork() };
+    const { tracked, untracked, unreadable } = await scan(context);
+    let count = unreadable.length;
     for (const [file, disk] of tracked) {
       const entry = context.state.index.get(file)!;
-      if (
-        disk.kind === "deleted" ||
+      const isSent =
+        disk.kind === "excluded" ||
         (disk.kind === "present" &&
-          (disk.renamed || disk.file.hash !== entry.hash))
-      ) {
+          !disk.renamed &&
+          disk.file.hash === entry.hash);
+      if (!isSent) {
         count += 1;
       }
     }
@@ -587,7 +596,11 @@ export class SyncEngine {
       value: undefined,
     }));
     if (compared && state.get("firstDone") !== true) {
-      writes.push(setMeta("firstDone", true), setMeta("keepLocal", undefined));
+      writes.push(
+        setMeta("firstDone", true),
+        setMeta("initial", undefined),
+        setMeta("keepLocal", undefined),
+      );
     }
     await state.save(writes);
   }
@@ -618,17 +631,22 @@ export class SyncEngine {
     let failures = 0;
     let thawed = false;
     const versions = new Map<string, number>();
+    const gone = new Set<string>();
     for (;;) {
       context.check();
       const plan = await planner.plan();
       const { keys } = plan;
-      const units = plan.units.filter((unit) => !this.putOff.has(nameOf(unit)));
+      const units = plan.units.filter((unit) => {
+        const name = nameOf(unit);
+        return !this.putOff.has(name) && !gone.has(name);
+      });
       if (units.length === 0) {
         paused ??= [...this.putOff.values()].pop() ?? planner.failure;
         if (paused) {
           throw paused;
         }
-        return thawed;
+        // The next cycle sees the files that changed under our eyes.
+        return thawed || gone.size > 0;
       }
       if (refusals >= MAX_REFUSALS) {
         return true;
@@ -684,8 +702,20 @@ export class SyncEngine {
         await planner.prepare();
         continue;
       }
+      for (const unit of batch.gone) {
+        gone.add(nameOf(unit));
+      }
+      for (const { file, localPath } of batch.unreadable) {
+        planner.markUnreadable(file, localPath);
+      }
+      if (batch.unreadable.length > 0) {
+        await planner.prepare();
+      }
       if (batch.units.length === 0) {
-        // The files changed under our eyes: the next cycle sees them.
+        if (batch.gone.length + batch.unreadable.length > 0) {
+          // The other files do not wait for these ones.
+          continue;
+        }
         return true;
       }
       const { writes, items, requests } = batch;

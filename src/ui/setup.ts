@@ -556,6 +556,8 @@ class SetupModal extends TaskModal {
           `${plural(preview.update, "file")} modified, renamed or deleted here, as on your other devices.`,
         preview.both > 0 &&
           `${plural(preview.both, "file")} different on both sides. Both versions are kept, one of them as a conflict copy.`,
+        preview.tooLarge > 0 &&
+          `${plural(preview.tooLarge, "file")} larger than the maximum size of your settings. ${preview.tooLarge === 1 ? "It stays where it is." : "They stay where they are."}`,
       ].filter((line): line is string => line !== false);
     });
     if (this.isClosed) {

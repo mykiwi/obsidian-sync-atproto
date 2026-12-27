@@ -407,6 +407,7 @@ describe("setup assistant", () => {
         same: 40,
         update: 2,
         both: 1,
+        tooLarge: 0,
       };
       await choose();
       const release = model.hold("setup.preview");
@@ -428,6 +429,17 @@ describe("setup assistant", () => {
       expect(lines[4]).toContain("1 file different on both sides.");
       expect(buttons(front())).toEqual(["Start", "Back", "Cancel"]);
       expect(model.callsOf("setup.start")).toEqual([]);
+    });
+
+    test.each([
+      [1, "1 file larger than the maximum size", "It stays where it is."],
+      [2, "2 files larger than the maximum size", "They stay where they are."],
+    ])("tells that %i too large stays apart", async (count, what, then) => {
+      model.expected = { ...model.expected, tooLarge: count };
+      await choose();
+      await click("Continue");
+      expect(said()).toContain(`${what} of your settings. ${then}`);
+      expect(said()).not.toContain("There is no file to send");
     });
 
     test("a preview that fails can be tried again", async () => {

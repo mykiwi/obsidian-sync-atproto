@@ -122,6 +122,7 @@ export class FakeModel implements AppModel {
     same: 0,
     update: 0,
     both: 0,
+    tooLarge: 0,
   };
 
   /**

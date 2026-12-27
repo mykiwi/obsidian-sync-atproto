@@ -7,6 +7,7 @@ import type {
 import { contentHash } from "../format/commit.js";
 import { isExcluded, isHidden } from "../format/paths.js";
 import type { SyncContext } from "./context.js";
+import { setMeta } from "./state.js";
 
 /**
  * The precision that a file date may have, in milliseconds.
@@ -162,14 +163,11 @@ export async function readDisk(
  * Apply the renames and deletions seen in Obsidian to the index.
  *
  * @param context The context of the cycle.
- * @returns The files that an event deleted, and the ones it moved.
+ * @returns The files that an event deleted.
  */
-async function applyEvents(
-  context: SyncContext,
-): Promise<{ deleted: Set<string>; renamed: Set<string> }> {
+async function applyEvents(context: SyncContext): Promise<Set<string>> {
   const { state } = context;
   const deleted = new Set<string>();
-  const renamed = new Set<string>();
   const byPath = new Map<string, IndexEntry>();
   for (const entry of state.index.values()) {
     byPath.set(entry.localPath, entry);
@@ -187,11 +185,11 @@ async function applyEvents(
     }
     const entry = byPath.get(event.from);
     if (entry) {
-      const next = { ...entry, localPath: event.to };
+      // The event is forgotten below: a later scan has to know of it too.
+      const next = { ...entry, localPath: event.to, renamed: true as const };
       byPath.delete(event.from);
       byPath.set(event.to, next);
       moved.set(entry.file, next);
-      renamed.add(entry.file);
       deleted.delete(entry.file);
     }
   }
@@ -199,7 +197,7 @@ async function applyEvents(
     writes.push({ table: "index", key, value });
   }
   await state.save(writes);
-  return { deleted, renamed };
+  return deleted;
 }
 
 /**
@@ -210,7 +208,7 @@ async function applyEvents(
  */
 export async function scan(context: SyncContext): Promise<Scan> {
   const { state, vault } = context;
-  const { deleted, renamed } = await applyEvents(context);
+  const deleted = await applyEvents(context);
   const elapsed = context.now() - (state.get("lastRehash") ?? 0);
   // A date in the future comes from a clock that was wrong.
   const rehash = elapsed < 0 || elapsed >= REHASH_EVERY;
@@ -281,8 +279,7 @@ export async function scan(context: SyncContext): Promise<Scan> {
     }
     listed.delete(entry.localPath);
     step();
-    const wasRenamed =
-      renamed.has(entry.file) || isRename(entry, entry.localPath);
+    const wasRenamed = isRename(entry, entry.localPath);
     if (!rehash && file.mtime === entry.mtime && file.size === entry.size) {
       result.tracked.set(entry.file, {
         kind: "present",
@@ -370,6 +367,19 @@ export async function scan(context: SyncContext): Promise<Scan> {
   if (rehash) {
     writes.push({ table: "meta", key: "lastRehash", value: context.now() });
   }
+  const before = new Set(state.get("ignored"));
+  if (
+    state.get("ignored") === undefined ||
+    ignored.length !== before.size ||
+    ignored.some(({ path }) => !before.has(path))
+  ) {
+    writes.push(
+      setMeta(
+        "ignored",
+        ignored.map(({ path }) => path),
+      ),
+    );
+  }
   await state.save(writes);
   return result;
 }
@@ -417,6 +427,7 @@ async function settleMissing(
   for (const entry of lost) {
     wanted.set(entry.hash, (wanted.get(entry.hash) ?? 0) + 1);
   }
+  const away = await findMovedAway(context, lost, ignored);
   for (const entry of lost) {
     context.check();
     const twins = appeared.get(entry.hash) ?? [];
@@ -429,8 +440,17 @@ async function settleMissing(
       writes.push(foundAt(entry, path));
       continue;
     }
-    if (entry.size > 0 && (await movedAway(context, entry, ignored))) {
+    if (away.has(entry.file)) {
       result.tracked.set(entry.file, { kind: "excluded" });
+      if (!entry.frozen) {
+        // The next scan finds the excluded file where it already was: without
+        // this mark, it would take the absence for a deletion.
+        writes.push({
+          table: "index",
+          key: entry.file,
+          value: { ...entry, frozen: true },
+        });
+      }
       continue;
     }
     if (
@@ -500,16 +520,23 @@ async function findOtherCase(
  *
  * @param entry The index entry of the file.
  * @param localPath The path that the file has on this disk.
- * @returns Whether more than the case of its folder changed. A copy that still
- *   has to move to its path is not a rename.
+ * @returns Whether more than the case of its folder changed, or this case by
+ *   the hand of the user. A copy that still has to move to its path is not a
+ *   rename.
  */
-function isRename({ base, path }: IndexEntry, localPath: string): boolean {
+function isRename(
+  { base, path, renamed }: IndexEntry,
+  localPath: string,
+): boolean {
   const local = localPath.normalize("NFC");
   const name = (value: string): string =>
     value.slice(value.lastIndexOf("/") + 1);
   return (
     base !== null &&
-    (path.toLowerCase() !== local.toLowerCase() || name(path) !== name(local))
+    path !== local &&
+    (renamed === true ||
+      path.toLowerCase() !== local.toLowerCase() ||
+      name(path) !== name(local))
   );
 }
 
@@ -533,7 +560,7 @@ function foundAt(entry: IndexEntry, localPath: string): LocalWrite {
  * @param otherwise What to answer when the disk refuses to say.
  * @returns Whether there is one.
  */
-async function isFile(
+export async function isFile(
   context: SyncContext,
   path: string,
   otherwise: boolean,
@@ -546,25 +573,66 @@ async function isFile(
 }
 
 /**
- * Determine if a missing file is now at a path that is not synchronized.
+ * Find the missing files that are now at a path that is not synchronized.
+ *
+ * A file that was already there at the last scan is not where another one
+ * went: a note made from an excluded template can be deleted.
  *
  * @param context The context of the cycle.
- * @param entry The index entry of the missing file.
+ * @param lost The index entries of the missing files.
  * @param ignored The files at paths that are not synchronized.
- * @returns Whether one of them has the content of the missing file.
+ * @returns The identifiers of the files that moved there.
  */
-async function movedAway(
+async function findMovedAway(
   context: SyncContext,
-  entry: IndexEntry,
+  lost: IndexEntry[],
   ignored: VaultFile[],
-): Promise<boolean> {
-  for (const file of ignored) {
-    if (file.size === entry.size) {
-      const read = await readDisk(context, file.path);
-      if (read?.file.hash === entry.hash) {
-        return true;
-      }
+): Promise<Set<string>> {
+  const { state } = context;
+  const listed = state.get("ignored");
+  const known = new Set(listed);
+  for (const { localPath } of state.index.values()) {
+    known.add(localPath);
+  }
+  const sizes = new Set<number>();
+  const rivals = new Map<string, number>();
+  let hasFrozen = false;
+  for (const { hash, size, frozen } of lost) {
+    sizes.add(size);
+    if (frozen) {
+      hasFrozen = true;
+    } else {
+      rivals.set(hash, (rivals.get(hash) ?? 0) + 1);
     }
   }
-  return false;
+  const old = new Set<string>();
+  const arrived = new Map<string, number>();
+  for (const { path, size } of ignored) {
+    const isOld = listed !== undefined && known.has(path);
+    if (size === 0 || !sizes.has(size) || (isOld && !hasFrozen)) {
+      continue;
+    }
+    context.check();
+    const read = await readDisk(context, path);
+    if (read && isOld) {
+      old.add(read.file.hash);
+    } else if (read) {
+      const { hash } = read.file;
+      arrived.set(hash, (arrived.get(hash) ?? 0) + 1);
+    }
+  }
+  const away = new Set<string>();
+  for (const { file, hash, frozen } of lost) {
+    const count = arrived.get(hash) ?? 0;
+    // Without any deletion at stake, or without knowing when the excluded file
+    // came, the file is left alone.
+    const isLenient = frozen === true || listed === undefined;
+    const isAway = isLenient
+      ? count > 0 || old.has(hash)
+      : count > 0 && count >= rivals.get(hash)!;
+    if (isAway) {
+      away.add(file);
+    }
+  }
+  return away;
 }

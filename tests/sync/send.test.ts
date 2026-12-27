@@ -909,3 +909,58 @@ describe("rest", () => {
     ]).toEqual(index);
   });
 });
+
+describe("a file that was looked at, then cannot be read when it leaves", () => {
+  test("a note is a problem, and does not hold back the attachments", async () => {
+    laptop.vault.put("note.md", "hello");
+    laptop.vault.put("photo.jpg", noise(3, 900_000));
+    clock.pass(60_000);
+    await laptop.engine.preview();
+    laptop.vault.faults.set("note.md", "read");
+    const report = await laptop.sync();
+    expect(report.outcome).toEqual({ kind: "done" });
+    expect((await versionsOn(server)).map(({ path }) => path)).toEqual([
+      "photo.jpg",
+    ]);
+    expect(await problemsOf(laptop)).toEqual({ "note.md": "read-failed" });
+
+    laptop.vault.faults.clear();
+    await settle([laptop, phone]);
+    expect(phone.vault.snapshot()).toEqual(laptop.vault.snapshot());
+    expect(await problemsOf(laptop)).toEqual({});
+  });
+
+  test("an attachment that waited for its turn is a problem", async () => {
+    for (const i of [1, 2]) {
+      laptop.vault.put(`p${i}.jpg`, new Random(i).bytes(10_000_000));
+    }
+    clock.pass(60_000);
+    await laptop.cycle();
+    const [sent] = await versionsOn(server);
+    const left = ["p1.jpg", "p2.jpg"].find((path) => path !== sent!.path)!;
+    laptop.vault.faults.set(left, "read");
+    expect((await laptop.sync()).outcome).toEqual({ kind: "done" });
+    expect(await problemsOf(laptop)).toEqual({ [left]: "read-failed" });
+    expect(await versionsOn(server)).toHaveLength(1);
+  });
+
+  test("a note deleted before it leaves does not hold back the attachments", async () => {
+    laptop.vault.put("note.md", "hello");
+    laptop.vault.put("photo.jpg", noise(3, 900_000));
+    clock.pass(60_000);
+    // From here on, the first reading is the one of the note that leaves.
+    await laptop.engine.preview();
+    const reached = actAt(
+      laptop,
+      { side: "vault", method: "read", when: "before" },
+      () => laptop.vault.delete("note.md"),
+    );
+    await laptop.cycle();
+    expect(reached()).toBe(true);
+    expect((await versionsOn(server)).map(({ path }) => path)).toEqual([
+      "photo.jpg",
+    ]);
+    await laptop.sync();
+    expect(await problemsOf(laptop)).toEqual({});
+  });
+});

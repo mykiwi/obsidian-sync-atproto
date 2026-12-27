@@ -19,7 +19,7 @@ import { isCompressible } from "../format/paths.js";
 import { compare } from "../history/graph.js";
 import type { SyncContext } from "./context.js";
 import { type Draft, type ReservedKeys, toChange, type Unit } from "./plan.js";
-import { readDisk } from "./scan.js";
+import { isFile, readDisk } from "./scan.js";
 import { setMeta } from "./state.js";
 
 /**
@@ -78,6 +78,16 @@ export interface Batch {
    * The units that are too large for any batch.
    */
   oversized: Unit[];
+
+  /**
+   * The units whose files changed since they were looked at.
+   */
+  gone: Unit[];
+
+  /**
+   * The versions whose file is there, and cannot be read.
+   */
+  unreadable: { file: string; localPath: string }[];
 
   /**
    * Indicates if the batch needed blobs.
@@ -490,6 +500,8 @@ export async function buildBatch(
   const requests: string[] = [];
   const taken: Unit[] = [];
   const oversized: Unit[] = [];
+  const gone: Unit[] = [];
+  const unreadable: Batch["unreadable"] = [];
   let partial = candidates.length < units.length;
   let spent = 0;
   let localCost = 0;
@@ -538,6 +550,12 @@ export async function buildBatch(
     const read = await takeLocal(context, builder, unit.local, budget - spent);
     if (read === "gone") {
       partial = true;
+      gone.push(unit);
+      continue;
+    }
+    if (typeof read === "object") {
+      partial = true;
+      unreadable.push(read);
       continue;
     }
     if (read === "changed") {
@@ -602,6 +620,8 @@ export async function buildBatch(
     requests,
     units: taken,
     oversized,
+    gone,
+    unreadable,
     hasBlobs: asBlobs,
     conflicts: [...local, ...computed]
       .filter(
@@ -622,14 +642,15 @@ export async function buildBatch(
  * @param builder The batch under construction.
  * @param drafts The versions that record what the disk has.
  * @param room What the batch can still hold, in bytes.
- * @returns Whether the files are as the scan saw them.
+ * @returns Whether the files are as the scan saw them, or the one that cannot be
+ *   read.
  */
 async function takeLocal(
   context: SyncContext,
   builder: BatchBuilder,
   drafts: Draft[],
   room: number,
-): Promise<"same" | "changed" | "gone"> {
+): Promise<"same" | "changed" | "gone" | Batch["unreadable"][number]> {
   let result: "same" | "changed" = "same";
   for (const draft of drafts) {
     const { content } = draft;
@@ -640,9 +661,16 @@ async function takeLocal(
       // The server already has this content: nothing to read.
       continue;
     }
-    const read = await readDisk(context, content.source.localPath);
+    const { localPath } = content.source;
+    const read = await readDisk(context, localPath);
     if (!read) {
-      return "gone";
+      // The next scan must not trust the date of what it read before.
+      await context.state.save([
+        { table: "hashes", key: localPath, value: undefined },
+      ]);
+      return (await isFile(context, localPath, true))
+        ? { file: draft.file, localPath }
+        : "gone";
     }
     const { file, bytes } = read;
     if (file.hash !== content.hash) {

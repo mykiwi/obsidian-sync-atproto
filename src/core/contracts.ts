@@ -518,6 +518,12 @@ export interface IndexEntry {
    * Indicates if the file was missing at the last scan.
    */
   absent?: true;
+
+  /**
+   * Indicates if the user renamed the file, or one of its folders, since the
+   * version that the disk reflects.
+   */
+  renamed?: true;
 }
 
 /**
@@ -869,6 +875,18 @@ export interface MetaValues {
   firstDone: boolean;
 
   /**
+   * The paths of the files that were there when the first synchronization
+   * began, and that are not tracked yet. Absent until every file was looked at.
+   */
+  initial?: string[];
+
+  /**
+   * The paths of the last scan that are not synchronized. Absent before a
+   * first scan.
+   */
+  ignored?: string[];
+
+  /**
    * Indicates if the server lost commits, so that local contents win.
    */
   keepLocal: boolean;
@@ -1136,6 +1154,11 @@ export interface Preview {
    * The files with two different contents at the same path.
    */
   both: number;
+
+  /**
+   * The files of either side that are over the maximum size of this device.
+   */
+  tooLarge: number;
 }
 
 /**

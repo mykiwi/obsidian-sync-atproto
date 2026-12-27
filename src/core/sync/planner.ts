@@ -31,6 +31,7 @@ import {
 } from "./plan.js";
 import type { ProblemList } from "./problems.js";
 import { type DiskFile, ignoredPath, readDisk, type Scan } from "./scan.js";
+import { setMeta } from "./state.js";
 
 /**
  * The number of times a plan starts again with later commit keys.
@@ -98,6 +99,10 @@ export function versionPath(
 /**
  * Find what each untracked file is.
  *
+ * During a rebuild, an old version only says that the device is late when the
+ * file was there from the start. One that comes later is the work of the user,
+ * who may have taken it out of the trash.
+ *
  * @param context The context of the cycle.
  * @param files The untracked files, by path.
  * @returns What to do with each one, by path.
@@ -109,6 +114,8 @@ export function matchUntracked(
   const { state } = context;
   const { journal } = state;
   const rebuilding = state.get("firstDone") !== true;
+  const listed = state.get("initial");
+  const initial = new Set(listed);
   const matches = new Map<string, Match>();
   const claimed = new Set<string>(state.index.keys());
   const paths = [...files.keys()].sort(compare);
@@ -143,7 +150,7 @@ export function matchUntracked(
     }
     const path = localPath.normalize("NFC");
     const { hash } = files.get(localPath)!;
-    if (rebuilding) {
+    if (rebuilding && (!listed || initial.has(localPath))) {
       const old = journal
         .versionsWith(hash)
         .find(({ file, change }) => change.path === path && !claimed.has(file));
@@ -518,7 +525,48 @@ export class Planner {
         );
       }
     }
+    if (state.get("firstDone") !== true) {
+      writes.push(...this.noteInitial());
+    }
     await state.save(writes);
+  }
+
+  /**
+   * Note which files of the start of a rebuild are still not tracked.
+   *
+   * @returns The write to do, if anything changed.
+   */
+  private noteInitial(): LocalWrite[] {
+    const { untracked, unreadable } = this.scan;
+    const listed = this.context.state.get("initial");
+    const initial = new Set(listed);
+    const left = [...untracked.keys(), ...unreadable].filter(
+      (path) => !listed || initial.has(path),
+    );
+    return listed?.length === left.length ? [] : [setMeta("initial", left)];
+  }
+
+  /**
+   * Note that a file of the scan cannot be read after all.
+   *
+   * Call `prepare` afterwards, to leave the file alone.
+   *
+   * @param file The file identifier.
+   * @param localPath The path on this disk.
+   */
+  markUnreadable(file: string, localPath: string): void {
+    const { tracked, unreadable, untracked } = this.scan;
+    if (!untracked.delete(localPath)) {
+      tracked.set(file, { kind: "unreadable" });
+      return;
+    }
+    unreadable.push(localPath);
+    this.problems.add(
+      localPath,
+      "read-failed",
+      "The file cannot be read.",
+      localPath,
+    );
   }
 
   /**

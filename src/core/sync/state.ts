@@ -30,11 +30,6 @@ type LoadedTables = {
  */
 export class SyncState implements LoadedTables {
   /**
-   * The received commits.
-   */
-  readonly journal = new Journal();
-
-  /**
    * The tracked files, by file identifier.
    */
   index = new Map<string, IndexEntry>();
@@ -98,8 +93,12 @@ export class SyncState implements LoadedTables {
    * Create a new sync state instance. Use `load` to get one that is filled.
    *
    * @param store The store that keeps the state.
+   * @param journal The received commits.
    */
-  private constructor(private readonly store: LocalStore) {}
+  private constructor(
+    private readonly store: Pick<LocalStore, "write">,
+    readonly journal = new Journal(),
+  ) {}
 
   /**
    * Load the state of a vault.
@@ -129,6 +128,36 @@ export class SyncState implements LoadedTables {
       state.nextEvent = Math.max(state.nextEvent, Number(key) + 1);
     }
     return state;
+  }
+
+  /**
+   * Copy the state, to look at the vault without leaving any trace.
+   *
+   * What the copy records is lost with it. The journal is shared: a copy is
+   * not made to receive commits.
+   *
+   * @returns The state, whose writes stay in memory.
+   */
+  fork(): SyncState {
+    const copy = new SyncState(
+      { write: () => Promise.resolve() },
+      this.journal,
+    );
+    copy.index = new Map(this.index);
+    copy.intents = new Map(this.intents);
+    copy.requests = new Map(this.requests);
+    copy.events = new Map(this.events);
+    copy.aside = new Map(this.aside);
+    copy.problems = new Map(this.problems);
+    copy.packs = new Map(this.packs);
+    copy.ready = new Map(this.ready);
+    copy.refusals = new Map(this.refusals);
+    copy.hashes = new Map(this.hashes);
+    for (const [name, value] of this.meta) {
+      copy.meta.set(name, value);
+    }
+    copy.nextEvent = this.nextEvent;
+    return copy;
   }
 
   /**

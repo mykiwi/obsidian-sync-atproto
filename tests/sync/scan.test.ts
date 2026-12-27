@@ -5,9 +5,11 @@ import {
   actAt,
   entryAt,
   listPacks,
+  offline,
   problemsOf,
   revisionOf,
   type ServerVersion,
+  storedValue,
   versionsOn,
   whileClosed,
 } from "../helpers/journal.js";
@@ -196,7 +198,110 @@ describe("renames", () => {
   }
 });
 
+describe("renames that a cycle did not finish to look at", () => {
+  /**
+   * Rename a folder by its case only, and run a cycle that something disturbs
+   * just after the files were listed.
+   *
+   * @param disturb What happens there.
+   */
+  async function renameCase(disturb: () => void): Promise<void> {
+    laptop.vault.put("Work/a.md", "a");
+    laptop.vault.put("Work/b.md", "b");
+    laptop.vault.put("x.md", "x");
+    await settle([laptop, phone]);
+    laptop.vault.rename("Work", "work");
+    const reached = actAt(
+      laptop,
+      { side: "vault", method: "list", when: "after" },
+      disturb,
+    );
+    await laptop.cycle();
+    expect(reached()).toBe(true);
+    await laptop.restart();
+    await settle([laptop, phone]);
+  }
+
+  test("the new case of a folder is sent when another name moves meanwhile", async () => {
+    await renameCase(() => laptop.vault.rename("x.md", "y.md"));
+    expect(phone.paths()).toEqual(["work/a.md", "work/b.md", "y.md"]);
+  });
+
+  test("the new case of a folder is sent after an interruption", async () => {
+    await renameCase(() => laptop.engine.interrupt());
+    expect(phone.paths()).toEqual(["work/a.md", "work/b.md", "x.md"]);
+    // The rename is over: nothing is left to say about it.
+    expect((await entryAt(laptop, "work/a.md"))!.renamed).toBeUndefined();
+  });
+});
+
 describe("deletions", () => {
+  /**
+   * Exclude a folder of templates, and make a note from one of them.
+   */
+  async function writeFromTemplate(): Promise<void> {
+    for (const device of [laptop, phone]) {
+      device.settings.exclusions = ["Templates"];
+    }
+    laptop.vault.put("Templates/Daily.md", "# Day");
+    laptop.vault.put("day.md", "# Day");
+    laptop.vault.put("b.md", "stays");
+    await settle([laptop, phone]);
+    expect(phone.paths()).toEqual(["b.md", "day.md"]);
+  }
+
+  test("a deleted note that has the content of an excluded file is deleted everywhere", async () => {
+    await writeFromTemplate();
+    laptop.vault.delete("day.md");
+    await settle([laptop, phone]);
+    expect(phone.paths()).toEqual(["b.md"]);
+    expect(await problemsOf(laptop)).toEqual({});
+  });
+
+  test("the same deletion is found when Obsidian was closed", async () => {
+    await writeFromTemplate();
+    whileClosed(laptop, (vault) => vault.delete("day.md"));
+    await laptop.restart();
+    await settle([laptop, phone]);
+    expect(phone.paths()).toEqual(["b.md"]);
+  });
+
+  for (const count of [1, 2]) {
+    test(`${count} notes moved to an excluded folder by another program are not deleted, whatever interrupts the cycle`, async () => {
+      await writeFromTemplate();
+      for (let i = 0; i < count; i++) {
+        laptop.vault.put(`old${i}.md`, "old");
+      }
+      await settle([laptop, phone]);
+      const before = phone.paths();
+      whileClosed(laptop, (vault) => {
+        for (let i = 0; i < count; i++) {
+          vault.rename(`old${i}.md`, `Templates/old${i}.md`);
+        }
+      });
+      const reached = actAt(
+        laptop,
+        { side: "vault", method: "list", when: "after" },
+        () => laptop.engine.interrupt(),
+      );
+      await laptop.cycle();
+      expect(reached()).toBe(true);
+      await settle([laptop, phone]);
+      expect(phone.paths()).toEqual(before);
+    });
+  }
+
+  test("a note moved to an excluded folder is not deleted by a state that never listed this folder", async () => {
+    await writeFromTemplate();
+    await laptop.store.write([
+      { table: "meta", key: "ignored", value: undefined },
+    ]);
+    whileClosed(laptop, (vault) => vault.rename("b.md", "Templates/b.md"));
+    await laptop.restart();
+    await settle([laptop, phone]);
+    expect(phone.paths()).toEqual(["b.md", "day.md"]);
+  });
+
   test("a deletion seen in Obsidian is sent by the next cycle", async () => {
     laptop.vault.put("a.md", "content");
     laptop.vault.put("b.md", "stays");
@@ -424,4 +529,50 @@ describe("what is looked at", () => {
     expect(await problemsOf(laptop)).toEqual({});
     expect(phone.vault.snapshot()).toEqual(laptop.vault.snapshot());
   });
+});
+
+describe("the count of what is not on the server", () => {
+  test("has the files that cannot be read or compared", async () => {
+    for (const name of ["locked", "away", "missing", "same"]) {
+      laptop.vault.put(`${name}.md`, name);
+    }
+    await settle([laptop]);
+    expect(await laptop.engine.unsent()).toBe(0);
+    laptop.vault.put("locked.md", "changed");
+    laptop.vault.faults.set("locked.md", "read");
+    laptop.vault.put("new.md", "never sent");
+    laptop.vault.faults.set("new.md", "read");
+    laptop.vault.evict("away.md");
+    whileClosed(laptop, (vault) => vault.delete("missing.md"));
+    expect(await laptop.engine.unsent()).toBe(4);
+    await laptop.sync();
+    expect(await laptop.engine.unsent()).toBe(4);
+  });
+
+  for (const isKnown of [true, false]) {
+    test(`leaves the renames to the next cycle, for a ${isKnown ? "known" : "new"} note whose sending was cut`, async () => {
+      laptop.vault.put("x.md", "x");
+      if (isKnown) {
+        laptop.vault.put("a.md", "one\n");
+      }
+      await settle([laptop, phone]);
+      laptop.vault.put("a.md", "one\ntwo\n");
+      laptop.hook = ({ method, when }) => {
+        if (method === "applyWrites" && when === "before") {
+          throw offline();
+        }
+      };
+      expect((await laptop.cycle()).outcome.kind).toBe("offline");
+      laptop.hook = undefined;
+      const [change] = (await storedValue(laptop, "pending"))!.items;
+      laptop.vault.rename("a.md", "b.md");
+      await laptop.restart();
+      expect(await laptop.engine.unsent()).toBe(1);
+      laptop.vault.put("b.md", "one\ntwo\nthree\n");
+      await settle([laptop, phone]);
+      expect(await idOf("b.md")).toBe(change!.file);
+      expect(phone.paths()).toEqual(["b.md", "x.md"]);
+      expect(phone.vault.text("b.md")).toBe("one\ntwo\nthree\n");
+    });
+  }
 });

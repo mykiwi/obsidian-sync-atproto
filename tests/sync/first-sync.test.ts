@@ -13,6 +13,7 @@ import {
   sharedPaths,
   storedValue,
   versionsOn,
+  waiting,
 } from "../helpers/journal.js";
 import { Random } from "../helpers/random.js";
 import { seedKeyring } from "../helpers/seed.js";
@@ -284,6 +285,78 @@ describe("an interrupted first synchronization", () => {
   });
 });
 
+describe("a first synchronization that takes days", () => {
+  /**
+   * Put a note and an attachment that the server does not accept for now.
+   */
+  async function startWithoutBlobs(): Promise<void> {
+    fill(laptop, { "todo.md": "buy milk" });
+    laptop.vault.put("photo.jpg", new Random(3).bytes(900_000), OLD);
+    laptop.hook = ({ method, when }) => {
+      if (method === "uploadBlob" && when === "before") {
+        throw waiting(clock.time + 60 * 60 * 1000, "blobs");
+      }
+    };
+    await laptop.sync();
+    expect(await storedValue(laptop, "firstDone")).toBeUndefined();
+  }
+
+  for (const how of ["taken out of the trash", "written again"]) {
+    test(`a deleted note that is ${how} stays`, async () => {
+      await startWithoutBlobs();
+      const { file } = (await entryAt(laptop, "todo.md"))!;
+      laptop.vault.delete("todo.md");
+      await laptop.sync();
+      if (how === "written again") {
+        laptop.vault.put("todo.md", "buy milk");
+      } else {
+        laptop.vault.restore("todo.md");
+      }
+      await laptop.restart();
+      await laptop.sync();
+      await laptop.sync();
+      expect(laptop.paths()).toEqual(["photo.jpg", "todo.md"]);
+      expect((await entryAt(laptop, "todo.md"))!.file).toBe(file);
+      laptop.hook = undefined;
+      await settle([laptop, phone]);
+      expect(phone.vault.snapshot()).toEqual(laptop.vault.snapshot());
+      expect(await storedValue(laptop, "firstDone")).toBe(true);
+      expect(await storedValue(laptop, "initial")).toBeUndefined();
+    });
+  }
+
+  test("a note taken out of the trash stays next to a file that cannot be read", async () => {
+    fill(laptop, { "locked.md": "secret", "todo.md": "buy milk" });
+    await laptop.sync();
+    fill(phone, { "locked.md": "other" });
+    phone.vault.faults.set("locked.md", "read");
+    await settle([phone, laptop]);
+    phone.vault.delete("todo.md");
+    await settle([phone, laptop]);
+    phone.vault.restore("todo.md");
+    await settle([phone, laptop]);
+    expect(phone.paths()).toEqual(["locked.md", "todo.md"]);
+    expect(laptop.paths()).toEqual(["locked.md", "todo.md"]);
+  });
+
+  test("a file that was there and is read late still counts as an old one", async () => {
+    fill(laptop, { "a.md": "one", "gone.md": "G", "k.md": "K" });
+    await laptop.sync();
+    laptop.vault.put("a.md", "two");
+    laptop.vault.delete("gone.md");
+    await laptop.sync();
+    fill(phone, { "a.md": "one", "gone.md": "G" });
+    phone.vault.faults.set("a.md", "read");
+    phone.vault.faults.set("gone.md", "read");
+    await phone.sync();
+    phone.vault.faults.clear();
+    await settle([phone, laptop]);
+    expect(phone.vault.text("a.md")).toBe("two");
+    expect(phone.paths()).toEqual(["a.md", "k.md"]);
+    expect(await sentByPhone()).toBe(0);
+  });
+});
+
 describe("a lost local state", () => {
   test("a text that was not sent yet stays next to the one of the server", async () => {
     fill(laptop, { "a.md": "one", "k.md": "K" });
@@ -472,6 +545,7 @@ describe("the preview", () => {
       same: 1,
       update: 3,
       both: 1,
+      tooLarge: 0,
     });
     const report = await phone.sync();
     expect(report.outcome).toEqual({ kind: "done" });
@@ -525,4 +599,18 @@ describe("the preview", () => {
       expect(await sentByPhone()).toBe(0);
     });
   }
+
+  test("the files over the maximum size of either side are told apart", async () => {
+    fill(laptop, { "theirs.bin": "x".repeat(50), "k.md": "K" });
+    await laptop.sync();
+    fill(phone, { "mine.bin": "y".repeat(50), "m.md": "M" });
+    phone.settings.maxSize = 10;
+    expect(await phone.engine.preview()).toMatchObject({
+      send: 1,
+      receive: 1,
+      tooLarge: 2,
+    });
+    phone.settings.exclusions = ["*.bin"];
+    expect((await phone.engine.preview()).tooLarge).toBe(0);
+  });
 });
