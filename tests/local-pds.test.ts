@@ -4,14 +4,23 @@ import { PasswordSession } from "@atproto/lex-password-session";
 import { memberspace, Spaces } from "@atproto/lex-space";
 import { afterAll, beforeAll, expect, test } from "vitest";
 
-// Declared here because the plugin has no lexicon of its own yet.
+/**
+ * A note record, declared here because the plugin has no lexicon of its own yet.
+ */
 const note = l.record(
   "any",
   "com.example.note",
   l.object({ text: l.string() }),
 );
+
+/**
+ * The note space, declared here because the plugin has no lexicon of its own yet.
+ */
 const notes = l.space("any", "com.example.notes", [note]);
 
+/**
+ * The local test network.
+ */
 let network: TestNetworkNoAppView;
 
 beforeAll(async () => {

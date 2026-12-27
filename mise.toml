@@ -37,10 +37,15 @@ description = "Rebuild the plugin in the test vault at each change"
 depends = ["lexicons", "manifest", "vault"]
 run = "{{vars.bundle}} --sourcemap=inline --watch=forever"
 
+[tasks."dev:build"]
+description = "Build the plugin for the test vault, in dist-dev/"
+depends = ["lexicons"]
+run = "esbuild src/main.ts --bundle --format=cjs --platform=browser --target=es2021 --external:obsidian --external:electron --external:@codemirror/* --external:@lezer/* --outfile=dist-dev/main.js --sourcemap=inline && mkdir -p dist-dev && cp manifest.json styles.css dist-dev/"
+
 [tasks.build]
 description = "Build the plugin for a release, in dist/"
 depends = ["lexicons", "manifest"]
-run = "{{vars.bundle}} --minify"
+run = "{{vars.bundle}} --minify && cp styles.css dist/"
 
 [tasks.format]
 description = "Format the files"
