@@ -28,3 +28,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the device, never in the vault.
 - Screens for the setup, the status, the history, the conflicts, the deleted
   files and the settings.
+- The plugin itself: commands, status bar, settings and automatic sync.
