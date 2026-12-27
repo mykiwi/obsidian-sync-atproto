@@ -57,6 +57,8 @@ this.registerObsidianProtocolHandler('mon-id-auth', (params) => {
 - Tout plugin peut enregistrer n'importe quelle action : `state` + PKCE sont indispensables, et un plugin est un client public (pas de client secret dans le bundle).
 - Sur mobile, l'OS peut tuer Obsidian pendant que le navigateur est ouvert : persister `state` et `code_verifier` (stockage local) avant d'ouvrir l'URL.
 - Prévoir un repli manuel (coller le code, ou un token d'application).
+- L'OS peut aussi **démarrer** Obsidian avec le lien de retour : enregistrer le gestionnaire dans `onload`, avant `onLayoutReady`.
+- N'accepter que les paramètres attendus, et ne rien afficher de leur texte.
 
 ## Secrets et état local
 

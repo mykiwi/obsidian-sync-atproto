@@ -145,12 +145,19 @@ Les limites sont celles du PDS de référence ; un autre PDS peut différer.
 
 ## Synchroniser des fichiers
 
-Pour ne rien perdre malgré ces règles :
-- un enregistrement **par fichier et par appareil** (`rkey` = `{fileId}.{deviceId}`), chaque appareil n'écrivant que les siens ;
-- un vecteur de versions pour ordonner, jamais l'horloge ;
-- une suppression = un enregistrement « supprimé » explicite ;
-- en cas de conflit non fusionnable, garder les deux versions ;
-- valider les chemins reçus : ils viennent d'autres personnes.
+Deux modèles, selon qui écrit :
+
+**Un seul compte, plusieurs appareils** (ce dépôt, voir `docs/format.md`) : tous écrivent dans le même dépôt, donc :
+- des enregistrements **immuables**, créés avec une clé aléatoire (`create`, jamais `put`) : deux appareils ne peuvent pas s'écraser ;
+- un journal de commits, où chaque version d'un fichier cite ses parentes : l'ordre vient de ces liens, jamais de l'horloge ;
+- une suppression = une version « supprimée » explicite, jamais une absence ;
+- un lot d'envoi gardé avec ses octets exacts avant de partir : sans réponse, le renvoyer tel quel et accepter `RecordAlreadyExists` ;
+- le seul enregistrement modifiable (les clés) s'écrit avec `swapRecord` ;
+- le curseur de lecture n'avance qu'à la réception, jamais après un envoi.
+
+**Plusieurs personnes dans un Space** : un enregistrement par fichier et par appareil, chacun n'écrivant que les siens.
+
+Dans les deux cas, garder les deux versions d'un conflit qui ne se fusionne pas, et valider les chemins reçus.
 
 Tirer les changements d'un dépôt :
 
@@ -172,9 +179,10 @@ head = pulled.type === 'empty' ? undefined : pulled.head; // { rev, state } : à
 ## OAuth
 
 - Le `client_id` est l'URL HTTPS d'un `client-metadata.json` hébergé par l'utilisateur.
-- Scopes, au plus juste : `atproto space:com.example.vault?authority=*`. Ajouter `&manage=create&manage=update` pour créer un space et gérer ses membres, et `blob:*/*` pour envoyer des blobs. Sans `authority=*`, seuls les spaces de l'utilisateur sont couverts.
+- Scopes, au plus juste : `atproto space:com.example.vault?authority=*`. Ajouter `&manage=create&manage=update` pour créer un space et gérer ses membres, et `blob:*/*` pour envoyer des blobs. Sans `authority=*`, seuls les spaces de l'utilisateur sont couverts : c'est ce qu'il faut pour un vault personnel, voir `src/auth/scope.ts`. Après la connexion, comparer la portée accordée à la portée demandée : un serveur sans Spaces ne la donne pas.
 - `obsidian://` est **refusé** comme `redirect_uri`. Rediriger vers une page HTTPS qui renvoie à `obsidian://<action>?…`, puis passer les paramètres à `client.callback(new URLSearchParams(params))`. Obtenir l'URL avec `client.authorize(handle)` et l'ouvrir avec `window.open`.
-- `BrowserOAuthClient` garde la session dans IndexedDB, par appareil : ne pas la copier dans `data.json`. Lui passer aussi `safeFetch`, et appeler `dispose()` au déchargement.
+- `BrowserOAuthClient` suppose un onglet de navigateur (redirection, `BroadcastChannel`, une base commune à tous les vaults). Dans un plugin, prendre la classe de base `OAuthClient` de `@atproto/oauth-client` avec ses propres stockages IndexedDB, un par vault, voir `src/auth/`. La session est propre à l'appareil : jamais dans `data.json`.
+- Sans page hébergée, le client `http://localhost?redirect_uri=…&scope=…` marche partout : l'utilisateur colle l'adresse de la dernière page.
 - Client public (sans serveur) : la session dure **2 semaines au plus** sur le PDS de référence. Prévoir la reconnexion.
 
 ## Tester
