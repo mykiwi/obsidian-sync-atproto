@@ -13,6 +13,7 @@ import type { Version } from "../history/history.js";
 import type { RemoteStore, RemoteWrite } from "../remote/store.js";
 import type { LocalStore } from "../store/local.js";
 import { planFile, type DiskEntry, type FilePlan } from "./plan.js";
+import { frozenFiles, Intents } from "./intents.js";
 
 /**
  * The vault files, as seen by the engine.
@@ -120,6 +121,16 @@ export class Engine {
    * The device name shown in commits.
    */
   readonly deviceName: string;
+
+  /**
+   * The intents of the current cycle.
+   */
+  intents = new Intents();
+
+  /**
+   * The frozen files.
+   */
+  frozen: { file: string; reason: string }[] = [];
 
   /**
    * The engine state, held in memory during the cycle.
@@ -334,6 +345,13 @@ export class Engine {
       );
       this.adopt(version);
     }
+    this.frozen = frozenFiles(
+      all.map((version) => ({
+        file: version.file,
+        parents: version.change.parents,
+      })),
+      new Set(this.state.mirror.keys()),
+    );
     const scanned = await this.scan();
     const plans: FilePlan[] = [];
     for (const entry of scanned.values()) {
@@ -346,7 +364,10 @@ export class Engine {
       ),
     );
     if (changes.length > 0) {
+      await this.local.savePending(JSON.stringify(changes));
       const key = await this.send(changes);
+      await this.local.savePending(null);
+      await this.local.saveCursor(this.state.cursor);
       for (const plan of plans) {
         const change = plan.local ?? plan.merge;
         if (change) {
@@ -368,7 +389,9 @@ export class Engine {
         if (head?.change.chunks?.length) {
           const [packId] = head.change.chunks[0]!;
           const bytes = await this.remote.getRecordPack(packId);
+          this.intents.mark(plan.write.path, plan.write.hash, plan.write.hash);
           await this.vault.write(plan.write.path, bytes);
+          await this.intents.check(plan.write.path, bytes);
         }
       }
     }
