@@ -150,3 +150,68 @@ export class FakeVault {
     return renamed;
   }
 }
+
+/**
+ * The plugin base class for the tests.
+ */
+export class Plugin {
+  /**
+   * The app.
+   */
+  app: unknown;
+
+  /**
+   * Load the settings.
+   *
+   * @returns The data.
+   */
+  async loadData(): Promise<unknown> {
+    return {};
+  }
+
+  /**
+   * Add a setting tab.
+   *
+   * @param tab The tab.
+   */
+  addSettingTab(tab: unknown): void {
+    void tab;
+  }
+
+  /**
+   * Add a command.
+   *
+   * @param command The command.
+   */
+  addCommand(command: unknown): void {
+    void command;
+  }
+}
+
+/**
+ * The settings tab base class for the tests.
+ */
+export class SettingTab {
+  /**
+   * The app.
+   */
+  app: unknown;
+
+  /**
+   * The container element.
+   */
+  containerEl = {
+    /**
+     * Create an element.
+     *
+     * @param tag The tag.
+     * @param options The options.
+     * @returns The element.
+     */
+    createEl(tag: string, options: unknown): unknown {
+      void tag;
+      void options;
+      return {};
+    },
+  };
+}

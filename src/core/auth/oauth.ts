@@ -1,5 +1,5 @@
 import { OAuthClient } from "@atproto/oauth-client";
- 
+
 import { BrowserRuntimeImplementation } from "@atproto/oauth-client-browser/dist/browser-runtime-implementation.js";
 import type { InternalStateData, Session } from "@atproto/oauth-client";
 import type { LocalStore } from "../store/local.js";
