@@ -13,7 +13,7 @@ export const FIRST_SYNC_BATCH = 100;
  */
 export interface FirstSyncBatch {
   /**
-   * The changes of the batch.
+   * The changes held by the batch.
    */
   changes: Change[];
 
@@ -66,7 +66,7 @@ export interface SetAside {
   key: string;
 
   /**
-   * The reason.
+   * The reason the commit was set aside.
    */
   reason: string;
 
