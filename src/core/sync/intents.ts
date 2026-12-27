@@ -64,9 +64,9 @@ export class Intents {
   }
 
   /**
-   * Whether an intent is still open.
+   * Whether an intent is still open for the path.
    *
-   * @param path The path to test.
+   * @param path The path whose intent is tested.
    * @returns Whether the intent is open.
    */
   open(path: string): boolean {
