@@ -73,7 +73,8 @@ export interface Gateway {
   restore(did: string): Promise<Session | null>;
 
   /**
-   * End the session, and forget it.
+   * End the session, and forget it. A sign-in that is still finishing leaves
+   * no session behind.
    */
   signOut(): Promise<void>;
 }

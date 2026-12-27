@@ -1,5 +1,5 @@
 import { SignInError, type SignInFailure } from "../auth/session.js";
-import type { StopReason } from "../core/contracts.js";
+import type { ProblemCode, StopReason } from "../core/contracts.js";
 import {
   UnsupportedKeyringError,
   WrongSecretError,
@@ -90,6 +90,30 @@ const STOP_MESSAGES: Record<StopReason, string> = {
   "other-key": OTHER_KEY,
   "account-unavailable": "The account is suspended or deactivated.",
   "app-refused": "The server refuses this application.",
+};
+
+/**
+ * What to say of a file that an order of the user cannot change.
+ */
+export const PROBLEM_MESSAGES: Record<ProblemCode, string> = {
+  excluded: "Your settings exclude it.",
+  hidden: "Hidden files and the Obsidian folder are not synchronized.",
+  "path-invalid": "Its path cannot be used on every device.",
+  "too-large": "It is larger than the maximum size.",
+  "name-impossible": "Its name is impossible on this device.",
+  "case-clash":
+    "Another file or folder has this name, or the same one with other capital letters.",
+  "not-downloaded": "Your cloud storage did not download it.",
+  "read-failed": "It could not be read.",
+  "write-failed": "It could not be written.",
+  "write-interrupted": "Obsidian closed while it was writing it.",
+  "content-missing": "The server does not have its content.",
+  "content-altered":
+    "The content that the server gave is not the one that was sent.",
+  "history-incomplete": "A part of its history is missing on the server.",
+  "change-invalid": "One of its changes cannot be used.",
+  "commit-unreadable": "A part of its history cannot be read.",
+  "server-refused": "The server refused it.",
 };
 
 /**

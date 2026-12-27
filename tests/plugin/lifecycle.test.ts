@@ -14,6 +14,7 @@ import {
   breathe,
   CREATION,
   enable,
+  link,
   quiet,
   reopen,
   server,
@@ -30,7 +31,7 @@ import {
   type Plugin,
   pretendSystem,
 } from "../mocks/obsidian.js";
-import { click, said, title } from "../ui/screen-kit.js";
+import { click, said, title, type } from "../ui/screen-kit.js";
 
 vi.mock("../../src/auth/gateway.js", () => import("../helpers/plugin.js"));
 
@@ -275,6 +276,47 @@ describe("the end", () => {
     await next.start();
     expect(statusOf(next)).toBe("Sync is not set up");
   });
+
+  test.each(["getHead", "listCommits"])(
+    "of the assistant while it compares the files (%s) shows no error",
+    async (step) => {
+      const { plugin, recoveryKey } = await linked();
+      plugin.unload();
+      const other = new App({ files: { "Other.md": "other\n" } });
+      await load(other);
+      await other.start();
+      let release = (): void => undefined;
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      let isHeld = false;
+      other.runCommand("atproto:set-up");
+      type("Account", CREATION.account);
+      await click("Continue");
+      await until("the page of the server", () => link() !== null);
+      await other.openLink("atproto-oauth", { state: "1", code: "2" });
+      await until("the vaults", () => said().includes("Its name appears"));
+      await click("Open");
+      type("Passphrase or recovery key", recoveryKey);
+      await click("Open");
+      await until("the name of the device", () => said().includes("Step 3"));
+      server.before = async (name) => {
+        if (name === step) {
+          isHeld = true;
+          await gate;
+        }
+      };
+      await click("Continue");
+      await until("the comparison", () => isHeld);
+      notices.length = 0;
+      await click("Cancel");
+      await breathe();
+      release();
+      await quiet(100);
+      expect(title()).toBeNull();
+      expect(notices).toEqual([]);
+    },
+  );
 
   test("while the vault is being created starts no cycle afterwards", async () => {
     const { app, plugin } = await atLastStep();

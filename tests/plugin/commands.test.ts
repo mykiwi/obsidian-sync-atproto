@@ -253,6 +253,52 @@ describe("the screens that the commands open", () => {
     expect(controller().fileHistory("New.md")).toHaveLength(1);
   });
 
+  test("sync-now uses a key that the system did not give at the start", async () => {
+    await startWithVault();
+    const [id] = app.secretStorage.listSecrets();
+    const key = app.secretStorage.getSecret(id!)!;
+    plugin.unload();
+    await breathe();
+    app.secretStorage.setSecret(id!, "");
+    plugin = await enable(app, AtprotoPlugin);
+    await until("a locked state", () => controller().vaultName() !== null);
+    await quiet(50);
+    expect(controller().status().activity.kind).toBe("locked");
+    // Without the key, the command still asks for what is missing.
+    await run("sync-now");
+    expect(title()).toBe("Unlock this device");
+    closeWindows(controller());
+    app.secretStorage.setSecret(id!, key);
+    await run("sync-now");
+    await until(
+      "a synced state",
+      () => controller().status().activity.kind === "synced",
+    );
+    expect(title()).toBeNull();
+  });
+
+  test("restore-deleted-files does not claim to restore a lost content", async () => {
+    await startWithVault({ "Gone.md": "the lost text", "Note.md": "text" });
+    const [vault] = server.account.vaults.values();
+    const { items } = await vault!.connect().listKeys("pack");
+    await app.vault.delete(app.vault.getFileByPath("Gone.md")!);
+    await sync(app);
+    for (const { key } of items) {
+      vault!.deleteRecord("pack", key);
+    }
+    notices.length = 0;
+    await run("restore-deleted-files");
+    document
+      .querySelector<HTMLInputElement>(".atproto-deleted-file input")!
+      .click();
+    await click("Restore 1 file");
+    await quiet(100);
+    expect(notices).toEqual([]);
+    expect(said()).toContain("The server does not have its content.");
+    expect(title()).toBe("Deleted files");
+    closeWindows(controller());
+  });
+
   test("show-file-history follows the active file, in one tab of the side bar", async () => {
     await startWithVault({ "a.md": "a", "b.md": "b" });
     await openNote("a.md");

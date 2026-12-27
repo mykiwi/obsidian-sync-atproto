@@ -91,6 +91,11 @@ export class AuthDatabase {
   readonly #now: () => number;
 
   /**
+   * How far the database is from its first use to its deletion.
+   */
+  #life: "open" | "ending" | "deleted" = "open";
+
+  /**
    * Create a new sign-in database instance.
    *
    * @param name The name of the database, unique for this vault.
@@ -142,11 +147,22 @@ export class AuthDatabase {
   }
 
   /**
-   * Delete everything that the database holds.
+   * Refuse every new value from now on, before the deletion.
+   *
+   * A request that is still running would otherwise create the database again,
+   * under a name that nobody knows anymore.
+   */
+  end(): void {
+    this.#life = "ending";
+  }
+
+  /**
+   * Delete everything that the database holds. It stays empty afterwards.
    *
    * @throws {StoreError} When the database cannot be deleted.
    */
   async destroy(): Promise<void> {
+    this.#life = "deleted";
     await settled(() => indexedDB.deleteDatabase(this.#name));
   }
 
@@ -169,6 +185,9 @@ export class AuthDatabase {
         return { ...row.fields, dpopKey } as unknown as V;
       },
       set: async (key: string, value: V): Promise<void> => {
+        if (this.#life !== "open") {
+          throw new StoreError("failed", "The user signed out.");
+        }
         const { dpopKey, ...fields } = value;
         const row: AuthRow = {
           at: this.#now(),
@@ -179,6 +198,9 @@ export class AuthDatabase {
         await this.#run(table, "readwrite", (store) => store.put(row, key));
       },
       del: async (key: string): Promise<void> => {
+        if (this.#life === "deleted") {
+          return;
+        }
         await this.#run(table, "readwrite", (store) => store.delete(key));
       },
     };
@@ -193,7 +215,10 @@ export class AuthDatabase {
    *
    * @throws {StoreError} When the database cannot be read.
    */
-  #row(table: AuthTable, key: string): Promise<AuthRow | undefined> {
+  async #row(table: AuthTable, key: string): Promise<AuthRow | undefined> {
+    if (this.#life === "deleted") {
+      return undefined;
+    }
     return this.#run(
       table,
       "readonly",
@@ -207,6 +232,9 @@ export class AuthDatabase {
    * @throws {StoreError} When the database cannot be written.
    */
   async #forgetOldSignIns(): Promise<void> {
+    if (this.#life !== "open") {
+      return;
+    }
     const limit = this.#now() - SIGN_IN_TRACE;
     await this.#run("state", "readwrite", (table) => {
       const request = table.openCursor();

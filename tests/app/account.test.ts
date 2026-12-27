@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { App } from "../../src/app/app.js";
+import type { Link } from "../../src/app/device.js";
 import type { Session } from "../../src/app/platform.js";
 import { SignInError } from "../../src/auth/session.js";
 import { RemoteError } from "../../src/core/remote/errors.js";
@@ -11,6 +12,7 @@ import {
   FakePlatform,
   joinVault,
   launch,
+  quiet,
   settle,
   Timers,
 } from "../helpers/fake-platform.js";
@@ -61,6 +63,41 @@ function signInAs(
     },
   });
   return asked;
+}
+
+/**
+ * Make the next sign-in of a device wait for the server.
+ *
+ * @param platform The device.
+ * @param wait The answer that does not come.
+ * @returns The function that lets the sign-in go on.
+ */
+function holdSignIn(
+  platform: FakePlatform,
+  wait: "the session" | "the name of the account",
+): () => void {
+  let release = (): void => undefined;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const { gateway } = platform;
+  const { handle } = gateway.account;
+  Object.assign(gateway, {
+    finish: async (): Promise<Session> => {
+      if (wait === "the session") {
+        await gate;
+      }
+      const session = await FakeGateway.prototype.finish.call(gateway);
+      return {
+        ...session,
+        handle: async () => {
+          await gate;
+          return handle;
+        },
+      };
+    },
+  });
+  return release;
 }
 
 describe("sign out", () => {
@@ -186,6 +223,67 @@ describe("sign in", () => {
     await app.setup.start("Laptop");
     expect(other.vaults.size).toBe(1);
     await app.stop();
+  });
+
+  /**
+   * The ways to end a session.
+   */
+  const ends: [string, (app: App) => Promise<void>][] = [
+    ["a sign-out", (app) => app.signOut()],
+    ["a disconnection", (app) => app.disconnect()],
+  ];
+
+  /**
+   * The answers of the server that a sign-in waits for.
+   */
+  const waits = ["the session", "the name of the account"] as const;
+
+  for (const [end, leave] of ends) {
+    for (const wait of waits) {
+      test(`${end} while a sign-in waits for ${wait} wins`, async () => {
+        const { platform, app } = await scene();
+        await app.signOut();
+        const release = holdSignIn(platform, wait);
+        const signedIn = app.finishSignIn("link").then(
+          () => "signed in",
+          (error: unknown) => error,
+        );
+        await quiet(app);
+        await leave(app);
+        const values = [...platform.values];
+        release();
+        const failure = await signedIn;
+        expect(failure).toBeInstanceOf(UserError);
+        expect((failure as Error).message).toBe("Sign-in was cancelled.");
+        await quiet(app);
+        expect([...platform.values]).toEqual(values);
+        expect(app.account()).toBeNull();
+        await app.stop();
+      });
+    }
+  }
+
+  test("a resync while a sign-in ends keeps its new state", async () => {
+    const { platform, app } = await scene();
+    await app.signOut();
+    const release = holdSignIn(platform, "the name of the account");
+    const signedIn = app.finishSignIn("link");
+    await quiet(app);
+    await app.resync();
+    const { store } = platform.loadLocal("atproto-link") as Link;
+    release();
+    await signedIn;
+    await settle(app, platform.timers);
+    expect(platform.loadLocal("atproto-link")).toMatchObject({ store });
+    await app.stop();
+
+    platform.vault.put("a.md", "edited while closed");
+    const again = await launch(platform);
+    expect(again.fileHistory("a.md")).toHaveLength(1);
+    await settle(again, platform.timers);
+    expect(again.conflicts()).toEqual([]);
+    expect(again.fileHistory("a.md")).toHaveLength(2);
+    await again.stop();
   });
 
   test("a cancelled sign-in shows its reason, and changes nothing", async () => {

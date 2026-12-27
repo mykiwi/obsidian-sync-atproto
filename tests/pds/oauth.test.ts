@@ -295,6 +295,54 @@ describe("the sign-in", () => {
     expect(await statusOf(first)).toBe(200);
   });
 
+  test("does not announce a session that ended since the first return", async () => {
+    const { auth, databaseName } = start();
+    const back = await answerSignIn(await auth.begin(alice.handle), alice);
+    const session = await auth.finish(back, null);
+    intercept = () => Promise.reject(new TypeError("Failed to fetch"));
+    expect(await auth.finish(back, null)).toBe(session);
+    intercept = undefined;
+    const other = await start(databaseName).auth.restore(session.did);
+    await other!.signOut();
+    expect(await signInFailure(auth.finish(back, null))).toMatchObject({
+      kind: "expired",
+    });
+  });
+
+  test("leaves no session when the user signs out before its end", async () => {
+    const { auth, databaseName } = start();
+    const back = await answerSignIn(await auth.begin(alice.handle), alice);
+    let release = (): void => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let reached = (): void => undefined;
+    const waiting = new Promise<void>((resolve) => {
+      reached = resolve;
+    });
+    let revoked = 0;
+    intercept = async (request) => {
+      const answer = await requestLikeObsidian(request);
+      if (request.url.endsWith("/oauth/token")) {
+        reached();
+        await gate;
+      }
+      if (request.url.endsWith("/oauth/revoke") && answer.status === 200) {
+        revoked += 1;
+      }
+      return answer;
+    };
+    const failure = signInFailure(auth.finish(back, null));
+    await waiting;
+    await auth.signOut();
+    expect(revoked).toBe(0);
+    release();
+    expect(await failure).toMatchObject({ kind: "cancelled" });
+    expect(revoked).toBeGreaterThan(0);
+    const names = (await indexedDB.databases()).map(({ name }) => name);
+    expect(names).not.toContain(databaseName);
+  });
+
   test("is cancelled by the user, and the previous session goes on", async () => {
     const { auth } = start();
     const session = await connect(auth, alice);

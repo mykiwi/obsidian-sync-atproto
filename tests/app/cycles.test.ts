@@ -361,6 +361,51 @@ describe("a return of the user in the middle of an action", () => {
   });
 });
 
+describe("a cycle that waits for its turn", () => {
+  /**
+   * What ends the work of the device.
+   */
+  const ends: [string, (app: App) => Promise<void>][] = [
+    ["a lock", (app) => app.lock(null)],
+    ["a sign-out", (app) => app.signOut()],
+    ["a disconnection", (app) => app.disconnect()],
+    ["the end of the plugin", (app) => app.stop()],
+  ];
+
+  test.each(ends)("does not start after %s", async (_, leave) => {
+    // Nothing waits before the device is at rest.
+    let lists = -Infinity;
+    let release = (): void => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const { platform, app, server } = await scene(async ({ method, when }) => {
+      if (method === "list" && when === "before") {
+        lists += 1;
+        // The count of the files comes after its own cycle.
+        await (lists === 2 ? gate : undefined);
+      }
+    });
+    lists = 0;
+    const counting = app.unsent();
+    await quiet(app);
+    expect(lists).toBe(2);
+    platform.vault.put("a.md", "changed");
+    const requests = server.requests.length;
+    const synced = app.syncNow();
+    const left = leave(app);
+    // The action comes to the engine while the cycle still waits.
+    await new Promise((resolve) => {
+      setTimeout(resolve, 5);
+    });
+    release();
+    await Promise.all([counting, synced, left]);
+    expect(server.requests).toHaveLength(requests);
+    expect(lists).toBe(2);
+    await app.stop();
+  });
+});
+
 describe("a request made while a cycle runs", () => {
   test("the promise ends once the request is carried out", async () => {
     const { account, platform, app } = await scene();

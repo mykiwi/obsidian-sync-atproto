@@ -206,6 +206,11 @@ export class Authenticator {
   readonly #returns = new Map<string, Promise<OAuthSession>>();
 
   /**
+   * Indicates if the user signed out, which ends this instance.
+   */
+  #isOver = false;
+
+  /**
    * Create a new authenticator instance.
    *
    * @param options What the sign-in needs.
@@ -244,7 +249,8 @@ export class Authenticator {
    * Finish a sign-in, with what the return page hands over.
    *
    * The same return often comes twice, by the button of the page and by a
-   * paste: the second one gets the outcome of the first.
+   * paste: the second one gets the outcome of the first, while its session
+   * lasts.
    *
    * @param input The parameters of the link, or the text that the user pasted.
    * @param linked The account of the vault, or `null` when it has none yet.
@@ -261,8 +267,11 @@ export class Authenticator {
     if (!state) {
       return Promise.reject(new SignInError("invalid-link"));
     }
-    const outcome =
-      this.#returns.get(state) ?? this.#complete(state, params, linked);
+    const known = this.#returns.get(state);
+    if (known) {
+      return this.#repeat(known);
+    }
+    const outcome = this.#complete(state, params, linked);
     this.#returns.set(state, outcome);
     return outcome;
   }
@@ -320,14 +329,72 @@ export class Authenticator {
   /**
    * End every session of this vault, and delete their database.
    *
+   * A sign-in that is still finishing fails, and its session ends too. This
+   * instance cannot be used afterwards.
+   *
    * @throws {StoreError} When the database cannot be deleted.
    */
   async signOut(): Promise<void> {
+    this.#isOver = true;
     this.#returns.clear();
+    this.#database.end();
     for (const did of await this.#database.accounts()) {
       await this.#revoke(did);
     }
     await this.#database.destroy();
+  }
+
+  /**
+   * Give the outcome of a return again.
+   *
+   * @param outcome What the first use gave.
+   * @returns The same session.
+   *
+   * @throws {SignInError} When the first use failed, or when the session ended
+   *   since: this return cannot give another one.
+   */
+  async #repeat(outcome: Promise<OAuthSession>): Promise<OAuthSession> {
+    const session = await outcome;
+    let isEnded: boolean;
+    try {
+      isEnded = (await this.restore(session.did)) === null;
+    } catch {
+      // Without network, nothing says that the session ended.
+      isEnded = false;
+    }
+    if (isEnded) {
+      throw new SignInError("expired");
+    }
+    return session;
+  }
+
+  /**
+   * Finish a sign-in for the first time, unless the user signs out meanwhile.
+   *
+   * @param state The value that names the sign-in.
+   * @param params What the return page handed over.
+   * @param linked The account of the vault, or `null` when it has none yet.
+   * @returns The session.
+   *
+   * @throws {SignInError} When there is no session to use.
+   */
+  async #complete(
+    state: string,
+    params: URLSearchParams,
+    linked: string | null,
+  ): Promise<OAuthSession> {
+    try {
+      const session = await this.#exchange(state, params, linked);
+      if (!this.#isOver) {
+        return session;
+      }
+    } catch (error) {
+      if (!this.#isOver) {
+        throw error;
+      }
+    }
+    // The database refused the session, or the sign-out ended it.
+    throw new SignInError("cancelled");
   }
 
   /**
@@ -340,7 +407,7 @@ export class Authenticator {
    *
    * @throws {SignInError} When there is no session to use.
    */
-  async #complete(
+  async #exchange(
     state: string,
     params: URLSearchParams,
     linked: string | null,

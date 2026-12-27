@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { App } from "../../src/app/app.js";
+import { RemoteError } from "../../src/core/remote/errors.js";
 import {
   createVault,
   FakeAccount,
@@ -248,6 +249,125 @@ describe("the history through two devices", () => {
   });
 });
 
+describe("an order that cannot be carried out", () => {
+  /**
+   * Delete a note whose content the server then loses.
+   *
+   * @returns A device where `gone.md` cannot come back, and `fine.md` can.
+   */
+  async function lost(): Promise<{ platform: FakePlatform; app: App }> {
+    const account = new FakeAccount();
+    const platform = new FakePlatform(account);
+    platform.vault.put("note.md", "stays");
+    const { app } = await createVault(platform);
+    const [server] = account.vaults.values();
+    const keys = async () =>
+      (await server!.connect().listKeys("pack")).items.map(({ key }) => key);
+    const before = await keys();
+    platform.vault.put("gone.md", "the lost text");
+    await settle(app, platform.timers);
+    const [pack] = (await keys()).filter((key) => !before.includes(key));
+    platform.vault.put("fine.md", "the kept text");
+    await settle(app, platform.timers);
+    platform.vault.delete("gone.md");
+    platform.vault.delete("fine.md");
+    await settle(app, platform.timers);
+    server!.deleteRecord("pack", pack!);
+    return { platform, app };
+  }
+
+  test("a restoration without its content says so", async () => {
+    const { platform, app } = await lost();
+    const gone = app.deletedFiles().find(({ path }) => path === "gone.md")!;
+    await expect(app.restore([gone])).rejects.toThrow(
+      "This could not be done for “gone.md”. The server does not have its content.",
+    );
+    expect(platform.vault.text("gone.md")).toBeNull();
+    expect(app.status().requests).toBe(0);
+    await app.stop();
+  });
+
+  test("the other files of a restoration come back", async () => {
+    const { platform, app } = await lost();
+    await expect(app.restore(app.deletedFiles())).rejects.toThrow(
+      "This could not be done for 1 of 2 files. The first one is “gone.md”. The server does not have its content.",
+    );
+    expect(platform.vault.text("fine.md")).toBe("the kept text");
+    expect(platform.vault.text("gone.md")).toBeNull();
+    await app.stop();
+  });
+
+  test("a restoration that the server refuses is not announced as done", async () => {
+    const account = new FakeAccount();
+    const platform = new FakePlatform(account);
+    platform.vault.put("a.md", "first");
+    const { app } = await createVault(platform);
+    platform.vault.put("a.md", "second");
+    await settle(app, platform.timers);
+    const [, first] = app.fileHistory("a.md");
+    account.hook = ({ method, when }) => {
+      if (method === "applyWrites" && when === "before") {
+        throw new RemoteError("request", "InvalidRequest");
+      }
+    };
+    await expect(app.restore([first!])).rejects.toThrow(
+      "The server refused it.",
+    );
+    expect(platform.vault.text("a.md")).toBe("second");
+    account.hook = undefined;
+    expect(await app.restore([first!])).toBe("done");
+    expect(platform.vault.text("a.md")).toBe("first");
+    await app.stop();
+  });
+
+  test("a restoration that the disk refuses is not announced as done", async () => {
+    const platform = new FakePlatform(new FakeAccount());
+    platform.vault.put("a.md", "first");
+    const { app } = await createVault(platform);
+    platform.vault.put("a.md", "second");
+    await settle(app, platform.timers);
+    const [, first] = app.fileHistory("a.md");
+    platform.vault.faults.set("a.md", "write");
+    await expect(app.restore([first!])).rejects.toThrow(
+      "It could not be written.",
+    );
+    expect(platform.vault.text("a.md")).toBe("second");
+    await app.stop();
+  });
+
+  test("a restoration without network waits, and says no more", async () => {
+    const { platform, app } = await lost();
+    const { account } = platform.gateway;
+    const fine = app.deletedFiles().find(({ path }) => path === "fine.md")!;
+    account.offline = true;
+    expect(await app.restore([fine])).toBe("later");
+    account.offline = false;
+    await settle(app, platform.timers);
+    expect(platform.vault.text("fine.md")).toBe("the kept text");
+    await app.stop();
+  });
+
+  test("the removal of a file without content is done at once", async () => {
+    const account = new FakeAccount();
+    const platform = new FakePlatform(account);
+    platform.vault.put("a.md", "text");
+    const { app: first, recoveryKey } = await createVault(platform);
+    await first.stop();
+    const [server] = account.vaults.values();
+    const { items } = await server!.connect().listKeys("pack");
+    for (const { key } of items) {
+      server!.deleteRecord("pack", key);
+    }
+    const phone = new FakePlatform(account, { name: "Phone" });
+    const { app } = await joinVault(phone, recoveryKey);
+    const [problem] = app.problems();
+    expect(problem).toMatchObject({ code: "content-missing", path: "a.md" });
+    expect(await app.removeFile(problem!.subject)).toBe("done");
+    expect(app.deletedFiles()).toHaveLength(1);
+    await app.stop();
+  });
+});
+
 describe("the conflicts through two devices", () => {
   /**
    * Write the same line on both devices without network, then exchange.
@@ -323,6 +443,30 @@ describe("the conflicts through two devices", () => {
         }
         expect(texts).toContain(gone);
       }
+      await finish(devices);
+    });
+  }
+
+  test("an answer about a copy that changed since is not announced as done", async () => {
+    const devices = await conflict();
+    const { phone, two } = devices;
+    const [open] = two.conflicts();
+    phone.vault.put(open!.copyPath, "still being written\n");
+    await expect(two.resolve([open!.copy], "keep-current")).rejects.toThrow(
+      `This could not be done for “${open!.copyPath}”. This conflict copy changed after your answer`,
+    );
+    expect(phone.vault.text(open!.copyPath)).toBe("still being written\n");
+    await exchange(devices);
+    await finish(devices);
+  });
+
+  for (const action of ["keep-current", "take-other", "keep-both"] as const) {
+    test(`${action}: an answer that is carried out is announced as done`, async () => {
+      const devices = await conflict();
+      const { two } = devices;
+      const [open] = two.conflicts();
+      expect(await two.resolve([open!.copy], action)).toBe("done");
+      await exchange(devices);
       await finish(devices);
     });
   }

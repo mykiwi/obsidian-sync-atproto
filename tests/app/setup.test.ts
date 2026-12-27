@@ -102,6 +102,74 @@ describe("a setup given up", () => {
   }
 });
 
+describe("a setup cancelled during the preview", () => {
+  /**
+   * Prepare a device that is about to join a vault.
+   *
+   * @returns The account, the device and its plugin, once the vault is chosen.
+   */
+  async function joining(): Promise<{
+    account: FakeAccount;
+    platform: FakePlatform;
+    app: App;
+  }> {
+    const account = new FakeAccount();
+    const laptop = new FakePlatform(account);
+    laptop.vault.put("remote.md", "from the laptop");
+    const { app: first, recoveryKey } = await createVault(laptop);
+    await first.stop();
+    const { platform, app } = await signedIn(account, "Phone");
+    const [vault] = await app.setup.listVaults();
+    await app.setup.chooseVault(vault!.uri, recoveryKey);
+    return { account, platform, app };
+  }
+
+  test.each(["getHead", "listCommits"])(
+    "at %s ends without any failure to explain",
+    async (step) => {
+      const { account, app } = await joining();
+      let cancelled: Promise<void> | undefined;
+      account.hook = async ({ method, when }) => {
+        if (method === step && when === "before") {
+          cancelled ??= app.setup.cancel();
+          await cancelled;
+        }
+      };
+      await expect(app.setup.preview(() => undefined)).rejects.toMatchObject({
+        name: "AbortError",
+      });
+      expect(cancelled).toBeDefined();
+      await app.stop();
+    },
+  );
+
+  test("while the local state opens closes it all the same", async () => {
+    const { platform, app } = await joining();
+    const { openStore } = platform;
+    let open = 0;
+    Object.assign(platform, {
+      openStore: async (name: string) => {
+        const store = await openStore(name);
+        open += 1;
+        await app.setup.cancel();
+        return {
+          readAll: store.readAll.bind(store),
+          write: store.write.bind(store),
+          destroy: store.destroy.bind(store),
+          close: () => {
+            open -= 1;
+          },
+        };
+      },
+    });
+    await expect(app.setup.preview(() => undefined)).rejects.toMatchObject({
+      name: "AbortError",
+    });
+    expect(open).toBe(0);
+    await app.stop();
+  });
+});
+
 describe("a setup resumed", () => {
   test("the history read by a preview is not read again after a restart", async () => {
     const account = new FakeAccount();

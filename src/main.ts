@@ -128,12 +128,17 @@ export default class AtprotoPlugin extends Plugin {
       },
       () => !isLinked(),
     );
-    add("sync-now", "Sync now", () => {
+    const isLocked = (): boolean => sync.status().activity.kind === "locked";
+    add("sync-now", "Sync now", async () => {
+      if (isLocked()) {
+        // The system may give now the key that it did not have at the start.
+        await sync.wake();
+      }
       // Nothing can leave a locked device: ask for what is missing instead.
-      if (sync.status().activity.kind === "locked") {
+      if (isLocked()) {
         openUnlock(app, sync);
       } else {
-        void sync.syncNow();
+        await sync.syncNow();
       }
     });
     add(
@@ -142,7 +147,7 @@ export default class AtprotoPlugin extends Plugin {
       () => {
         openUnlock(app, sync);
       },
-      () => sync.status().activity.kind === "locked",
+      isLocked,
     );
     add(
       "show-status",

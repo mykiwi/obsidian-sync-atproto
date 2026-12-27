@@ -52,6 +52,7 @@ import {
 import { Access } from "./access.js";
 import { DeviceMemory, type Link } from "./device.js";
 import { explained, isOutOfSpace } from "./errors.js";
+import { type Goal, goalOf, goalOfDeletion, outcomeOfOrder } from "./orders.js";
 import type { Platform } from "./platform.js";
 import { Queue } from "./queue.js";
 import { lazyRemote } from "./remote.js";
@@ -64,6 +65,18 @@ import { type OpenState, Setup } from "./setup.js";
 const COPY_NAMES = 100;
 
 /**
+ * The report of a cycle that was interrupted before its first step.
+ */
+const NOTHING_DONE: CycleReport = {
+  outcome: { kind: "done" },
+  again: false,
+  sent: 0,
+  applied: 0,
+  conflicts: [],
+  keyringMoved: false,
+};
+
+/**
  * Get the name under which the key of a vault is kept.
  *
  * @param keyId The identifier of the master key, in hex.
@@ -71,16 +84,6 @@ const COPY_NAMES = 100;
  */
 function secretId(keyId: string): string {
   return `atproto-mk-${keyId}`;
-}
-
-/**
- * Get the file that a request is about.
- *
- * @param request What the user asked for.
- * @returns The file identifier.
- */
-function subjectOf(request: NewRequest): string {
-  return request.kind === "resolve" ? request.copy : request.file;
 }
 
 /**
@@ -159,6 +162,11 @@ export class App implements AppModel {
    * The engine of the linked vault, while its keys are known.
    */
   private engine: SyncEngine | null = null;
+
+  /**
+   * The number of times that the cycles had to end.
+   */
+  private interruptions = 0;
 
   /**
    * The local state that the engine works with.
@@ -447,7 +455,7 @@ export class App implements AppModel {
   signOut(): Promise<void> {
     return this.act(async () => {
       this.cadence?.halt();
-      this.engine?.interrupt();
+      this.interrupt();
       try {
         await this.turns.run(() => this.access.end());
       } finally {
@@ -651,7 +659,6 @@ export class App implements AppModel {
    */
   resync(): Promise<void> {
     return this.act(async () => {
-      const link = this.linked();
       const { vault } = this.unlocked();
       const old = await this.openLocal();
       const wasLost =
@@ -669,7 +676,8 @@ export class App implements AppModel {
           // The server lost commits: what is on this disk wins.
           setMeta("keepLocal", wasLost || undefined),
         ]);
-        this.memory.set("link", { ...link, store: name });
+        // A sign-in or a cycle may have changed the link meanwhile.
+        this.memory.set("link", { ...this.linked(), store: name });
         this.local = local;
       } finally {
         const unused = this.local === local ? old : local;
@@ -1058,7 +1066,10 @@ export class App implements AppModel {
   decideDeletions(answer: "delete" | "restore"): Promise<Outcome> {
     return this.command(
       (engine) => engine.decide(answer),
-      this.heldDeletions().map(({ file }) => file),
+      (state) =>
+        this.heldDeletions().map((deletion) =>
+          goalOfDeletion(deletion, answer, state),
+        ),
     );
   }
 
@@ -1080,7 +1091,10 @@ export class App implements AppModel {
    * @returns Whether a cycle tried it.
    */
   retry(subject: string): Promise<Outcome> {
-    return this.command((engine) => engine.retry(subject), []);
+    return this.command(
+      (engine) => engine.retry(subject),
+      () => [],
+    );
   }
 
   /**
@@ -1502,7 +1516,10 @@ export class App implements AppModel {
     this.isKeyringDue = true;
     this.openEngine(vault);
     this.cadence = new Cadence({
-      run: () => this.turns.run(() => this.cycle()),
+      run: () => {
+        const { interruptions } = this;
+        return this.turns.run(() => this.cycle(interruptions));
+      },
       onEnd: (result) => {
         this.ended(result);
       },
@@ -1539,12 +1556,21 @@ export class App implements AppModel {
   }
 
   /**
+   * End the running cycle at its next step, and the one that waits for its turn
+   * before its first one.
+   */
+  private interrupt(): void {
+    this.interruptions += 1;
+    this.engine?.interrupt();
+  }
+
+  /**
    * Stop the engine, and forget the keys and how its cycles ended.
    */
   private async halt(): Promise<void> {
     const { cadence, engine } = this;
     this.cadence = null;
-    engine?.interrupt();
+    this.interrupt();
     await cadence?.close();
     // A count of the files may still use the engine.
     await this.turns.run(async () => engine?.forget());
@@ -1561,19 +1587,25 @@ export class App implements AppModel {
   /**
    * Run one cycle, with a look at the key record before anything is sent.
    *
+   * @param interruptions The number of interruptions when the cycle was asked
+   *   for. One more, and nothing starts.
    * @returns The report of the cycle.
    *
    * @throws {Error} On a failure that the engine does not know.
    */
-  private async cycle(): Promise<CycleReport> {
+  private async cycle(interruptions: number): Promise<CycleReport> {
     this.emit();
     await this.noted;
     const vault = this.vault!;
     const run = (): Promise<CycleReport> =>
-      this.onState(() =>
-        this.openEngine(vault).cycle({
-          onReceived: (keyringMoved) => this.checkKeyring(vault, keyringMoved),
-        }),
+      this.onState(async () =>
+        // The engine only interrupts a cycle that it already runs.
+        this.interruptions === interruptions
+          ? this.openEngine(vault).cycle({
+              onReceived: (keyringMoved) =>
+                this.checkKeyring(vault, keyringMoved),
+            })
+          : NOTHING_DONE,
       );
     const report = await run();
     // The session on this device may be more recent than the one in use.
@@ -1654,43 +1686,38 @@ export class App implements AppModel {
    * Give an order to the engine, and synchronize.
    *
    * @param order What to ask of it.
-   * @param files The files whose requests the order records.
+   * @param expect Get what the order should change, from the state before it.
    * @returns Whether a cycle carried the order out.
    */
   private command(
     order: (engine: SyncEngine) => Promise<void>,
-    files: string[],
+    expect: (state: SyncState) => Goal[],
   ): Promise<Outcome> {
     return explained(async () => {
       const { vault } = this.unlocked();
+      const known = this.readable();
+      const goals = known ? expect(known) : [];
       await this.onState(() => order(this.openEngine(vault)));
       this.emit();
       await this.syncNow();
-      return this.isDone(files) ? "done" : "later";
+      const state = this.readable();
+      return state && this.isWorking() ? outcomeOfOrder(goals, state) : "later";
     });
   }
 
   /**
-   * Determine if the last cycle left nothing of an order to the next one.
+   * Determine if the last cycle could do what it had to.
    *
-   * @param files The files that the order is about.
-   * @returns Whether what the user asked for is done.
+   * @returns Whether nothing stopped it before its end.
    */
-  private isDone(files: string[]): boolean {
-    const state = this.readable();
+  private isWorking(): boolean {
     const { failure, outcome } = this;
-    if (!state || failure !== null) {
-      return false;
-    }
     // A pause of the blobs is the only one that lets the notes go on.
-    const isWorking =
-      outcome?.kind === "done" ||
-      (outcome?.kind === "waiting" && outcome.budget === "blobs");
-    const waiting = [
-      ...[...state.requests.values()].map(subjectOf),
-      ...(state.get("approved") ?? []).map(({ file }) => file),
-    ];
-    return isWorking && !waiting.some((file) => files.includes(file));
+    return (
+      failure === null &&
+      (outcome?.kind === "done" ||
+        (outcome?.kind === "waiting" && outcome.budget === "blobs"))
+    );
   }
 
   /**
@@ -1700,10 +1727,13 @@ export class App implements AppModel {
    * @returns Whether a cycle did it.
    */
   private ask(requests: NewRequest[]): Promise<Outcome> {
-    return this.command(async (engine) => {
-      for (const request of requests) {
-        await engine.request(request);
-      }
-    }, requests.map(subjectOf));
+    return this.command(
+      async (engine) => {
+        for (const request of requests) {
+          await engine.request(request);
+        }
+      },
+      (state) => requests.map((request) => goalOf(request, state)),
+    );
   }
 }

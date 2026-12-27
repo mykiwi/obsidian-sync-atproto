@@ -28,6 +28,11 @@ export class Access {
   } | null = null;
 
   /**
+   * The number of times that the session was ended here.
+   */
+  private ends = 0;
+
+  /**
    * Create a new access instance.
    *
    * @param platform What runs the plugin.
@@ -62,11 +67,18 @@ export class Access {
    *
    * @param answer What the last page hands over.
    *
-   * @throws {SignInError} When the sign-in failed, or when it ended on another
-   *   account than the one of the linked vault.
+   * @throws {SignInError} When the sign-in failed, when it ended on another
+   *   account than the one of the linked vault, or when the user signed out
+   *   meanwhile.
    */
   async finish(answer: string | Record<string, string>): Promise<void> {
     const link = this.memory.get("link");
+    const { ends } = this;
+    const check = (): void => {
+      if (this.ends !== ends) {
+        throw new SignInError("cancelled");
+      }
+    };
     let session: Session;
     try {
       session = await this.door().finish(answer, link?.did ?? null);
@@ -84,11 +96,15 @@ export class Access {
       }
       throw error;
     }
+    check();
     this.session = Promise.resolve(session);
     const handle = await session.handle();
+    check();
     this.memory.set("account", { did: session.did, handle });
-    if (link && handle !== null) {
-      this.memory.set("link", { ...link, handle });
+    // Another action may have changed the link during the requests.
+    const current = this.memory.get("link");
+    if (current?.did === session.did && handle !== null) {
+      this.memory.set("link", { ...current, handle });
     }
   }
 
@@ -145,10 +161,12 @@ export class Access {
   }
 
   /**
-   * End the session, and forget the account.
+   * End the session, and forget the account. A sign-in that is still finishing
+   * fails.
    */
   async end(): Promise<void> {
     const door = this.door();
+    this.ends += 1;
     this.session = null;
     this.opened = null;
     // After a disconnection, the next sign-in has another place.

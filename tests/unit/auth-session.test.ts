@@ -184,6 +184,27 @@ describe("the database of the sign-in", () => {
     expect(await database.statusOf("third")).toBe("pending");
   });
 
+  test("does not come back once it was deleted", async () => {
+    const names = async () =>
+      (await indexedDB.databases()).map(({ name }) => name);
+    const database = new AuthDatabase("gone");
+    await database.states.set("s", await newSignIn());
+    database.end();
+    await expect(
+      database.states.set("t", await newSignIn()),
+    ).rejects.toBeInstanceOf(StoreError);
+    expect(await database.statusOf("s")).toBe("pending");
+    await database.destroy();
+    // What a request in flight may still try.
+    expect(await database.statusOf("s")).toBe("unknown");
+    expect(await database.sessions.get("did:plc:a")).toBeUndefined();
+    await database.states.del("s");
+    await expect(
+      database.states.set("s", await newSignIn()),
+    ).rejects.toBeInstanceOf(StoreError);
+    expect(await names()).not.toContain("gone");
+  });
+
   test("fails with its own error, that never costs a session", async () => {
     const database = new AuthDatabase("broken");
     vi.stubGlobal("indexedDB", {

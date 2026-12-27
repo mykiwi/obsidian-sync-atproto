@@ -238,14 +238,40 @@ export class Setup implements SetupModel {
    *
    * @param onProgress The listener for the progress.
    * @returns The number of files on each side.
+   *
+   * @throws {DOMException} An `AbortError`, when the setup is cancelled.
    */
   preview(onProgress: (progress: Progress) => void): Promise<Preview> {
     return explained(async () => {
-      const { uri, source } = this.chosen();
-      const vault = await this.keysOf(this.chosen());
-      const local = await this.open();
-      const engine = this.host.engine(uri ?? "", local, vault, onProgress);
-      return engine.preview(source.kind === "existing");
+      const choice = this.chosen();
+      const { uri, source } = choice;
+      const check = (): void => {
+        if (this.choice !== choice) {
+          throw new DOMException("The setup was cancelled.", "AbortError");
+        }
+      };
+      try {
+        const vault = await this.keysOf(choice);
+        const local = await this.open(choice);
+        if (this.choice !== choice) {
+          // Whoever cancelled did not see this state, and could not close it.
+          this.stale.push(local);
+          await this.release();
+        }
+        check();
+        const engine = this.host.engine(uri ?? "", local, vault, (progress) => {
+          // Progress is told between two files.
+          check();
+          onProgress(progress);
+        });
+        const preview = await engine.preview(source.kind === "existing");
+        check();
+        return preview;
+      } catch (error) {
+        // Cancelling closes the local state, which is no failure to explain.
+        check();
+        throw error;
+      }
     });
   }
 
@@ -279,7 +305,7 @@ export class Setup implements SetupModel {
       const { masterKey, keys } = vault;
       this.host.saveKey(masterKey, keys.keyId);
 
-      const local = await this.open();
+      const local = await this.open(choice);
       await local.state.save([setMeta("keyring", verified.keyring)]);
       const link: Link = {
         did: session.did,
@@ -455,15 +481,16 @@ export class Setup implements SetupModel {
   /**
    * Open the local state of the chosen vault.
    *
+   * @param choice The choice of the user.
    * @returns The state, with what an earlier attempt already read.
    */
-  private async open(): Promise<OpenState> {
+  private async open(choice: Choice): Promise<OpenState> {
     await this.release();
     if (this.local) {
       return this.local;
     }
     const { memory, platform } = this.host;
-    const { uri } = this.chosen();
+    const { uri } = choice;
     const draft = memory.get("draft");
     const isSame = draft !== null && uri !== null && draft.uri === uri;
     if (draft && !isSame) {
@@ -473,8 +500,12 @@ export class Setup implements SetupModel {
     // Without this trace, a state left by a crash could never be deleted.
     memory.set("draft", { uri, store: name });
     const store = await platform.openStore(name);
-    this.local = { name, store, state: await SyncState.load(store) };
-    return this.local;
+    const local = { name, store, state: await SyncState.load(store) };
+    // Another choice must not work with the state of this one.
+    if (this.choice === choice) {
+      this.local = local;
+    }
+    return local;
   }
 
   /**
