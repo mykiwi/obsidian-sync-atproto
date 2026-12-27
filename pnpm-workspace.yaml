@@ -20,3 +20,9 @@ overrides:
   "@ts-morph/common>minimatch": "^11.0.8"
   "eslint-plugin-n>minimatch": "^11.0.8"
   "htmlparser2>domutils": "^4.1.0"
+  # The atproto SDKs use the API of zod 3, and version 4 removed parts of it. The
+  # patch makes that API, which zod 4 still ships as `zod/v3`, the default one.
+  # Remove both when the SDKs move to zod 4.
+  "zod": "4.6.7"
+patchedDependencies:
+  zod@4.6.7: patches/zod@4.6.7.patch
