@@ -39,6 +39,8 @@ class SimVault implements EngineVault {
    *
    * @param path The vault-relative path.
    * @returns The bytes.
+   *
+   * @throws {Error} When the file is absent.
    */
   async read(path: string): Promise<Uint8Array> {
     const bytes = this.files.get(path);

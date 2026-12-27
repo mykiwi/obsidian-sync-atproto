@@ -287,7 +287,7 @@ export class Engine {
   /**
    * Run one cycle: receive, scan, plan, send, apply.
    *
-   * @returns The number of changes sent.
+   * @returns The number of changes sent in the cycle.
    */
   async cycle(): Promise<number> {
     await this.receive();
