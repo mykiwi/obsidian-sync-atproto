@@ -61,7 +61,7 @@ export interface Conflict {
   file: string;
 
   /**
-   * The path.
+   * The path of the file.
    */
   path: string;
 

@@ -9,14 +9,14 @@ export const WIZARD_STEPS = [
 ] as const;
 
 /**
- * The wizard step.
+ * The possible wizard steps.
  */
 export type WizardStep = (typeof WIZARD_STEPS)[number];
 
 /**
  * The next step.
  *
- * @param step The current step.
+ * @param step The current step taken.
  * @returns The next step, or `null` at the end.
  */
 export function nextStep(step: WizardStep): WizardStep | null {
