@@ -1,0 +1,659 @@
+import {
+  Platform,
+  TextFileView,
+  TFile,
+  TFolder,
+  type App,
+  type DataWriteOptions,
+  type Stat,
+  type TAbstractFile,
+} from "obsidian";
+import type {
+  DiskResult,
+  FileStat,
+  VaultFile,
+  VaultIO,
+} from "../core/contracts.js";
+import { utf8 } from "../core/crypto/bytes.js";
+import { contentHash } from "../core/format/commit.js";
+import { isHidden, nameProblem, pathProblem } from "../core/format/paths.js";
+import { OwnEvents } from "./events.js";
+
+/**
+ * The result of an operation that did not happen.
+ */
+type Refusal = Extract<DiskResult, { done: false }>;
+
+/**
+ * A file whose content is the expected one.
+ */
+interface Held {
+  /**
+   * The entry of the file in the index of Obsidian.
+   */
+  file: TFile;
+
+  /**
+   * The content that was compared.
+   */
+  bytes: Uint8Array;
+}
+
+/**
+ * The codes of the errors that say that a path leads nowhere.
+ */
+const ABSENCE_CODES: unknown[] = ["ENOENT", "ENOTDIR", "ENAMETOOLONG"];
+
+/**
+ * The files of the vault, through the API of Obsidian.
+ *
+ * Every operation that changes a file first saves what an editor holds, then
+ * reads the disk again, so that no work of the user is overwritten.
+ */
+export class ObsidianVaultIO implements VaultIO {
+  /**
+   * The events that the operations of this object cause.
+   */
+  readonly own = new OwnEvents();
+
+  /**
+   * Create a new Obsidian vault instance.
+   *
+   * @param app The app that shows the vault.
+   */
+  constructor(private readonly app: App) {}
+
+  /**
+   * List every file that Obsidian indexes.
+   *
+   * @returns The files, in no particular order.
+   */
+  async list(): Promise<VaultFile[]> {
+    return this.app.vault.getFiles().map(({ path, stat }) => ({
+      path,
+      size: stat.size,
+      mtime: stat.mtime,
+    }));
+  }
+
+  /**
+   * Get the size and date of a file.
+   *
+   * @param path The file to look at.
+   * @returns The size and date, or `null` when there is no such file.
+   *
+   * @throws {Error} When the disk refuses to answer.
+   */
+  async stat(path: string): Promise<FileStat | null> {
+    const found = await this.look(path);
+    return found?.type === "file"
+      ? { size: found.size, mtime: found.mtime }
+      : null;
+  }
+
+  /**
+   * Read the raw bytes of a file.
+   *
+   * @param path The file to read.
+   * @returns The bytes, or `null` when there is no such file.
+   *
+   * @throws {Error} When the disk refuses to read it.
+   */
+  async read(path: string): Promise<Uint8Array | null> {
+    if (isOutside(path)) {
+      return null;
+    }
+    try {
+      return new Uint8Array(await this.app.vault.adapter.readBinary(path));
+    } catch (error) {
+      if ((await this.stat(path)) === null) {
+        return null;
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * Determine if the disk itself has something at a path.
+   *
+   * @param path The place to look at.
+   * @returns Whether a file or folder exists there, and also `true` when the
+   *   disk cannot tell: an absence would pass for a deletion.
+   */
+  async exists(path: string): Promise<boolean> {
+    if (isOutside(path)) {
+      return false;
+    }
+    try {
+      // The adapter alone takes every error for an absence.
+      return (
+        (await this.look(path)) !== null ||
+        (await this.app.vault.adapter.exists(path))
+      );
+    } catch {
+      return true;
+    }
+  }
+
+  /**
+   * Determine if iCloud holds a file that is not on this device.
+   *
+   * @param path The file that may be elsewhere.
+   * @returns Whether a placeholder stands for the file.
+   */
+  async isPlaceholder(path: string): Promise<boolean> {
+    const name = path.lastIndexOf("/") + 1;
+    return this.app.vault.adapter.exists(
+      `${path.slice(0, name)}.${path.slice(name)}.icloud`,
+    );
+  }
+
+  /**
+   * Create or replace a file, then read it back.
+   *
+   * @param path The file to write.
+   * @param bytes The new content.
+   * @param expected The content expected there, or `null` for an absence.
+   * @param mtime The modification time to give, when known.
+   * @returns The result, `done` only when the new content was read back.
+   */
+  write(
+    path: string,
+    bytes: Uint8Array,
+    expected: string | null,
+    mtime?: number,
+  ): Promise<DiskResult> {
+    return this.attempt(path, () =>
+      expected === null
+        ? this.create(path, bytes, mtime)
+        : this.replace(path, bytes, expected, mtime),
+    );
+  }
+
+  /**
+   * Move a file to a free path.
+   *
+   * The links to the file in the other notes stay as they are: each device
+   * would rewrite them, and the notes would change everywhere.
+   *
+   * @param from The current path.
+   * @param to The new path.
+   * @param expected The content expected at the current path.
+   * @returns The result, `changed` also when the new path is taken.
+   */
+  move(from: string, to: string, expected: string): Promise<DiskResult> {
+    return this.attempt(to, async () => {
+      const held = await this.hold(from, expected);
+      if ("done" in held) {
+        return held;
+      }
+      const local = await this.localPath(to);
+      if (local === from) {
+        return this.readBack(from, expected);
+      }
+      const samePlace = (await this.caseClash(local)) === from;
+      if (!samePlace && (await this.exists(local))) {
+        return refused("changed", "The path is taken.");
+      }
+      await this.makeFolder(parentOf(local));
+      try {
+        await this.rename(held.file, local);
+      } catch (error) {
+        if (!samePlace) {
+          throw error;
+        }
+        // The mobile app does not know that its disk ignores case: it takes
+        // the file for another one that already has the new name.
+        await this.renameInTwoSteps(held.file, local);
+      }
+      const result = await this.readBack(local, expected);
+      if (result.done) {
+        await this.removeEmptied(parentOf(from));
+      }
+      return result;
+    });
+  }
+
+  /**
+   * Move a file to the trash that the user chose.
+   *
+   * @param path The file to delete.
+   * @param expected The content expected there.
+   * @returns The result, `done` only when the path is free afterwards.
+   */
+  async remove(path: string, expected: string): Promise<DiskResult> {
+    try {
+      const held = await this.hold(path, expected);
+      if ("done" in held) {
+        return held;
+      }
+      // The answer says nothing useful: only the disk tells what happened.
+      await this.own.during({ kind: "delete", path }, () =>
+        this.app.fileManager.trashFile(held.file),
+      );
+      if (await this.exists(path)) {
+        return refused("failed", "Obsidian could not move it to the trash.");
+      }
+      await this.removeEmptied(parentOf(path));
+      return { done: true, stat: null };
+    } catch (error) {
+      return refused("failed", messageOf(error));
+    }
+  }
+
+  /**
+   * Get the path that this disk would use, given the case of its folders.
+   *
+   * @param path The path of a version.
+   * @returns The same path, with the case of the existing parent folders.
+   */
+  async localPath(path: string): Promise<string> {
+    const segments = path.split("/");
+    const name = segments.pop()!;
+    let folder = "";
+    for (const segment of segments) {
+      const wanted = join(folder, segment);
+      const known =
+        this.app.vault.getFolderByPath(wanted) ?? (await this.twinOf(wanted));
+      folder = known instanceof TFolder ? known.path : wanted;
+    }
+    return join(folder, name);
+  }
+
+  /**
+   * Find a file whose path differs only by case.
+   *
+   * @param path The path to compare, exactly as the disk would have it.
+   * @returns The existing path, or `null` when there is none, or when this
+   *   file system tells the two paths apart.
+   */
+  async caseClash(path: string): Promise<string | null> {
+    const local = await this.localPath(path);
+    const found =
+      this.app.vault.getFileByPath(local) ?? (await this.twinOf(local));
+    return found instanceof TFile && found.path !== path ? found.path : null;
+  }
+
+  /**
+   * Explain why a file name is impossible on this system.
+   *
+   * @param path The path of a version.
+   * @returns The reason, or `null` when the name is possible.
+   */
+  nameProblem(path: string): string | null {
+    if (Platform.isAndroidApp) {
+      return nameProblem(path, "android");
+    }
+    if (Platform.isIosApp || Platform.isMacOS) {
+      return nameProblem(path, "apple");
+    }
+    return nameProblem(path, Platform.isWin ? "windows" : "linux");
+  }
+
+  /**
+   * Run an operation that gives a path to a file.
+   *
+   * @param path The path that the file gets.
+   * @param work The operation to run.
+   * @returns The result of the operation, a failure when it threw.
+   */
+  private async attempt(
+    path: string,
+    work: () => Promise<DiskResult>,
+  ): Promise<DiskResult> {
+    const problem =
+      pathProblem(path) ??
+      this.nameProblem(path) ??
+      (isHidden(path, this.app.vault.configDir)
+        ? "Obsidian does not manage hidden files."
+        : null);
+    if (problem !== null) {
+      return refused("failed", problem);
+    }
+    try {
+      return await work();
+    } catch (error) {
+      return refused("failed", messageOf(error));
+    }
+  }
+
+  /**
+   * Create a file where nothing is expected.
+   *
+   * @param path The path of the version.
+   * @param bytes The content.
+   * @param mtime The modification time to give, when known.
+   * @returns The result.
+   */
+  private async create(
+    path: string,
+    bytes: Uint8Array,
+    mtime: number | undefined,
+  ): Promise<DiskResult> {
+    const local = await this.localPath(path);
+    if (await this.exists(local)) {
+      return refused("changed", "The path is taken.");
+    }
+    await this.makeFolder(parentOf(local));
+    await this.own.during({ kind: "write", path: local }, () =>
+      this.app.vault.createBinary(local, bufferOf(bytes), datedAt(mtime)),
+    );
+    return this.readBack(local, await contentHash(bytes));
+  }
+
+  /**
+   * Replace the content of a file.
+   *
+   * @param path The file to write.
+   * @param bytes The new content.
+   * @param expected The content expected there.
+   * @param mtime The modification time to give, when known.
+   * @returns The result.
+   */
+  private async replace(
+    path: string,
+    bytes: Uint8Array,
+    expected: string,
+    mtime: number | undefined,
+  ): Promise<DiskResult> {
+    const { vault } = this.app;
+    const held = await this.hold(path, expected);
+    if ("done" in held) {
+      return held;
+    }
+    const { file } = held;
+    // Obsidian sees no modification when neither the size nor the date changes,
+    // and an open note would keep, then save, the old text.
+    const unseen = file.stat.size === bytes.length && file.stat.mtime === mtime;
+    const options = datedAt(unseen ? undefined : mtime);
+    const before = textOf(held.bytes);
+    const after = textOf(bytes);
+    await this.own.during({ kind: "write", path }, async () => {
+      if (before === null || after === null) {
+        await vault.modifyBinary(file, bufferOf(bytes), options);
+      } else {
+        await vault.process(
+          file,
+          (current) => (current === before ? after : current),
+          options,
+        );
+      }
+    });
+    return this.readBack(path, await contentHash(bytes));
+  }
+
+  /**
+   * Get a file, provided that it has the expected content.
+   *
+   * @param path The file to look for.
+   * @param expected The SHA-256 of the expected content.
+   * @returns The file, or the reason not to touch it.
+   */
+  private async hold(path: string, expected: string): Promise<Held | Refusal> {
+    await this.saveEditors(path);
+    const bytes = await this.read(path);
+    if (!bytes) {
+      return refused("absent");
+    }
+    if ((await contentHash(bytes)) !== expected) {
+      return refused("changed");
+    }
+    const file = this.app.vault.getFileByPath(path);
+    return file
+      ? { file, bytes }
+      : refused("failed", "Obsidian does not know this file yet.");
+  }
+
+  /**
+   * Save what the open editors of a file did not write yet.
+   *
+   * These modifications belong to the user, so their events are not ours.
+   *
+   * @param path The file that may be open.
+   */
+  private async saveEditors(path: string): Promise<void> {
+    const views: TextFileView[] = [];
+    this.app.workspace.iterateAllLeaves(({ view }) => {
+      if (view instanceof TextFileView && view.file?.path === path) {
+        views.push(view);
+      }
+    });
+    for (const view of views) {
+      await view.save();
+    }
+  }
+
+  /**
+   * Compare a file with the content that it should have.
+   *
+   * @param path The file that was written or moved.
+   * @param hash The SHA-256 of the content that it should have.
+   * @returns The result of the operation, without a size and date when the file
+   *   changed during the reading.
+   */
+  private async readBack(path: string, hash: string): Promise<DiskResult> {
+    const before = await this.stat(path);
+    const bytes = await this.read(path);
+    const after = await this.stat(path);
+    if (!bytes) {
+      return refused("absent");
+    }
+    if ((await contentHash(bytes)) !== hash) {
+      return refused("changed");
+    }
+    const steady =
+      before?.mtime === after?.mtime && before?.size === after?.size;
+    return this.app.vault.getFileByPath(path)
+      ? { done: true, stat: steady ? before : null }
+      : refused("failed", "Obsidian does not see the file.");
+  }
+
+  /**
+   * Create a folder and its parents, unless they exist.
+   *
+   * @param path The folder, empty for the root.
+   */
+  private async makeFolder(path: string): Promise<void> {
+    const { vault } = this.app;
+    if (path === "" || vault.getFolderByPath(path)) {
+      return;
+    }
+    try {
+      await vault.createFolder(path);
+    } catch {
+      // The disk may have the folder before the index does. Otherwise, putting
+      // the file there fails in its turn.
+    }
+  }
+
+  /**
+   * Rename a file, without a word to the listener of the vault.
+   *
+   * @param file The file to rename.
+   * @param to The new path.
+   */
+  private async rename(file: TFile, to: string): Promise<void> {
+    await this.own.during({ kind: "rename", from: file.path, to }, () =>
+      this.app.vault.rename(file, to),
+    );
+  }
+
+  /**
+   * Change the case of a name, when a direct rename is refused.
+   *
+   * @param file The file to rename.
+   * @param to The new path.
+   *
+   * @throws {Error} When the disk refuses, and the file has its old name.
+   */
+  private async renameInTwoSteps(file: TFile, to: string): Promise<void> {
+    const from = file.path;
+    await this.rename(file, `${to}.sync-move`);
+    try {
+      await this.rename(file, to);
+    } catch (error) {
+      await this.rename(file, from);
+      throw error;
+    }
+  }
+
+  /**
+   * Remove a folder that an operation emptied, then its parents.
+   *
+   * In doubt, a folder stays. It goes to the trash like a file: the mobile app
+   * has no way to remove a folder that would spare a file added meanwhile.
+   *
+   * @param path The folder that lost a file, empty for the root.
+   */
+  private async removeEmptied(path: string): Promise<void> {
+    const { fileManager, vault } = this.app;
+    const folder = path === "" ? null : vault.getFolderByPath(path);
+    if (!folder || folder.children.length > 0) {
+      return;
+    }
+    try {
+      // The index leaves out the hidden files, and the disk lists them.
+      const { files, folders } = await vault.adapter.list(path);
+      if (files.length > 0 || folders.length > 0) {
+        return;
+      }
+      await fileManager.trashFile(folder);
+      if (await this.exists(path)) {
+        return;
+      }
+    } catch {
+      return;
+    }
+    await this.removeEmptied(parentOf(path));
+  }
+
+  /**
+   * Ask the disk what is at a path.
+   *
+   * @param path The place to look at.
+   * @returns What is there, or `null` when nothing is.
+   *
+   * @throws {Error} When the disk refuses to answer.
+   */
+  private async look(path: string): Promise<Stat | null> {
+    if (isOutside(path)) {
+      return null;
+    }
+    try {
+      return await this.app.vault.adapter.stat(path);
+    } catch (error) {
+      if (ABSENCE_CODES.includes((error as { code?: unknown }).code)) {
+        return null;
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * Find what the disk has at a path under a name of another case.
+   *
+   * Only the disk knows if it ignores case: it does when it answers for a name
+   * that Obsidian does not have. The mobile adapter never tells, and a folder
+   * may follow other rules than its parent.
+   *
+   * @param path A path that is not in the index of Obsidian.
+   * @returns The file or folder with almost the same name, or `null`.
+   */
+  private async twinOf(path: string): Promise<TAbstractFile | null> {
+    const { vault } = this.app;
+    const folder = parentOf(path);
+    const parent =
+      folder === "" ? vault.getRoot() : vault.getFolderByPath(folder);
+    const name = foldCase(path.slice(folder === "" ? 0 : folder.length + 1));
+    const twin = parent?.children.find(
+      (child) => foldCase(child.name) === name,
+    );
+    return twin && (await this.exists(path)) ? twin : null;
+  }
+}
+
+/**
+ * Determine if Obsidian would take a path for one outside of the vault.
+ *
+ * @param path The path to test.
+ * @returns Whether the adapter reads it as an address of the whole disk.
+ */
+function isOutside(path: string): boolean {
+  return path.startsWith("file:");
+}
+
+/**
+ * Get the folder that holds a path.
+ *
+ * @returns The path of the folder, empty for the root.
+ */
+function parentOf(path: string): string {
+  return path.slice(0, Math.max(0, path.lastIndexOf("/")));
+}
+
+/**
+ * Build the path of a child.
+ *
+ * @param folder The parent folder, empty for the root.
+ * @param name The last segment.
+ */
+function join(folder: string, name: string): string {
+  return folder === "" ? name : `${folder}/${name}`;
+}
+
+/**
+ * Remove the differences that a disk without case ignores in a name.
+ */
+function foldCase(name: string): string {
+  return name.normalize("NFC").toLowerCase();
+}
+
+/**
+ * Read a content as text, when nothing is lost on the way.
+ *
+ * @param bytes The raw content.
+ * @returns The text, or `null` when it does not give the same bytes back: the
+ *   content is not UTF-8, or it starts with a byte order mark.
+ */
+function textOf(bytes: Uint8Array): string | null {
+  let text: string;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return null;
+  }
+  // The decoder drops the byte order mark, and nothing else of valid UTF-8.
+  return utf8(text).length === bytes.length ? text : null;
+}
+
+/**
+ * Copy a content to a buffer that holds nothing else.
+ */
+function bufferOf(bytes: Uint8Array): ArrayBuffer {
+  return bytes.slice().buffer;
+}
+
+/**
+ * Build the options that give a date to a written file.
+ */
+function datedAt(mtime: number | undefined): DataWriteOptions | undefined {
+  return mtime === undefined ? undefined : { mtime };
+}
+
+/**
+ * Build the result of an operation that did not happen.
+ */
+function refused(reason: Refusal["reason"], detail?: string): Refusal {
+  return {
+    done: false,
+    reason,
+    ...(detail === undefined ? {} : { detail }),
+  };
+}
+
+/**
+ * Get the message of anything that was thrown.
+ */
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}

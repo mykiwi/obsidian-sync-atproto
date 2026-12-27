@@ -20,3 +20,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   found again from the journal alone.
 - Creation, opening and change of the keys of a vault, with a refusal of the
   keys of another vault.
+- Reads and writes of the vault that never take a file that changed
+  meanwhile, and that send what is deleted to the trash.

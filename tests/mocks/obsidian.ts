@@ -1,217 +1,638 @@
 /**
- * The Obsidian API surface used by the tests.
+ * An Obsidian in memory, which the tests get in place of the `obsidian`
+ * package: this one only has types.
  *
- * The real module is a type-only package; tests import this file instead.
+ * The behavior follows what the app does, versions 1.13 to 1.16. In
+ * particular, the events of a writing come before its promise resolves, and
+ * every existing file gives a `create` event while the app starts.
  */
+import { newElement, setIcon, setTooltip } from "./obsidian-dom.js";
+import { Component, Events } from "./obsidian-events.js";
+import type { PluginSettingTab } from "./obsidian-ui.js";
+import { Disk, FileManager, Vault } from "./obsidian-vault.js";
+import {
+  Workspace,
+  type View,
+  type WorkspaceLeaf,
+} from "./obsidian-workspace.js";
 
 /**
- * A file entry in the in-memory vault.
+ * The version that the app announces.
  */
-export class TFile {
-  /**
-   * The vault-relative path of the file.
-   */
-  path: string;
+export const apiVersion = "1.16.0";
 
-  /**
-   * Create a new file entry instance.
-   *
-   * @param path The vault-relative path of the file.
-   */
-  constructor(path: string) {
-    this.path = path;
-  }
-}
+export { setIcon, setTooltip } from "./obsidian-dom.js";
+export * from "./obsidian-events.js";
+export * from "./obsidian-platform.js";
+export * from "./obsidian-ui.js";
+export * from "./obsidian-vault.js";
+export * from "./obsidian-workspace.js";
 
 /**
- * A folder entry in the in-memory vault.
+ * The secrets of the device, that every plugin of the vault can read.
  */
-export class TFolder {
+export class SecretStorage extends Events {
   /**
-   * The vault-relative path of the folder.
+   * Indicates if the system has a place for secrets.
    */
-  path: string;
+  available = true;
 
   /**
-   * Create a new folder entry instance.
+   * The secrets, by identifier.
+   */
+  private readonly secrets = new Map<string, string>();
+
+  /**
+   * Store a secret.
    *
-   * @param path The vault-relative path of the folder.
-   */
-  constructor(path: string) {
-    this.path = path;
-  }
-}
-
-/**
- * A vault event recorded by the in-memory vault.
- */
-export type VaultEvent =
-  | { type: "create"; file: TFile }
-  | { type: "modify"; file: TFile }
-  | { type: "delete"; file: TFile }
-  | { type: "rename"; file: TFile; oldPath: string };
-
-/**
- * The in-memory vault used by the tests.
- *
- * It reproduces the event rules of the real vault: `create` and `modify`
- * fire before the `await` of the write resolves.
- */
-export class FakeVault {
-  /**
-   * The files, keyed by vault-relative path.
-   */
-  files = new Map<string, Uint8Array>();
-
-  /**
-   * The recorded vault events.
-   */
-  events: VaultEvent[] = [];
-
-  /**
-   * Create a file and record a `create` event.
+   * @param id The identifier: at most 64 lower-case letters, digits, dashes.
+   * @param secret The value. There is no way to remove a secret.
    *
-   * @param path The vault-relative path of the file.
-   * @param content The bytes to store.
-   * @returns The file entry.
+   * @throws {Error} When the identifier is not valid, or there is no place.
    */
-  async create(path: string, content: Uint8Array): Promise<TFile> {
-    this.files.set(path, content);
-    const file = new TFile(path);
-    this.events.push({ type: "create", file });
-    return file;
-  }
-
-  /**
-   * Modify a file and record a `modify` event.
-   *
-   * @param file The file entry to modify.
-   * @param content The bytes to store.
-   */
-  async modify(file: TFile, content: Uint8Array): Promise<void> {
-    this.files.set(file.path, content);
-    this.events.push({ type: "modify", file });
-  }
-
-  /**
-   * Read the raw bytes of a file.
-   *
-   * @param file The file entry to read.
-   * @returns The stored bytes.
-   *
-   * @throws {Error} When the file does not exist.
-   */
-  async readBinary(file: TFile): Promise<ArrayBuffer> {
-    const bytes = this.files.get(file.path);
-    if (bytes === undefined) {
-      throw new Error(`No such file: ${file.path}`);
+  setSecret(id: string, secret: string): void {
+    if (!this.available) {
+      throw new Error("Secure storage is not available.");
     }
-    return bytes.buffer.slice(
-      bytes.byteOffset,
-      bytes.byteOffset + bytes.byteLength,
-    ) as ArrayBuffer;
-  }
-
-  /**
-   * Determine if a path exists in the vault.
-   *
-   * @param path The vault-relative path to test.
-   * @returns Whether the path exists.
-   */
-  async exists(path: string): Promise<boolean> {
-    return this.files.has(path);
-  }
-
-  /**
-   * Delete a file and record a `delete` event.
-   *
-   * @param path The vault-relative path of the file.
-   */
-  async delete(path: string): Promise<void> {
-    this.files.delete(path);
-    this.events.push({ type: "delete", file: new TFile(path) });
-  }
-
-  /**
-   * Rename a file and record a `rename` event.
-   *
-   * @param file The file entry to rename.
-   * @param newPath The new vault-relative path.
-   * @returns The renamed file entry.
-   */
-  async rename(file: TFile, newPath: string): Promise<TFile> {
-    const bytes = this.files.get(file.path);
-    this.files.delete(file.path);
-    if (bytes !== undefined) {
-      this.files.set(newPath, bytes);
+    if (!/^[a-z0-9-]{1,64}$/u.test(id)) {
+      throw new Error("Invalid secret ID.");
     }
-    const renamed = new TFile(newPath);
-    this.events.push({ type: "rename", file: renamed, oldPath: file.path });
-    return renamed;
+    this.secrets.set(id, secret);
+    this.trigger("changed");
+  }
+
+  /**
+   * Read a secret.
+   *
+   * @param id The identifier.
+   * @returns The value, or `null`.
+   */
+  getSecret(id: string): string | null {
+    return this.secrets.get(id) ?? null;
+  }
+
+  /**
+   * List the identifiers of the secrets.
+   *
+   * @returns The identifiers.
+   */
+  listSecrets(): string[] {
+    return [...this.secrets.keys()];
   }
 }
 
 /**
- * The plugin base class for the tests.
+ * A command of the palette.
  */
-export class Plugin {
+export interface Command {
   /**
-   * The app instance.
+   * The identifier. The app adds the one of the plugin before it.
    */
-  app: unknown;
+  id: string;
 
   /**
-   * Load the settings.
+   * The text of the palette. The app adds the name of the plugin before it.
+   */
+  name: string;
+
+  /**
+   * What the command does.
+   */
+  callback?: () => unknown;
+
+  /**
+   * What the command does, when it is not always possible.
+   */
+  checkCallback?: (checking: boolean) => boolean | void;
+}
+
+/**
+ * The parameters of an `obsidian://` link.
+ */
+export type ObsidianProtocolData = Record<string, string>;
+
+/**
+ * What a plugin added to the ribbon.
+ */
+export interface RibbonIcon {
+  /**
+   * The name of the icon.
+   */
+  icon: string;
+
+  /**
+   * The tooltip.
+   */
+  title: string;
+
+  /**
+   * The element that the user clicks.
+   */
+  element: HTMLElement;
+}
+
+/**
+ * The settings of a simulated app.
+ */
+export interface AppOptions {
+  /**
+   * The identifier of the vault on this device.
+   */
+  appId?: string;
+
+  /**
+   * Whether the disk takes two names that differ only by case for the same.
+   */
+  ignoreCase?: boolean;
+
+  /**
+   * The content of the disk before the app starts, by path.
+   */
+  files?: Record<string, string | Uint8Array>;
+}
+
+/**
+ * The app. It has no file in its index before `start`.
+ */
+export class App {
+  /**
+   * The disk. A test uses it to act as another program.
+   */
+  readonly disk: Disk;
+
+  /**
+   * The files that Obsidian indexes.
+   */
+  readonly vault: Vault;
+
+  /**
+   * The tabs.
+   */
+  readonly workspace: Workspace;
+
+  /**
+   * The deletions, as the user configured them.
+   */
+  readonly fileManager: FileManager;
+
+  /**
+   * The secrets.
+   */
+  readonly secretStorage = new SecretStorage();
+
+  /**
+   * The identifier of the vault on this device. It has no public type.
+   */
+  readonly appId: string;
+
+  /**
+   * The commands, by complete identifier.
+   */
+  readonly commands = new Map<string, Command>();
+
+  /**
+   * The kinds of view, by identifier.
+   */
+  readonly viewCreators = new Map<string, (leaf: WorkspaceLeaf) => View>();
+
+  /**
+   * The handlers of the `obsidian://` links, by action.
+   */
+  readonly protocolHandlers = new Map<
+    string,
+    (data: ObsidianProtocolData) => unknown
+  >();
+
+  /**
+   * The pages of settings.
+   */
+  settingTabs: PluginSettingTab[] = [];
+
+  /**
+   * The icons of the ribbon.
+   */
+  ribbon: RibbonIcon[] = [];
+
+  /**
+   * The elements of the status bar.
+   */
+  statusBar: HTMLElement[] = [];
+
+  /**
+   * What the vault keeps on this device, as JSON.
+   */
+  private readonly local = new Map<string, string>();
+
+  /**
+   * Create a new App instance.
    *
-   * @returns The settings data.
+   * @param options The settings to use.
+   */
+  constructor(options: AppOptions = {}) {
+    this.appId = options.appId ?? "test-app-id";
+    this.disk = new Disk({ ignoreCase: options.ignoreCase ?? false });
+    this.vault = new Vault(this.disk);
+    this.workspace = new Workspace(this);
+    this.fileManager = new FileManager(this.vault);
+    this.disk.makeFolder(this.vault.configDir);
+    for (const [path, content] of Object.entries(options.files ?? {})) {
+      this.disk.put(path, content);
+    }
+  }
+
+  /**
+   * Finish the start: index the disk, then prepare the tabs.
+   *
+   * A plugin loaded before sees the `create` event of every file.
+   */
+  async start(): Promise<this> {
+    await this.vault.load();
+    await this.workspace.finishLayout();
+    return this;
+  }
+
+  /**
+   * Read a value that the vault keeps on this device.
+   *
+   * @param key The key, which every plugin shares.
+   * @returns The value, or `null`.
+   */
+  loadLocalStorage(key: string): unknown {
+    const value = this.local.get(key);
+    return value === undefined ? null : JSON.parse(value);
+  }
+
+  /**
+   * Keep a value on this device.
+   *
+   * @param key The key, which every plugin shares.
+   * @param data The value. Every falsy value removes the key.
+   */
+  saveLocalStorage(key: string, data: unknown): void {
+    if (data) {
+      this.local.set(key, JSON.stringify(data));
+    } else {
+      this.local.delete(key);
+    }
+  }
+
+  /**
+   * Run a command, as the palette does.
+   *
+   * @param id The complete identifier.
+   * @returns Whether the command exists and is possible now.
+   */
+  runCommand(id: string): boolean {
+    const command = this.commands.get(id);
+    if (command?.checkCallback) {
+      if (command.checkCallback(true) !== true) {
+        return false;
+      }
+      command.checkCallback(false);
+      return true;
+    }
+    void command?.callback?.();
+    return command !== undefined;
+  }
+
+  /**
+   * Open an `obsidian://` link, as the system does.
+   *
+   * @param action The host of the link.
+   * @param data The parameters of the link.
+   */
+  async openLink(action: string, data: ObsidianProtocolData): Promise<void> {
+    await this.protocolHandlers.get(action)?.({ action, ...data });
+  }
+}
+
+/**
+ * The description of a plugin.
+ */
+export interface PluginManifest {
+  /**
+   * The identifier.
+   */
+  id: string;
+
+  /**
+   * The name to show.
+   */
+  name: string;
+
+  /**
+   * The number of the release.
+   */
+  version: string;
+
+  /**
+   * The folder of the plugin, in the vault.
+   */
+  dir: string;
+}
+
+/**
+ * The manifest that a test plugin gets by default.
+ */
+export const TEST_MANIFEST: PluginManifest = {
+  id: "atproto",
+  name: "AT Protocol",
+  version: "0.0.0",
+  dir: ".obsidian/plugins/atproto",
+};
+
+/**
+ * The entry point of a plugin. What it adds to the app leaves with it.
+ */
+export abstract class Plugin extends Component {
+  /**
+   * The settings. The controls of the declarative settings use it.
+   */
+  declare settings?: unknown;
+
+  /**
+   * Create a new Plugin instance.
+   *
+   * @param app The app that loads the plugin.
+   * @param manifest The description of the plugin.
+   */
+  constructor(
+    readonly app: App,
+    readonly manifest: PluginManifest = TEST_MANIFEST,
+  ) {
+    super();
+  }
+
+  /**
+   * Read the settings of the plugin.
+   *
+   * @returns The parsed `data.json`, or `null` when there is none.
    */
   async loadData(): Promise<unknown> {
-    return {};
+    const text = this.app.disk.text(`${this.manifest.dir}/data.json`);
+    return text === null ? null : JSON.parse(text);
   }
 
   /**
-   * Add a setting tab.
+   * Write the settings of the plugin.
    *
-   * @param tab The tab to add.
+   * @param data The value to write in `data.json`.
    */
-  addSettingTab(tab: unknown): void {
-    void tab;
+  async saveData(data: unknown): Promise<void> {
+    this.app.disk.put(
+      `${this.manifest.dir}/data.json`,
+      JSON.stringify(data, undefined, 2),
+    );
   }
 
   /**
-   * Add a command.
+   * Add a command to the palette.
    *
-   * @param command The command to add.
+   * @param command The command. The app changes its identifier and its name.
+   * @returns The same command.
    */
-  addCommand(command: unknown): void {
-    void command;
+  addCommand(command: Command): Command {
+    command.id = `${this.manifest.id}:${command.id}`;
+    command.name = `${this.manifest.name}: ${command.name}`;
+    this.app.commands.set(command.id, command);
+    this.register(() => this.app.commands.delete(command.id));
+    return command;
+  }
+
+  /**
+   * Add an icon to the ribbon.
+   *
+   * @param icon The name of the icon.
+   * @param title The tooltip.
+   * @param callback What a click does.
+   * @returns The element of the icon.
+   */
+  addRibbonIcon(
+    icon: string,
+    title: string,
+    callback: (event: MouseEvent) => unknown,
+  ): HTMLElement {
+    const element = newElement("div", "clickable-icon side-dock-ribbon-action");
+    setIcon(element, icon);
+    setTooltip(element, title);
+    element.addEventListener("click", callback);
+    const entry = { icon, title, element };
+    this.app.ribbon.push(entry);
+    this.register(() => {
+      this.app.ribbon = this.app.ribbon.filter((other) => other !== entry);
+    });
+    return element;
+  }
+
+  /**
+   * Add an element to the status bar, which only the desktop app shows.
+   *
+   * @returns The empty element.
+   */
+  addStatusBarItem(): HTMLElement {
+    const element = newElement("div", "status-bar-item");
+    this.app.statusBar.push(element);
+    this.register(() => {
+      this.app.statusBar = this.app.statusBar.filter(
+        (other) => other !== element,
+      );
+    });
+    return element;
+  }
+
+  /**
+   * Add a page to the settings.
+   *
+   * @param tab The page.
+   */
+  addSettingTab(tab: PluginSettingTab): void {
+    this.app.settingTabs.push(tab);
+    this.register(() => {
+      this.app.settingTabs = this.app.settingTabs.filter(
+        (other) => other !== tab,
+      );
+    });
+  }
+
+  /**
+   * Add a kind of view.
+   *
+   * @param type The identifier of the kind of view.
+   * @param create The function that creates a view in a tab.
+   *
+   * @throws {Error} When the identifier is taken.
+   */
+  registerView(type: string, create: (leaf: WorkspaceLeaf) => View): void {
+    if (this.app.viewCreators.has(type)) {
+      throw new Error(`Attempting to register an existing view type "${type}"`);
+    }
+    this.app.viewCreators.set(type, create);
+    this.register(() => this.app.viewCreators.delete(type));
+  }
+
+  /**
+   * Handle the `obsidian://` links with an action.
+   *
+   * @param action The host of the links.
+   * @param handler What to do with the parameters.
+   *
+   * @throws {Error} When something already handles the action.
+   */
+  registerObsidianProtocolHandler(
+    action: string,
+    handler: (data: ObsidianProtocolData) => unknown,
+  ): void {
+    if (this.app.protocolHandlers.has(action)) {
+      throw new Error(`Action "${action}" is already registered as a handler.`);
+    }
+    this.app.protocolHandlers.set(action, handler);
+    this.register(() => this.app.protocolHandlers.delete(action));
   }
 }
 
 /**
- * The settings tab base class for the tests.
+ * A request, as `requestUrl` takes it.
  */
-export class SettingTab {
+export interface RequestUrlParam {
   /**
-   * The app instance.
+   * The address.
    */
-  app: unknown;
+  url: string;
 
   /**
-   * The container element handle.
+   * The method, `GET` when absent.
    */
-  containerEl = {
-    /**
-     * Create an element.
-     *
-     * @param tag The tag to create.
-     * @param options The creation options.
-     * @returns The element created.
-     */
-    createEl(tag: string, options: unknown): unknown {
-      void tag;
-      void options;
-      return {};
+  method?: string;
+
+  /**
+   * The media type of the body.
+   */
+  contentType?: string;
+
+  /**
+   * The body. Anything else than these two types is not sent, in silence.
+   */
+  body?: string | ArrayBuffer;
+
+  /**
+   * The metadata to send, by header name.
+   */
+  headers?: Record<string, string>;
+
+  /**
+   * Whether a status of 400 or more is an error, which is the default.
+   */
+  throw?: boolean;
+}
+
+/**
+ * An answer, as `requestUrl` gives it.
+ */
+export interface RequestUrlResponse {
+  /**
+   * The HTTP status.
+   */
+  status: number;
+
+  /**
+   * The headers, with lower-case names.
+   */
+  headers: Record<string, string>;
+
+  /**
+   * The raw body.
+   */
+  arrayBuffer: ArrayBuffer;
+
+  /**
+   * The body as text.
+   */
+  text: string;
+
+  /**
+   * The parsed body. Reading it throws when the body is not JSON.
+   */
+  json: unknown;
+}
+
+/**
+ * The network of the test. Nothing leaves without an answer set here.
+ */
+export const network: {
+  /**
+   * The requests, oldest first.
+   */
+  requests: RequestUrlParam[];
+
+  /**
+   * Give the answer to a request.
+   */
+  answer: (
+    request: RequestUrlParam,
+  ) => RequestUrlResponse | Promise<RequestUrlResponse>;
+} = {
+  requests: [],
+  answer: (request) => {
+    throw new Error(`net::ERR_INTERNET_DISCONNECTED: ${request.url}`);
+  },
+};
+
+/**
+ * Build an answer of the network.
+ *
+ * @param status The HTTP status.
+ * @param body The body: a text, bytes, or a value to turn into JSON.
+ * @param headers The metadata, by header name.
+ * @returns The answer.
+ */
+export function response(
+  status: number,
+  body: unknown = "",
+  headers: Record<string, string> = {},
+): RequestUrlResponse {
+  const bytes =
+    body instanceof Uint8Array
+      ? body.slice()
+      : new TextEncoder().encode(
+          typeof body === "string" ? body : JSON.stringify(body),
+        );
+  return {
+    status,
+    headers,
+    arrayBuffer: bytes.buffer,
+    get text() {
+      return new TextDecoder().decode(bytes);
+    },
+    get json(): unknown {
+      return JSON.parse(this.text) as unknown;
     },
   };
+}
+
+/**
+ * Send a request, without the limits that a web page has.
+ *
+ * @param request The request, or its address.
+ * @returns The answer.
+ *
+ * @throws {Error} When the network fails, or on a status of 400 or more.
+ */
+export async function requestUrl(
+  request: RequestUrlParam | string,
+): Promise<RequestUrlResponse> {
+  const { body, ...rest } =
+    typeof request === "string" ? { url: request } : request;
+  const sent: RequestUrlParam =
+    typeof body === "string" || body instanceof ArrayBuffer
+      ? { ...rest, body }
+      : rest;
+  network.requests.push(sent);
+  const answer = await network.answer(sent);
+  if (answer.status >= 400 && sent.throw !== false) {
+    throw Object.assign(new Error(`Request failed, status ${answer.status}`), {
+      status: answer.status,
+      headers: answer.headers,
+    });
+  }
+  return answer;
 }
