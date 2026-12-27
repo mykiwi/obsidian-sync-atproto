@@ -13,6 +13,14 @@ const MAX_PATH = 1024;
 const MAX_NAME = 255;
 
 /**
+ * The end of the name that a file has in the middle of a move.
+ *
+ * Two files that exchange their names need it, and so does a change of case on
+ * the disks that refuse it in one step.
+ */
+export const MOVE_SUFFIX = ".sync-move";
+
+/**
  * The largest name given to a copy, in bytes of UTF-8.
  *
  * It leaves some room below the limit of the file systems, since some tools add

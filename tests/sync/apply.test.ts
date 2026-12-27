@@ -15,6 +15,7 @@ import {
   whileClosed,
 } from "../helpers/journal.js";
 import { Random } from "../helpers/random.js";
+import { textsOf } from "../helpers/scenes.js";
 import { seedKeyring } from "../helpers/seed.js";
 
 /**
@@ -530,7 +531,7 @@ describe("an interrupted operation", () => {
     for (const [title, act] of Object.entries(SCENARIOS)) {
       for (let first = 6; ; first += 3) {
         let killed = false;
-        for (const second of [6, 9, 12, 15]) {
+        for (const second of [3, 6, 9, 12, 15]) {
           await open();
           await begin({ "a.md": "A", "b.md": "B", "c.md": "C" });
           act();
@@ -776,6 +777,92 @@ describe("an interrupted operation", () => {
     ).toEqual([]);
     await expectAgreement();
   });
+
+  test("the temporary file of a swap whose record is lost is shown, not sent", async () => {
+    await begin({ "a.md": "A", "b.md": "B" });
+    laptop.vault.rename("a.md", "t.md");
+    laptop.vault.rename("b.md", "a.md");
+    laptop.vault.rename("t.md", "b.md");
+    await laptop.sync();
+    await killAt(phone, { side: "vault", method: "move", when: "after" });
+    const temporary = phone
+      .paths()
+      .find((path) => path !== "a.md" && path !== "b.md")!;
+    await phone.forget();
+    await settle([phone, laptop]);
+    expect(phone.paths()).toEqual([temporary, "a.md", "b.md"].sort());
+    expect(await problemsOf(phone)).toEqual({
+      [temporary]: "move-interrupted",
+    });
+    expect(textsOf(laptop)).toEqual({ "a.md": "B", "b.md": "A" });
+    phone.vault.delete(temporary);
+    await settle([phone, laptop]);
+    expect(await problemsOf(phone)).toEqual({});
+    await expectAgreement();
+  });
+
+  test("a folder that the user renames in the middle of a swap never shares a temporary name", async () => {
+    await begin({ "Dir/a.md": "A", "Dir/b.md": "B" });
+    laptop.vault.rename("Dir/a.md", "Dir/t.md");
+    laptop.vault.rename("Dir/b.md", "Dir/a.md");
+    laptop.vault.rename("Dir/t.md", "Dir/b.md");
+    await laptop.sync();
+    const place = { side: "vault", method: "move", when: "before" } as const;
+    actAt(phone, { ...place, skip: 1 }, () => {
+      phone.vault.rename("Dir", "Moved");
+    });
+    await phone.cycle();
+    await settle([phone, laptop]);
+    expect(texts(phone)).toEqual(["A", "B"]);
+    expect(await problemsOf(phone)).toEqual({});
+    expect(
+      (await versionsOn(server)).filter(({ path }) =>
+        path.endsWith(".sync-move"),
+      ),
+    ).toEqual([]);
+    await expectAgreement();
+  });
+
+  test("a change of case that the disk did in two steps ends after a stop between them", async () => {
+    await begin({ "a.md": "A", "b.md": "B" });
+    laptop.vault.rename("a.md", "A.md");
+    await laptop.sync();
+    await killAt(phone, { side: "vault", method: "move", when: "before" });
+    whileClosed(phone, (vault) => vault.rename("a.md", "A.md.sync-move"));
+    await settle([phone, laptop]);
+    expect(phone.paths()).toEqual(["A.md", "b.md"]);
+    expect((await versionsOn(server)).map(({ path }) => path)).not.toContain(
+      "A.md.sync-move",
+    );
+    await expectAgreement();
+  });
+
+  for (const [title, prevent] of Object.entries({
+    "whose content cannot be fetched": () =>
+      server.failNext(offline(), "getPack"),
+    "whose file cannot be read": () =>
+      actAt(phone, { side: "vault", method: "read", when: "before" }, () => {
+        throw new Error("locked");
+      }),
+  })) {
+    test(`a move ${title} after a stop is not taken for one of the user`, async () => {
+      await begin({ "a.md": "A", "b.md": "B" });
+      laptop.vault.rename("a.md", "dir/n.md");
+      laptop.vault.put("dir/n.md", "A, then more");
+      await laptop.sync();
+      const { length } = await versionsOn(server);
+      await killAt(phone, { side: "vault", method: "move", when: "after" });
+      prevent();
+      await phone.cycle();
+      await settle([phone, laptop]);
+      expect(textsOf(phone)).toEqual({
+        "b.md": "B",
+        "dir/n.md": "A, then more",
+      });
+      expect(await versionsOn(server)).toHaveLength(length);
+      expect(await problemsOf(phone)).toEqual({});
+    });
+  }
 
   test("a download that fails leaves the disk as it is, and starts again", async () => {
     await begin({ "a.md": "one" });

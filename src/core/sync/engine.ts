@@ -525,6 +525,9 @@ export class SyncEngine {
     for (const path of found.unreadable) {
       problems.add(path, "read-failed", "The file cannot be read.", path);
     }
+    for (const path of found.leftovers) {
+      problems.add(path, "move-interrupted", "No record tells its name.", path);
+    }
     await planner.prepare();
 
     let outcome: CycleOutcome = { kind: "done" };

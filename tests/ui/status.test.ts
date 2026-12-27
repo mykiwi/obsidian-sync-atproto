@@ -258,6 +258,7 @@ describe("status window", () => {
       "read-failed": ["Retry"],
       "write-failed": ["Retry"],
       "write-interrupted": ["Retry"],
+      "move-interrupted": [],
       "content-missing": ["Retry", "Delete from the vault"],
       "content-altered": ["Retry"],
       "history-incomplete": ["Continue from the newest version"],

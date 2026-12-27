@@ -107,6 +107,7 @@ export const PROBLEM_MESSAGES: Record<ProblemCode, string> = {
   "read-failed": "It could not be read.",
   "write-failed": "It could not be written.",
   "write-interrupted": "Obsidian closed while it was writing it.",
+  "move-interrupted": "Obsidian closed while it was moving it.",
   "content-missing": "The server does not have its content.",
   "content-altered":
     "The content that the server gave is not the one that was sent.",

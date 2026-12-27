@@ -1,5 +1,6 @@
 import type { IndexEntry, Intent, LocalWrite } from "../contracts.js";
 import { hex } from "../crypto/bytes.js";
+import { MOVE_SUFFIX } from "../format/paths.js";
 import { compare, lastOf, type VersionNode } from "../history/graph.js";
 import type { SyncContext } from "./context.js";
 import type { DiskWriter } from "./disk.js";
@@ -334,7 +335,7 @@ export class Applier {
         continue;
       }
       const folder = start.to!.slice(0, start.to!.lastIndexOf("/") + 1);
-      const temp = `${folder}${hex(this.context.random(8))}.sync-move`;
+      const temp = `${folder}${hex(this.context.random(8))}${MOVE_SUFFIX}`;
       const first: Intent = { ...this.intentFor(start), temp };
       await this.writer.announce([
         first,

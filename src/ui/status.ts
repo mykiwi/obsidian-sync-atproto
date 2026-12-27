@@ -145,6 +145,8 @@ const PROBLEM_TEXTS: Record<ProblemCode, string> = {
   "write-failed": "This file could not be written.",
   "write-interrupted":
     "Obsidian closed while it was writing this file. It may be too large for this device.",
+  "move-interrupted":
+    "Obsidian closed while it was moving a file, and left this copy, which is not synchronized. Check that the vault has the file, then delete this one.",
   "content-missing": "The server does not have the content of this file.",
   "content-altered":
     "The content that the server gave is not the one that was sent.",

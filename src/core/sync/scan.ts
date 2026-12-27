@@ -5,7 +5,7 @@ import type {
   VaultFile,
 } from "../contracts.js";
 import { contentHash } from "../format/commit.js";
-import { isExcluded, isHidden } from "../format/paths.js";
+import { isExcluded, isHidden, MOVE_SUFFIX } from "../format/paths.js";
 import type { SyncContext } from "./context.js";
 import { setMeta } from "./state.js";
 
@@ -82,6 +82,12 @@ export interface Scan {
    * The untracked files that could not be read, by path.
    */
   unreadable: string[];
+
+  /**
+   * The files that an interrupted move left under a temporary name, and that no
+   * record explains, by path.
+   */
+  leftovers: string[];
 
   /**
    * Indicates if the vault looks empty.
@@ -223,24 +229,31 @@ export async function scan(context: SyncContext): Promise<Scan> {
     }
   }
 
+  const tracked = new Set(
+    [...state.index.values()].map(({ localPath }) => localPath),
+  );
   const listed = new Map<string, VaultFile>();
   const ignored: VaultFile[] = [];
+  const leftovers: string[] = [];
   const present = new Set<string>();
   for (const file of await vault.list()) {
     present.add(file.path);
     if (temporary.has(file.path)) {
       continue;
     }
-    if (ignoredPath(context, file.path) === null) {
-      listed.set(file.path, file);
-    } else {
+    if (ignoredPath(context, file.path) !== null) {
       ignored.push(file);
+    } else if (file.path.endsWith(MOVE_SUFFIX) && !tracked.has(file.path)) {
+      leftovers.push(file.path);
+    } else {
+      listed.set(file.path, file);
     }
   }
   const result: Scan = {
     tracked: new Map(),
     untracked: new Map(),
     unreadable: [],
+    leftovers,
     empty: listed.size === 0 && ignored.length === 0,
   };
   const writes: LocalWrite[] = [];
@@ -453,8 +466,11 @@ async function settleMissing(
       }
       continue;
     }
+    // A disk without case answers for a file that has another name.
+    const other = await vault.caseClash(entry.localPath);
     if (
       !present.has(entry.localPath) &&
+      !(other !== null && present.has(other)) &&
       (await isFile(context, entry.localPath, !deleted.has(entry.file)))
     ) {
       // Obsidian does not know it yet, or no longer: it is not deleted.

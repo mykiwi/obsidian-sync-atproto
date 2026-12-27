@@ -71,6 +71,20 @@ describe("the case of a name changed while Obsidian was closed", () => {
     expect(textsOf(laptop)).toEqual({ ...notes, "Folder/a.md": "edited" });
   });
 
+  test("a deletion is seen when another file took the name in capital letters", async () => {
+    await open({ ignoreCase: true });
+    laptop.vault.put("Dir/a.md", "small");
+    laptop.vault.put("b.md", "stays");
+    await settle([laptop, phone]);
+    whileClosed(phone, (vault) => vault.delete("Dir/a.md"));
+    laptop.vault.put("Dir/A.md", "capital");
+    await laptop.sync();
+    await settle([phone, laptop]);
+    expect(await problemsOf(phone)).toEqual({});
+    expect(textsOf(phone)).toEqual({ "Dir/A.md": "capital", "b.md": "stays" });
+    expect(textsOf(laptop)).toEqual(textsOf(phone));
+  });
+
   test("a note of a disk without case is renamed, with what was typed in it", async () => {
     await open({ ignoreCase: true });
     phone.vault.put("todo.md", "one");

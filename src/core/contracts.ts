@@ -738,6 +738,7 @@ export type ProblemCode =
   | "read-failed"
   | "write-failed"
   | "write-interrupted"
+  | "move-interrupted"
   | "content-missing"
   | "content-altered"
   | "history-incomplete"

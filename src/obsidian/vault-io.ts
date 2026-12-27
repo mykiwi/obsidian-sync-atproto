@@ -16,7 +16,12 @@ import type {
 } from "../core/contracts.js";
 import { utf8 } from "../core/crypto/bytes.js";
 import { contentHash } from "../core/format/commit.js";
-import { isHidden, nameProblem, pathProblem } from "../core/format/paths.js";
+import {
+  isHidden,
+  MOVE_SUFFIX,
+  nameProblem,
+  pathProblem,
+} from "../core/format/paths.js";
 import { OwnEvents } from "./events.js";
 
 /**
@@ -488,7 +493,7 @@ export class ObsidianVaultIO implements VaultIO {
    */
   private async renameInTwoSteps(file: TFile, to: string): Promise<void> {
     const from = file.path;
-    await this.rename(file, `${to}.sync-move`);
+    await this.rename(file, `${to}${MOVE_SUFFIX}`);
     try {
       await this.rename(file, to);
     } catch (error) {

@@ -665,6 +665,12 @@ export class Simulation extends Users {
       await engine.retry();
       return true;
     }
+    const leftover = problems.find(({ code }) => code === "move-interrupted");
+    if (leftover?.path !== undefined && vault.bytes(leftover.path)) {
+      this.note(actor, `deletes the leftover ${leftover.path}`);
+      vault.delete(leftover.path);
+      return true;
+    }
     const clash = problems.find(({ code }) => code === "case-clash");
     if (clash?.path !== undefined && vault.bytes(clash.path)) {
       this.covered.add("case clash");

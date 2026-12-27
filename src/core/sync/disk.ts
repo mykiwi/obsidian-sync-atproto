@@ -6,6 +6,7 @@ import type {
   LocalWrite,
 } from "../contracts.js";
 import { contentHash } from "../format/commit.js";
+import { MOVE_SUFFIX } from "../format/paths.js";
 import type { ContentReader } from "./contents.js";
 import type { SyncContext } from "./context.js";
 import type { ProblemList } from "./problems.js";
@@ -15,6 +16,11 @@ import { safeDate } from "./scan.js";
  * The number of times an operation may be cut before the file is frozen.
  */
 const MAX_TRIES = 2;
+
+/**
+ * What stands for the hash of a file that exists and cannot be read.
+ */
+const UNREADABLE = "unreadable";
 
 /**
  * Get the key of a refusal.
@@ -119,7 +125,8 @@ export class DiskWriter {
     const intents = [...this.context.state.intents.values()].sort(
       (a, b) => Number(a.temp !== undefined) - Number(b.temp !== undefined),
     );
-    for (const intent of intents) {
+    for (const recorded of intents) {
+      const intent = await this.follow(recorded);
       if (await this.resumeOne(intent)) {
         busy.add(intent.file);
         if (intent.replaces !== undefined) {
@@ -128,6 +135,37 @@ export class DiskWriter {
       }
     }
     return busy;
+  }
+
+  /**
+   * Follow a temporary file whose folder the user renamed.
+   *
+   * @param intent The recorded operation.
+   * @returns The operation to finish, which ends in the renamed folder.
+   */
+  private async follow(intent: Intent): Promise<Intent> {
+    const { state } = this.context;
+    let { temp } = intent;
+    if (temp === undefined) {
+      return intent;
+    }
+    for (const event of state.events.values()) {
+      if (
+        event.kind === "rename" &&
+        event.from === temp &&
+        event.to.endsWith(MOVE_SUFFIX)
+      ) {
+        temp = event.to;
+      }
+    }
+    if (temp === intent.temp) {
+      return intent;
+    }
+    const folder = temp.slice(0, temp.lastIndexOf("/") + 1);
+    const name = intent.to!.slice(intent.to!.lastIndexOf("/") + 1);
+    const next: Intent = { ...intent, temp, to: `${folder}${name}` };
+    await state.save([{ table: "intents", key: next.file, value: next }]);
+    return next;
   }
 
   /**
@@ -226,13 +264,36 @@ export class DiskWriter {
   /**
    * Finish a move.
    *
-   * @param intent The recorded move.
+   * @param recorded The operation, as it was before the stop.
    * @returns Whether the file must be left alone.
    */
-  private async resumeMove(intent: Intent): Promise<boolean> {
+  private async resumeMove(recorded: Intent): Promise<boolean> {
+    let intent = recorded;
+    // Some disks change the case of a name in two steps, without telling it.
+    const between = `${intent.to}${MOVE_SUFFIX}`;
+    if (
+      intent.temp === undefined &&
+      (await this.hashAt(intent.from!)) === null &&
+      (await this.hashAt(between)) === intent.expected
+    ) {
+      intent = { ...intent, temp: between };
+      await this.context.state.save([
+        { table: "intents", key: intent.file, value: intent },
+      ]);
+    }
     const kept =
       intent.temp === undefined ? null : await this.hashAt(intent.temp);
     const arrived = await this.hashAt(intent.to!);
+    if (kept === UNREADABLE || arrived === UNREADABLE) {
+      // Giving up here would take the move for one of the user.
+      this.problems.add(
+        intent.file,
+        "read-failed",
+        "The file cannot be read.",
+        intent.to!,
+      );
+      return true;
+    }
     if (kept !== null) {
       return this.leaveTemporary(intent, kept, arrived === null);
     }
@@ -349,7 +410,10 @@ export class DiskWriter {
       bytes = await this.load(intent);
       if (!bytes) {
         if (state.intents.has(intent.file) && intent.from !== intent.temp) {
-          await this.abandon(intent);
+          // A file that is already at its new path only misses its content: the
+          // device must not take the move for one of its user.
+          const isThere = intent.kind === "move" && intent.from === intent.to;
+          await this.abandon(isThere ? await this.arrive(intent) : intent);
           this.surprised = true;
         }
         return false;
@@ -655,7 +719,7 @@ export class DiskWriter {
       const bytes = await this.context.vault.read(path);
       return bytes && (await contentHash(bytes));
     } catch {
-      return "unreadable";
+      return UNREADABLE;
     }
   }
 }
