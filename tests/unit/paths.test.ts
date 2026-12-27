@@ -128,6 +128,31 @@ describe("hidden paths", () => {
     }
     expect(isHidden(".Obsidian/app.json", ".obsidian")).toBe(true);
   });
+
+  test("the other spellings that a disk accepts for this folder are hidden", () => {
+    for (const path of [
+      "OBSIDI~1/plugins/a/main.js",
+      "obsidi~2",
+      "OB3F0A~1/app.json",
+      "\u200c.obsidian/app.json",
+      ".obs\u200didian/app.json",
+      "\ufeff.obsidian",
+      "a/\u200b.git/config",
+    ]) {
+      expect(isHidden(path, ".obsidian"), path).toBe(true);
+    }
+    expect(isHidden("conf\u200cig/app.json", "config")).toBe(true);
+    for (const path of [
+      "obsidian.md",
+      "note~1.md",
+      "obsidi~a.md",
+      "object~1.md",
+      "a/obsidi~1.md",
+      "\u{1f469}\u200d\u{1f4bb}.md",
+    ]) {
+      expect(isHidden(path, ".obsidian"), path).toBe(false);
+    }
+  });
 });
 
 describe("names of each system", () => {

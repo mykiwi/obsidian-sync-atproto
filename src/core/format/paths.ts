@@ -55,6 +55,11 @@ const TEXT_EXTENSIONS = new Set([
 ]);
 
 /**
+ * The characters without any shape, which some disks skip in a name.
+ */
+const INVISIBLE = /[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/gu;
+
+/**
  * The characters that Obsidian or the system refuses in a name.
  *
  * Obsidian itself refuses the colon everywhere.
@@ -145,11 +150,29 @@ export function pathProblem(path: string): string | null {
  * folder or something in it, whatever the case.
  */
 export function isHidden(path: string, configDir: string): boolean {
-  if (path.split("/").some((segment) => segment.startsWith("."))) {
+  // Some disks of macOS ignore these characters, and would open `.obsidian`.
+  const visible = path.replace(INVISIBLE, "");
+  if (visible.split("/").some((segment) => segment.startsWith("."))) {
     return true;
   }
   const folder = trimSlashes(configDir).toLowerCase();
-  return folder !== "" && `${path}/`.toLowerCase().startsWith(`${folder}/`);
+  if (folder === "") {
+    return false;
+  }
+  // Windows also opens a folder by a short name, such as `OBSIDI~1`, or with
+  // four digits of a hash when several names start the same way.
+  const letters = folder.replace(/[. ]/g, "");
+  const [, start = ""] =
+    /^([^/~]+)~\d+(?:[./]|$)/.exec(visible.toLowerCase()) ?? [];
+  if (
+    start !== "" &&
+    (start === letters.slice(0, 6) ||
+      (start.startsWith(letters.slice(0, 2)) &&
+        /^[0-9a-f]{4}$/.test(start.slice(2))))
+  ) {
+    return true;
+  }
+  return `${visible}/`.toLowerCase().startsWith(`${folder}/`);
 }
 
 /**
