@@ -216,6 +216,8 @@ export default class AtprotoPlugin extends Plugin {
       new Notice(describeError(error));
       return;
     }
+    // It stays open when the previous session still worked.
+    closeWindows(this.sync, "sign-in");
     new Notice("You are signed in.");
     if (this.sync.vaultName() === null) {
       openSetup(this.app, this.sync);

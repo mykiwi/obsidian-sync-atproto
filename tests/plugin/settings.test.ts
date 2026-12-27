@@ -102,20 +102,28 @@ describe("settings that stay open", () => {
   });
 });
 
-test("a sign-in that the browser finishes is told once", async () => {
-  const { app, plugin } = await startLinked(AtprotoPlugin);
-  plugins.push(plugin);
-  await controllerOf(plugin).signOut();
-  notices.length = 0;
-  app.runCommand("atproto:sign-in");
-  await breathe();
-  expect(title()).toBe("Sign in again");
-  await app.openLink("atproto-oauth", {
-    state: "1",
-    iss: "https://server.test",
-    code: "2",
-  });
-  await quiet(100);
-  expect(notices).toEqual(["You are signed in."]);
-  expect(title()).toBeNull();
-});
+test.each([
+  ["a session that ended", true],
+  ["a session that still works", false],
+])(
+  "a sign-in that the browser finishes after %s is told once",
+  async (_, ended) => {
+    const { app, plugin } = await startLinked(AtprotoPlugin);
+    plugins.push(plugin);
+    if (ended) {
+      await controllerOf(plugin).signOut();
+    }
+    notices.length = 0;
+    app.runCommand("atproto:sign-in");
+    await breathe();
+    expect(title()).toBe("Sign in again");
+    await app.openLink("atproto-oauth", {
+      state: "1",
+      iss: "https://server.test",
+      code: "2",
+    });
+    await quiet(100);
+    expect(notices).toEqual(["You are signed in."]);
+    expect(title()).toBeNull();
+  },
+);

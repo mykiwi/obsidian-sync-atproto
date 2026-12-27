@@ -764,13 +764,16 @@ export function openOnce(name: string, modal: TaskModal): void {
 }
 
 /**
- * Close every window of the plugin, for instance when it is disabled.
+ * Close the windows of the plugin, for instance when it is disabled.
  *
  * @param model The model that the windows show.
+ * @param only The name of the only window to close.
  */
-export function closeWindows(model: AppModel): void {
-  for (const modal of [...(openWindows.get(model)?.values() ?? [])]) {
-    modal.close();
+export function closeWindows(model: AppModel, only?: string): void {
+  for (const [name, modal] of [...(openWindows.get(model) ?? [])]) {
+    if (only === undefined || name === only) {
+      modal.close();
+    }
   }
 }
 
