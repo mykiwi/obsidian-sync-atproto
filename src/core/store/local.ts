@@ -38,6 +38,48 @@ export interface LocalStore {
    * @param key The storage key.
    */
   remove(key: string): Promise<void>;
+
+  /**
+   * Load the file index.
+   *
+   * @returns The index loaded from storage.
+   */
+  loadIndex(): Promise<Map<string, string>>;
+
+  /**
+   * Save the file index.
+   *
+   * @param index The index to store.
+   */
+  saveIndex(index: Map<string, string>): Promise<void>;
+
+  /**
+   * Load the pending batch stored.
+   *
+   * @returns The pending batch found, or `null`.
+   */
+  loadPending(): Promise<string | null>;
+
+  /**
+   * Save the pending batch stored.
+   *
+   * @param pending The pending batch JSON to store, or `null` to clear.
+   */
+  savePending(pending: string | null): Promise<void>;
+
+  /**
+   * Load the reception cursor.
+   *
+   * @returns The cursor found, or `""`.
+   */
+  loadCursor(): Promise<string>;
+
+  /**
+   * Save the reception cursor.
+   *
+   * @param cursor The cursor to store.
+   */
+  saveCursor(cursor: string): Promise<void>;
 }
 
 /**
@@ -99,6 +141,65 @@ export class MemoryLocalStore implements LocalStore {
    */
   async remove(key: string): Promise<void> {
     this.values.delete(key);
+  }
+
+  /**
+   * Load the file index.
+   *
+   * @returns The index loaded from storage.
+   */
+  async loadIndex(): Promise<Map<string, string>> {
+    const raw = this.values.get("index");
+    return raw ? new Map(JSON.parse(raw) as [string, string][]) : new Map();
+  }
+
+  /**
+   * Save the file index.
+   *
+   * @param index The index to store.
+   */
+  async saveIndex(index: Map<string, string>): Promise<void> {
+    this.values.set("index", JSON.stringify([...index]));
+  }
+
+  /**
+   * Load the pending batch stored.
+   *
+   * @returns The pending batch found, or `null`.
+   */
+  async loadPending(): Promise<string | null> {
+    return this.values.get("pending") ?? null;
+  }
+
+  /**
+   * Save the pending batch stored.
+   *
+   * @param pending The pending batch JSON to store, or `null` to clear.
+   */
+  async savePending(pending: string | null): Promise<void> {
+    if (pending === null) {
+      this.values.delete("pending");
+    } else {
+      this.values.set("pending", pending);
+    }
+  }
+
+  /**
+   * Load the reception cursor.
+   *
+   * @returns The cursor found, or `""`.
+   */
+  async loadCursor(): Promise<string> {
+    return this.values.get("cursor") ?? "";
+  }
+
+  /**
+   * Save the reception cursor.
+   *
+   * @param cursor The cursor to store.
+   */
+  async saveCursor(cursor: string): Promise<void> {
+    this.values.set("cursor", cursor);
   }
 }
 
@@ -238,5 +339,64 @@ export class IndexedDbLocalStore implements LocalStore {
    */
   async remove(key: string): Promise<void> {
     await this.run("kv", "readwrite", (store) => store.delete(key));
+  }
+
+  /**
+   * Load the file index.
+   *
+   * @returns The index loaded from storage.
+   */
+  async loadIndex(): Promise<Map<string, string>> {
+    const raw = await this.get("index");
+    return raw ? new Map(JSON.parse(raw) as [string, string][]) : new Map();
+  }
+
+  /**
+   * Save the file index.
+   *
+   * @param index The index to store.
+   */
+  async saveIndex(index: Map<string, string>): Promise<void> {
+    await this.set("index", JSON.stringify([...index]));
+  }
+
+  /**
+   * Load the pending batch stored.
+   *
+   * @returns The pending batch found, or `null`.
+   */
+  async loadPending(): Promise<string | null> {
+    return this.get("pending");
+  }
+
+  /**
+   * Save the pending batch stored.
+   *
+   * @param pending The pending batch JSON to store, or `null` to clear.
+   */
+  async savePending(pending: string | null): Promise<void> {
+    if (pending === null) {
+      await this.remove("pending");
+    } else {
+      await this.set("pending", pending);
+    }
+  }
+
+  /**
+   * Load the reception cursor.
+   *
+   * @returns The cursor found, or `""`.
+   */
+  async loadCursor(): Promise<string> {
+    return (await this.get("cursor")) ?? "";
+  }
+
+  /**
+   * Save the reception cursor.
+   *
+   * @param cursor The cursor to store.
+   */
+  async saveCursor(cursor: string): Promise<void> {
+    await this.set("cursor", cursor);
   }
 }

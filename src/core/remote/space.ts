@@ -1,6 +1,9 @@
 import type { SpaceClient } from "@atproto/lex-space";
 import { dev } from "../../lexicons/index.js";
-import type { Client } from "@atproto/lex";
+import type { Main as VaultCommit } from "../../lexicons/dev/mykiwi/vault/commit.defs.js";
+import type { Main as VaultPack } from "../../lexicons/dev/mykiwi/vault/pack.defs.js";
+import type { Main as VaultKeyring } from "../../lexicons/dev/mykiwi/vault/keyring.defs.js";
+import { Client } from "@atproto/lex";
 import type { KeyringRecord } from "../format/keyring.js";
 import { COMMIT_NSID, KEYRING_NSID, PACK_NSID } from "../format/nsid.js";
 import type { RemoteHead, RemoteStore, RemoteWrite } from "./store.js";
@@ -42,11 +45,25 @@ export class SpaceRemoteStore implements RemoteStore {
    * Get the current head.
    *
    * @returns The current head.
+   *
+   * @throws {Error} When the request fails.
    */
   async getHead(): Promise<RemoteHead> {
-    const { body: data } = await this.space.getLatestCommit({
-      repo: this.space.ref.spaceDid,
-    });
+    let data;
+    try {
+      const response = await this.space.getLatestCommit({
+        repo: this.space.ref.spaceDid,
+      });
+      data = response.body;
+    } catch (error) {
+      if (
+        (error as { name?: string }).name === "RepoNotFound" ||
+        (error as { error?: string }).error === "RepoNotFound"
+      ) {
+        return { rev: "" };
+      }
+      throw error;
+    }
     return {
       rev: data.commit.rev,
       data: data.commit.data as unknown as string,
@@ -67,7 +84,7 @@ export class SpaceRemoteStore implements RemoteStore {
     do {
       const { body: data } = await this.space.listRepoOps({
         repo: this.space.ref.spaceDid,
-        since,
+        ...(since ? { since } : {}),
         excludeValues: true,
         limit: 1000,
         cursor,
@@ -142,11 +159,23 @@ export class SpaceRemoteStore implements RemoteStore {
    */
   async applyWrites(writes: RemoteWrite[]): Promise<void> {
     await this.space.applyWrites((op) =>
-      writes.map((write) =>
-        write.create
-          ? op.create(write as never, { rkey: write.key as never })
-          : op.update(write as never, { rkey: write.key as never }),
-      ),
+      writes.map((write) => {
+        const record =
+          write.collection === COMMIT_NSID
+            ? ({ $type: COMMIT_NSID, v: 1, body: write.bytes } as VaultCommit)
+            : write.collection === PACK_NSID
+              ? ({ $type: PACK_NSID, v: 1, data: write.bytes } as VaultPack)
+              : ({
+                  $type: KEYRING_NSID,
+                  v: 1,
+                  keyId: write.bytes,
+                  slots: [],
+                  info: write.bytes,
+                } as VaultKeyring);
+        return write.create
+          ? op.create(record as never, { rkey: write.key as never })
+          : op.update(record as never, { rkey: write.key as never });
+      }),
     );
   }
 
@@ -173,12 +202,17 @@ export class SpaceRemoteStore implements RemoteStore {
    * @param marker The generation marker key, when changing.
    */
   async putKeyring(record: KeyringRecord, marker?: string): Promise<void> {
+    const exists = (await this.getKeyring()) !== null;
     await this.space.applyWrites((op) => {
       const writes = [];
       if (marker) {
         writes.push(op.create(record as never, { rkey: marker as never }));
       }
-      writes.push(op.create(record as never, { rkey: "self" as never }));
+      writes.push(
+        exists
+          ? op.update(record as never, { rkey: "self" as never })
+          : op.create(record as never, { rkey: "self" as never }),
+      );
       return writes;
     });
   }
