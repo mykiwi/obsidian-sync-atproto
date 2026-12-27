@@ -14,3 +14,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   passphrase or a generated recovery key opens.
 - The format of a vault on the server, described in `docs/format.md` with
   test vectors.
+- Storage of the vault in a private Space, with a check that the server lost
+  nothing, and separate pauses when it asks to wait.
