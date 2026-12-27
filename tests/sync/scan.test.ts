@@ -1,0 +1,427 @@
+import { beforeEach, describe, expect, test } from "vitest";
+import { Clock, Device, settle } from "../helpers/device.js";
+import { FakeServer } from "../helpers/fake-remote.js";
+import {
+  actAt,
+  entryAt,
+  listPacks,
+  problemsOf,
+  revisionOf,
+  type ServerVersion,
+  versionsOn,
+  whileClosed,
+} from "../helpers/journal.js";
+import { seedKeyring } from "../helpers/seed.js";
+
+/**
+ * The time that every device shares.
+ */
+let clock: Clock;
+
+/**
+ * The server of the vault.
+ */
+let server: FakeServer;
+
+/**
+ * The device whose disk changes.
+ */
+let laptop: Device;
+
+/**
+ * The device that shows what was sent.
+ */
+let phone: Device;
+
+beforeEach(async () => {
+  clock = new Clock();
+  server = new FakeServer({ now: clock.now });
+  await seedKeyring(server);
+  laptop = await Device.start(server, clock, { name: "Laptop", seed: 1 });
+  phone = await Device.start(server, clock, { name: "Phone", seed: 2 });
+});
+
+/**
+ * Get the file identifier of a note of the laptop.
+ *
+ * @param path The path on its disk.
+ * @returns The identifier, or `undefined` for a file that is not tracked.
+ */
+async function idOf(path: string): Promise<string | undefined> {
+  return (await entryAt(laptop, path))?.file;
+}
+
+/**
+ * Get the last version that the server has.
+ *
+ * @returns The version with the greatest key.
+ */
+async function lastVersion(): Promise<ServerVersion> {
+  const versions = await versionsOn(server);
+  return versions[versions.length - 1]!;
+}
+
+describe("renames", () => {
+  test("a rename in Obsidian keeps the history and sends no content", async () => {
+    laptop.vault.put("a.md", "content");
+    await settle([laptop, phone]);
+    const file = await idOf("a.md");
+    const packs = await listPacks(server);
+    laptop.vault.rename("a.md", "b.md");
+    laptop.vault.rename("b.md", "dir/c.md");
+    await laptop.cycle();
+    expect(await lastVersion()).toMatchObject({ file, path: "dir/c.md" });
+    expect(await listPacks(server)).toEqual(packs);
+    await phone.sync();
+    expect(phone.paths()).toEqual(["dir/c.md"]);
+    expect(phone.vault.trash).toEqual([]);
+  });
+
+  test("a renamed folder renames each of its files", async () => {
+    laptop.vault.put("old/a.md", "A");
+    laptop.vault.put("old/sub/b.md", "B");
+    laptop.vault.put("c.md", "C");
+    await settle([laptop, phone]);
+    const files = [await idOf("old/a.md"), await idOf("old/sub/b.md")];
+    laptop.vault.rename("old", "new");
+    await settle([laptop, phone]);
+    expect(phone.paths()).toEqual(["c.md", "new/a.md", "new/sub/b.md"]);
+    expect([await idOf("new/a.md"), await idOf("new/sub/b.md")]).toEqual(files);
+  });
+
+  test("a file renamed and modified in the same time keeps its history", async () => {
+    laptop.vault.put("a.md", "one");
+    await settle([laptop, phone]);
+    const file = await idOf("a.md");
+    laptop.vault.rename("a.md", "b.md");
+    laptop.vault.put("b.md", "two");
+    await settle([laptop, phone]);
+    expect(await lastVersion()).toMatchObject({ file, path: "b.md" });
+    expect(phone.vault.text("b.md")).toBe("two");
+    expect(phone.paths()).toEqual(["b.md"]);
+  });
+
+  test("a rename made while Obsidian was closed is recognized by the content", async () => {
+    laptop.vault.put("a.md", "content");
+    await settle([laptop, phone]);
+    const file = await idOf("a.md");
+    whileClosed(laptop, (vault) => vault.rename("a.md", "dir/b.md"));
+    await laptop.restart();
+    await laptop.cycle();
+    expect(await lastVersion()).toMatchObject({ file, path: "dir/b.md" });
+    await phone.sync();
+    expect(phone.paths()).toEqual(["dir/b.md"]);
+    expect(phone.vault.trash).toEqual([]);
+  });
+
+  test("two missing files are never matched with one new file", async () => {
+    laptop.vault.put("a.md", "same");
+    laptop.vault.put("b.md", "same");
+    await settle([laptop, phone]);
+    const files = [await idOf("a.md"), await idOf("b.md")];
+    whileClosed(laptop, (vault) => {
+      vault.delete("a.md");
+      vault.rename("b.md", "c.md");
+    });
+    await settle([laptop, phone]);
+    expect(files).not.toContain(await idOf("c.md"));
+    expect(phone.paths()).toEqual(["c.md"]);
+    expect(phone.vault.text("c.md")).toBe("same");
+  });
+
+  test("one missing file is never matched with two new files", async () => {
+    laptop.vault.put("a.md", "same");
+    await settle([laptop, phone]);
+    const file = await idOf("a.md");
+    whileClosed(laptop, (vault) => {
+      vault.rename("a.md", "b.md");
+      vault.put("c.md", "same");
+    });
+    await settle([laptop, phone]);
+    expect([await idOf("b.md"), await idOf("c.md")]).not.toContain(file);
+    expect(phone.paths()).toEqual(["b.md", "c.md"]);
+  });
+
+  test("empty files are never matched", async () => {
+    laptop.vault.put("a.md", "");
+    laptop.vault.put("other.md", "stays");
+    await settle([laptop, phone]);
+    const file = await idOf("a.md");
+    whileClosed(laptop, (vault) => vault.rename("a.md", "b.md"));
+    await settle([laptop, phone]);
+    expect(await idOf("b.md")).not.toBe(file);
+    expect(phone.paths()).toEqual(["b.md", "other.md"]);
+    expect(phone.vault.text("b.md")).toBe("");
+  });
+
+  test("a new note at the old path of a renamed one is another file", async () => {
+    laptop.vault.put("a.md", "first");
+    await settle([laptop, phone]);
+    const file = await idOf("a.md");
+    laptop.vault.rename("a.md", "b.md");
+    laptop.vault.put("a.md", "second");
+    await settle([laptop, phone]);
+    expect(await idOf("b.md")).toBe(file);
+    expect(await idOf("a.md")).not.toBe(file);
+    expect(phone.vault.text("a.md")).toBe("second");
+    expect(phone.vault.text("b.md")).toBe("first");
+  });
+
+  for (const closed of [false, true]) {
+    test(`a file moved to an excluded path ${closed ? "while Obsidian was closed" : "in Obsidian"} is frozen there, not deleted`, async () => {
+      laptop.settings.exclusions = ["private"];
+      laptop.vault.put("a.md", "one");
+      await settle([laptop, phone]);
+      const rev = await revisionOf(server);
+      if (closed) {
+        whileClosed(laptop, (vault) => vault.rename("a.md", "private/a.md"));
+      } else {
+        laptop.vault.rename("a.md", "private/a.md");
+      }
+      await settle([laptop, phone]);
+      expect(await revisionOf(server)).toBe(rev);
+      expect(phone.vault.text("a.md")).toBe("one");
+
+      phone.vault.put("a.md", "two");
+      await settle([phone, laptop]);
+      expect(laptop.paths()).toEqual(["private/a.md"]);
+      expect(laptop.vault.text("private/a.md")).toBe("one");
+
+      laptop.vault.rename("private/a.md", "a.md");
+      await settle([laptop, phone]);
+      expect(laptop.paths()).toEqual(["a.md"]);
+      expect(laptop.vault.text("a.md")).toBe("two");
+      expect(phone.paths()).toEqual(["a.md"]);
+    });
+  }
+});
+
+describe("deletions", () => {
+  test("a deletion seen in Obsidian is sent by the next cycle", async () => {
+    laptop.vault.put("a.md", "content");
+    laptop.vault.put("b.md", "stays");
+    await settle([laptop, phone]);
+    laptop.vault.delete("a.md");
+    await laptop.cycle();
+    await phone.sync();
+    expect(phone.paths()).toEqual(["b.md"]);
+    expect(phone.vault.trash.map(({ path }) => path)).toEqual(["a.md"]);
+  });
+
+  test("a deletion seen in Obsidian survives a restart before the cycle", async () => {
+    laptop.vault.put("a.md", "content");
+    laptop.vault.put("b.md", "stays");
+    await settle([laptop, phone]);
+    laptop.vault.delete("a.md");
+    await laptop.restart();
+    await laptop.cycle();
+    await phone.sync();
+    expect(phone.paths()).toEqual(["b.md"]);
+  });
+
+  test("an absence that nobody announced is a deletion only when seen twice", async () => {
+    laptop.vault.put("a.md", "content");
+    laptop.vault.put("b.md", "stays");
+    await settle([laptop, phone]);
+    whileClosed(laptop, (vault) => vault.delete("a.md"));
+    await laptop.restart();
+    await laptop.cycle();
+    await phone.sync();
+    expect(phone.paths()).toEqual(["a.md", "b.md"]);
+    await laptop.restart();
+    await laptop.cycle();
+    await phone.sync();
+    expect(phone.paths()).toEqual(["b.md"]);
+  });
+
+  test("a file that comes back between two scans was never deleted", async () => {
+    laptop.vault.put("a.md", "content");
+    laptop.vault.put("b.md", "stays");
+    await settle([laptop, phone]);
+    const file = await idOf("a.md");
+    const rev = await revisionOf(server);
+    for (let turn = 0; turn < 2; turn++) {
+      whileClosed(laptop, (vault) => vault.delete("a.md"));
+      await laptop.cycle();
+      whileClosed(laptop, (vault) => vault.restore("a.md"));
+      await laptop.cycle();
+    }
+    expect(await revisionOf(server)).toBe(rev);
+    expect(await idOf("a.md")).toBe(file);
+  });
+
+  test("a file that Obsidian does not index but that the disk has is not deleted", async () => {
+    laptop.vault.put("a.md", "content");
+    laptop.vault.put("b.md", "stays");
+    await settle([laptop, phone]);
+    const list = laptop.vault.list.bind(laptop.vault);
+    laptop.vault.list = async () =>
+      (await list()).filter(({ path }) => path !== "a.md");
+    for (let turn = 0; turn < 3; turn++) {
+      await laptop.cycle();
+    }
+    await phone.sync();
+    expect(phone.paths()).toEqual(["a.md", "b.md"]);
+    expect(laptop.vault.text("a.md")).toBe("content");
+  });
+
+  test("a file that a cloud service took away is frozen, not deleted", async () => {
+    laptop.vault.put("a.md", "one");
+    laptop.vault.put("b.md", "stays");
+    await settle([laptop, phone]);
+    laptop.vault.evict("a.md");
+    for (let turn = 0; turn < 3; turn++) {
+      await laptop.cycle();
+    }
+    phone.vault.put("a.md", "two");
+    await settle([phone, laptop]);
+    expect(phone.vault.text("a.md")).toBe("two");
+    expect(laptop.paths()).toEqual(["b.md"]);
+    expect(await problemsOf(laptop)).toEqual({ "a.md": "not-downloaded" });
+
+    laptop.vault.download("a.md");
+    await settle([laptop, phone]);
+    expect(laptop.vault.text("a.md")).toBe("two");
+    expect(await problemsOf(laptop)).toEqual({});
+  });
+
+  test("a note deleted then written again is a modification", async () => {
+    laptop.vault.put("a.md", "one");
+    laptop.vault.put("b.md", "stays");
+    await settle([laptop, phone]);
+    const file = await idOf("a.md");
+    laptop.vault.delete("a.md");
+    laptop.vault.put("a.md", "two");
+    await settle([laptop, phone]);
+    expect(await idOf("a.md")).toBe(file);
+    expect(phone.vault.text("a.md")).toBe("two");
+    expect(phone.paths()).toEqual(["a.md", "b.md"]);
+  });
+
+  test("a note taken out of the trash continues its history", async () => {
+    laptop.vault.put("a.md", "content");
+    laptop.vault.put("b.md", "stays");
+    await settle([laptop, phone]);
+    const file = await idOf("a.md");
+    laptop.vault.delete("a.md");
+    await settle([laptop, phone]);
+    const packs = await listPacks(server);
+    laptop.vault.restore("a.md");
+    await settle([laptop, phone]);
+    expect(await lastVersion()).toMatchObject({ file, origin: "restore" });
+    expect(await listPacks(server)).toEqual(packs);
+    expect(phone.vault.text("a.md")).toBe("content");
+  });
+});
+
+describe("modifications", () => {
+  test("a second change in the same instant and of the same size is seen", async () => {
+    laptop.vault.put("a.md", "aaaa");
+    await laptop.engine.cycle();
+    laptop.vault.put("a.md", "bbbb");
+    await laptop.sync();
+    await phone.sync();
+    expect(phone.vault.text("a.md")).toBe("bbbb");
+  });
+
+  test("a change between the look at the date and the reading is seen", async () => {
+    laptop.vault.put("a.md", "aaaa");
+    await settle([laptop, phone]);
+    laptop.vault.put("a.md", "bbbb");
+    const reached = actAt(
+      laptop,
+      { side: "vault", method: "read", when: "after" },
+      () => laptop.vault.put("a.md", "cccc"),
+    );
+    await laptop.sync();
+    expect(reached()).toBe(true);
+    await laptop.sync();
+    await phone.sync();
+    expect(phone.vault.text("a.md")).toBe("cccc");
+  });
+
+  test("a change that kept the date and the size is found within a day", async () => {
+    const date = clock.time;
+    laptop.vault.put("a.md", "aaaa", date);
+    await settle([laptop, phone]);
+    laptop.vault.put("a.md", "bbbb", date);
+    clock.pass(24 * 60 * 60 * 1000);
+    await settle([laptop, phone]);
+    expect(phone.vault.text("a.md")).toBe("bbbb");
+  });
+
+  test("a file written again with the same content sends nothing", async () => {
+    laptop.vault.put("a.md", "same");
+    await settle([laptop, phone]);
+    const rev = await revisionOf(server);
+    laptop.vault.put("a.md", "same");
+    await settle([laptop, phone]);
+    expect(await revisionOf(server)).toBe(rev);
+  });
+
+  test("the case of an existing parent folder is not a modification", async () => {
+    const tablet = await Device.start(server, clock, {
+      name: "Tablet",
+      seed: 3,
+      vault: { ignoreCase: true },
+    });
+    tablet.vault.makeFolder("notes");
+    laptop.vault.put("Notes/a.md", "one");
+    await settle([laptop, tablet]);
+    expect(tablet.paths()).toEqual(["notes/a.md"]);
+    expect(await entryAt(tablet, "notes/a.md")).toMatchObject({
+      path: "Notes/a.md",
+      localPath: "notes/a.md",
+    });
+    expect(await versionsOn(server)).toHaveLength(1);
+
+    tablet.vault.put("notes/a.md", "two");
+    await settle([tablet, laptop]);
+    expect(await lastVersion()).toMatchObject({
+      path: "Notes/a.md",
+      device: "Tablet",
+    });
+    expect(laptop.paths()).toEqual(["Notes/a.md"]);
+
+    // Renaming the folder on purpose is another matter.
+    tablet.vault.rename("notes", "NOTES");
+    await settle([tablet, laptop]);
+    expect(laptop.paths()).toEqual(["NOTES/a.md"]);
+  });
+});
+
+describe("what is looked at", () => {
+  test("hidden files and the configuration are never sent", async () => {
+    laptop.vault.put("a.md", "content");
+    laptop.vault.put(".obsidian/app.json", "{}");
+    laptop.vault.put(".trash/old.md", "old");
+    laptop.vault.put("notes/.hidden/b.md", "hidden");
+    await laptop.sync();
+    expect((await versionsOn(server)).map(({ path }) => path)).toEqual([
+      "a.md",
+    ]);
+  });
+
+  test("a file that cannot be read is a problem, and the others leave", async () => {
+    laptop.vault.put("tracked.md", "one");
+    await settle([laptop, phone]);
+    laptop.vault.put("tracked.md", "two");
+    laptop.vault.put("new.md", "new");
+    laptop.vault.put("fine.md", "fine");
+    laptop.vault.faults.set("tracked.md", "read");
+    laptop.vault.faults.set("new.md", "read");
+    expect((await laptop.sync()).outcome).toEqual({ kind: "done" });
+    await phone.sync();
+    expect(phone.paths()).toEqual(["fine.md", "tracked.md"]);
+    expect(await problemsOf(laptop)).toEqual({
+      "tracked.md": "read-failed",
+      "new.md": "read-failed",
+    });
+
+    laptop.vault.faults.clear();
+    clock.pass(3 * 60 * 60 * 1000);
+    await settle([laptop, phone]);
+    expect(await problemsOf(laptop)).toEqual({});
+    expect(phone.vault.snapshot()).toEqual(laptop.vault.snapshot());
+  });
+});

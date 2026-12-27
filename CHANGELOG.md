@@ -22,3 +22,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   keys of another vault.
 - Reads and writes of the vault that never take a file that changed
   meanwhile, and that send what is deleted to the trash.
+- Sync of the vault in both directions: conflicts merged or shown, files set
+  aside one by one, and a stop before a large deletion.
