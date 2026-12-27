@@ -1,0 +1,24 @@
+{
+  "name": "atproto-obsidian",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@atproto/lex": "^0.8.5",
+    "@atproto/lex-space": "^0.2.0",
+    "@atproto/oauth-client-browser": "^0.6.2"
+  },
+  "devDependencies": {
+    "@atproto/dev-env": "^0.10.3",
+    "@atproto/lex-password-session": "^0.4.2",
+    "esbuild": "^0.28.2",
+    "eslint": "^9.39.5",
+    "eslint-plugin-obsidianmd": "^0.6.0",
+    "globals": "^17.15.1",
+    "obsidian": "^1.16.0",
+    "oxfmt": "^0.84.0",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.77.0",
+    "vitest": "^5.1.2"
+  }
+}

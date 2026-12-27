@@ -1,0 +1,10 @@
+{
+  "id": "atproto",
+  "name": "AT Protocol",
+  "version": "0.1.0",
+  "minAppVersion": "1.13.0",
+  "description": "Connect your vault to the AT Protocol.",
+  "author": "mykiwi",
+  "authorUrl": "https://mykiwi.dev",
+  "isDesktopOnly": false
+}

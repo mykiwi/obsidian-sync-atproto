@@ -1,0 +1,6 @@
+allowBuilds:
+  better-sqlite3: true
+  esbuild: true
+  # Development only (through @atproto/dev-env), and both work without it.
+  protobufjs: false
+  sharp: false
