@@ -1,24 +1,47 @@
-# Tests manuels
+# Manual testing
 
-Ce qui ne tourne pas en local : un vrai Obsidian, un vrai téléphone, un vrai PDS.
+The automatic tests run the plugin in a copy of the behaviour of Obsidian,
+against the reference server on the same machine. This list is what they cannot
+prove. Nothing here has been checked yet.
 
-## Avant de confier de vraies notes
+## Before trusting it with real notes
 
-- [ ] Jalon G0 : vrai compte, portée `space:` accordée, création d'un Space, `applyWrites`, blob de 2 Mio puis de 5 Mio.
-- [ ] Jalon G1 : build jetable sur les téléphones : Argon2id à 64 Mio, `requestUrl` en envoi et réception de 2 et 5 Mio, IndexedDB après redémarrage.
-- [ ] `mise run dev:local` : le plugin se charge dans le vault de test.
+### With a hosted account
 
-## Scénarios
+- [ ] The server grants the permission for Spaces, and the sign-in ends well.
+- [ ] A vault can be created, and a note arrives on a second device.
+- [ ] Files of 2 MiB and 5 MiB leave.
+- [ ] The passphrase can be changed, and the other device still opens.
+- [ ] The sign-in renews itself after a day, and after two weeks the plugin
+      asks to sign in again without losing anything.
 
-- [ ] Créer un vault avec une phrase, rejoindre depuis un second appareil, modifier des deux côtés, vérifier la convergence.
-- [ ] Supprimer un fichier d'un côté, vérifier qu'il disparaît de l'autre et qu'il est récupérable dans l'historique.
-- [ ] Créer un conflit, vérifier que les deux versions sont gardées et que l'écran de résolution choisit.
-- [ ] Changer de phrase depuis un appareil déverrouillé, vérifier que l'autre appareil ouvre toujours.
-- [ ] Verrouiller un appareil, vérifier que la clé disparaît du coffre.
+### On a phone, iOS then Android
 
-## Reste à vérifier sur du réel
+- [ ] The plugin loads.
+- [ ] After the approval in the browser, Obsidian comes back by itself.
+- [ ] The passphrase opens the vault. Note how long it takes, and whether the
+      system closes Obsidian.
+- [ ] A photo of 5 MB leaves and arrives.
+- [ ] After a restart of the phone, nothing is asked again.
+- [ ] Leave Obsidian in the middle of a large sync, then come back: it goes on.
+- [ ] Each screen can be used with the keyboard open.
 
-- Durée et mémoire d'Argon2id sur téléphone (G1).
-- Cible de paquet de 5 Mio sur téléphone (G1).
-- Écriture conditionnelle du keyring sur un PDS autre que le PDS de référence.
-- Session OAuth de 2 semaines : reconnexion guidée.
+### In a desktop vault
+
+- [ ] `mise run dev:local`: the plugin loads in the test vault, the sign-in
+      ends, and a second vault receives the notes.
+- [ ] Type without a pause in a note while another device changes it. No
+      character is lost, and the cursor stays in place.
+- [ ] Change files with another program while Obsidian is closed, then open it.
+
+## Stories to follow by hand
+
+1. Create a vault with a recovery key, join from another device, change both
+   sides, and compare the two folders.
+2. Delete a folder on one side. It reaches the trash of the other side, and
+   **Restore deleted files** brings it back.
+3. Change the same line on two devices without network, then connect both. Both
+   versions are there, and **Show conflicts** lets you choose.
+4. Delete 200 files on one side. The plugin asks first.
+5. Lock a device, restart Obsidian, unlock it.
+6. Disconnect a device. Its notes stay, and nothing is asked at the next start.

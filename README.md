@@ -1,24 +1,171 @@
-# AT Protocol vault
+# AT Protocol vault sync
 
-Synchronise un vault Obsidian chiffré dans un Space privé atproto.
+An Obsidian plugin that keeps a vault in sync between your devices, through
+your own AT Protocol account. It works on desktop, iOS and Android.
 
-## Utilisation
+- **Encrypted.** Everything is encrypted on your device before it leaves:
+  contents, names, folders and dates. Your notes stay ordinary files in your
+  vault: only the copy on the server is unreadable.
+- **With a history.** Each version of each file is kept, with its date and its
+  device. You can compare versions, restore one, or bring back a deleted file.
+- **Without lost edits.** Changes made on two devices are merged. When they
+  touch the same place, both versions are kept and you choose.
 
-1. Connectez-vous à votre compte atproto (OAuth).
-2. Créez un vault distant ou rejoignez-en un avec une phrase secrète ou une clé générée.
-3. Laissez la synchro tourner : envoi après une modification, réception régulière.
+> [!WARNING]
+> This plugin is young. It is tested against a local server, and it has not
+> been used yet in a real vault, on a phone, or with a hosted account. Keep
+> another copy of your notes.
 
-Tout ce qui part vers le PDS est chiffré avant l'envoi : contenu, noms, dossiers, dates. Sur le disque et dans Obsidian, les fichiers restent en clair.
+## What you need
 
-## Développement
+- Obsidian 1.13 or later.
+- An AT Protocol account on a server that offers **Spaces**, the private part
+  of the protocol. Many servers do not offer them yet. The plugin tells you so
+  after the sign-in, and writes nothing.
+
+## Install
+
+There is no published version yet. Build the plugin, then copy it by hand:
 
 ```sh
-mise run check
-mise run dev:local
+mise run build
 ```
 
-## Documentation
+Copy the three files of `dist/` into `.obsidian/plugins/atproto/` in your
+vault, then turn the plugin on in **Settings → Community plugins**. On a phone,
+copy the same folder with a file manager. On iOS, the folder of the vault is in
+the Files app, but hidden folders do not show there: copy the plugin from a
+computer.
 
-- `docs/format.md` : le format des données.
-- `docs/bugs.md` : chaque bug de `FEATURE.md` → un test nommé.
-- `docs/manual-testing.md` : ce qui reste à vérifier sur du réel.
+## Set up your first device
+
+Run the command **Set up sync**.
+
+1. **Account.** Enter your handle and approve the plugin in your browser. If
+   the browser does not bring you back to Obsidian, paste the address of the
+   last page into the window.
+2. **Vault.** Create a vault. The plugin offers a recovery key, which nobody
+   can guess. You can use a passphrase instead, or both.
+3. **Device.** Name this device. The history shows this name.
+4. **Preview.** Look at what will be sent, then press **Start**. Nothing is
+   written on the server before.
+
+**Write the recovery key down, outside of this vault.** Nobody can open your
+vault without the key or the passphrase: not us, and not your server.
+
+## Add another device
+
+Run **Set up sync** there, sign in to the same account, choose the vault, and
+enter the passphrase or the recovery key. Files that are already on the device
+are compared with the vault. Identical files are left alone, and different ones
+are both kept.
+
+## Every day
+
+Changes leave a few seconds after you stop typing, and a little later for the
+note that you are writing. The other devices receive them within minutes, or at
+once with **Sync now**. On a phone, the synchronization only runs while
+Obsidian is open.
+
+| Command                          | What it does                                         |
+| -------------------------------- | ---------------------------------------------------- |
+| Sync now                         | Send and receive at once                             |
+| Show sync status                 | Say what is going on, and which files have a problem |
+| Show history of the current file | List its versions, compare them, restore one         |
+| Show vault history               | List what changed in the vault, by device            |
+| Show conflicts                   | Choose between two versions                          |
+| Restore deleted files            | Bring files back                                     |
+| Unlock this device               | Enter the passphrase or the key again                |
+| Sign in again                    | Renew the session, which servers end now and then    |
+
+### Conflicts
+
+When two devices change the same place of a note, the note keeps the version of
+one device, and the other one is saved next to it, in a file named
+`Note (conflict <date>, <device> …).md`. Nothing is lost while you decide.
+
+### Deletions
+
+A deletion travels to the other devices, where the file goes to the trash. When
+many files disappear together, the plugin asks before it goes on.
+
+### What is not synced
+
+Hidden files and folders are never synced, and so the settings of Obsidian and
+of its plugins are not. You can exclude more paths in the settings. Excluding a
+file never deletes it elsewhere.
+
+## Limits to know
+
+- **Nothing is ever erased from the server.** The history only grows. The
+  plugin does not even ask for the right to erase, so a stolen session cannot
+  destroy your history either.
+- **A first sync can take days.** The reference server accepts 1,000 uploads a
+  day, which is about 2 GB. Notes leave first, attachments after.
+- **A new device reads the whole history once.**
+- **Phones have not been measured.** Opening a vault with a passphrase uses
+  64 MiB of memory for a few seconds. A recovery key needs none of that.
+
+### What others can see
+
+Your server cannot read your notes or their names. It does see:
+
+- that you use this plugin, with how many vaults and since when;
+- when you sync, from which address, and with which session;
+- how many changes you send, how large they are, and which ones follow which. A
+  large file that somebody already knows can be recognized by its size;
+- how many passphrases and recovery keys open the vault, and when they changed.
+
+Two other services learn that you sign in: `bsky.social` receives the handle
+that you type, unless you type the address of your server instead, and
+`plc.directory`, the public directory of accounts, is asked where your account
+lives.
+
+The plugin notices when a server alters, deletes or takes back something that
+this device already received. Then it stops and tells you. It **cannot** notice
+a server that keeps new changes for itself, or that shows an old vault to a
+brand new device.
+
+### What encryption does not do
+
+- Anyone who has your passphrase or your recovery key can read the vault, and
+  its past. **Replacing them does not lock out a person who already opened the
+  vault.** Create a new vault for that.
+- A server can try passphrases for as long as it wants. Prefer the generated
+  key, or a long passphrase.
+- On your device, notes are ordinary files, and the plugin keeps the names of
+  their past versions. The key and the session are kept by Obsidian and its
+  database: **the other plugins of the same vault can use them**. On Linux
+  without a keychain, such as GNOME Keyring or KWallet, the key is not
+  protected on the disk.
+- **Sign out** ends the session and keeps the key. **Lock this device** removes
+  the key. **Disconnect this device** removes everything except your notes.
+- Somebody who steals a session cannot delete anything, but can replace the
+  record that opens the vault. A device that is still unlocked can repair it,
+  so keep one.
+
+## Development
+
+[mise](https://mise.jdx.dev/) installs the tools and runs every task.
+
+```sh
+mise run check      # everything that must pass before a commit
+mise run dev:local  # a test vault and a test server
+mise run format
+mise run test:soak  # the simulation, on many more random stories
+```
+
+The sign-in needs two files on the web, so that phones can come back to
+Obsidian by themselves. Without them, the user pastes an address by hand.
+
+```sh
+export OAUTH_SITE_URL=https://example.org/folder
+mise run oauth:site  # writes dist-site/, to host at this address
+mise run build
+```
+
+- `docs/format.md`: the records and the encryption, precise enough to write
+  another program that reads a vault.
+- `docs/bugs.md`: the failures that this plugin was built to avoid, with the
+  test that guards against each.
+- `docs/manual-testing.md`: what no automatic test can prove.
