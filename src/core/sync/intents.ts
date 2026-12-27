@@ -84,7 +84,7 @@ export interface Frozen {
   file: string;
 
   /**
-   * The reason.
+   * The reason the file is frozen.
    */
   reason: string;
 }
@@ -94,7 +94,7 @@ export interface Frozen {
  *
  * @param parents The parents of the versions.
  * @param mirrorKeys The commits in the mirror.
- * @returns The frozen files.
+ * @returns The frozen files found.
  */
 export function frozenFiles(
   parents: { file: string; parents: string[] }[],
