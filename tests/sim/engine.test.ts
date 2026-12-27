@@ -21,7 +21,7 @@ function seeded(seed: number): () => number {
  */
 class SimVault implements EngineVault {
   /**
-   * The files.
+   * The simulated files, keyed by path.
    */
   files = new Map<string, Uint8Array>();
 

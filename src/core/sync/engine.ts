@@ -58,7 +58,7 @@ export interface EngineVault {
 }
 
 /**
- * The engine state.
+ * The state of the engine.
  */
 export interface EngineState {
   /**
@@ -122,7 +122,7 @@ export class Engine {
   readonly deviceName: string;
 
   /**
-   * The state.
+   * The engine state, held in memory.
    */
   state: EngineState = {
     index: new Map(),
@@ -139,8 +139,8 @@ export class Engine {
    * @param vault The vault files.
    * @param metaBits The `K_meta` bits.
    * @param contentBits The `K_content` bits.
-   * @param deviceId The device identifier.
-   * @param deviceName The device name.
+   * @param deviceId The device identifier to use.
+   * @param deviceName The device name to show.
    */
   constructor(
     remote: RemoteStore,
