@@ -66,7 +66,7 @@ export interface Conflict {
   path: string;
 
   /**
-   * The losing commit.
+   * The losing commit key.
    */
   loser: string;
 
