@@ -81,7 +81,10 @@ export default class AtprotoPlugin extends Plugin {
    * Load the settings.
    */
   async onload(): Promise<void> {
-    this.settings = { ...DEFAULT_SETTINGS, ...((await this.loadData()) as Partial<AtprotoSettings>) };
+    this.settings = {
+      ...DEFAULT_SETTINGS,
+      ...((await this.loadData()) as Partial<AtprotoSettings>),
+    };
     this.vaultIO = new ObsidianVaultIO(this.app);
     this.addSettingTab(new AtprotoSettingTab(this));
     this.addCommand({
