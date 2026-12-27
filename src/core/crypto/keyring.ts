@@ -2,6 +2,8 @@ import { argon2idAsync } from "@noble/hashes/argon2.js";
 import { concat, DS, lp, randomBytes, u32be, utf8 } from "./bytes.js";
 import { hkdf } from "./hkdf.js";
 import { passphraseBytes, seedBytes, textToSeed } from "./passphrase.js";
+import { hex } from "./bytes.js";
+import { keyIdOf } from "./keys.js";
 
 /**
  * The Argon2id parameters of a passphrase slot.
@@ -151,6 +153,9 @@ export async function wrapMasterKey(
   secret: string,
   nonce: Uint8Array = randomBytes(12),
 ): Promise<Slot> {
+  if (nonce.length !== 12) {
+    throw new Error("Wrap nonce must be 12 bytes.");
+  }
   const input =
     kdf.name === "argon2id"
       ? passphraseBytes(secret)
@@ -193,6 +198,9 @@ export async function unwrapMasterKey(
   slot: Slot,
   secret: string,
 ): Promise<Uint8Array<ArrayBuffer>> {
+  if (slot.wrapped.length !== 60) {
+    throw new Error("Wrapped master key is not 60 bytes.");
+  }
   const input =
     slot.kdf.name === "argon2id"
       ? passphraseBytes(secret)
@@ -214,7 +222,11 @@ export async function unwrapMasterKey(
     key,
     slot.wrapped.slice(12),
   );
-  return new Uint8Array(plain);
+  const masterKey = new Uint8Array(plain);
+  if (hex(await keyIdOf(masterKey)) !== hex(keyId)) {
+    throw new Error("Unwrapped master key has a different keyId.");
+  }
+  return masterKey;
 }
 
 /**
@@ -235,6 +247,10 @@ export function isSlotUsable(slot: Slot): boolean {
   }
   const { version, m, t, p } = slot.kdf;
   return (
+    Number.isInteger(version) &&
+    Number.isInteger(m) &&
+    Number.isInteger(t) &&
+    Number.isInteger(p) &&
     version === 19 &&
     m >= 19456 &&
     m <= 262144 &&
@@ -261,6 +277,9 @@ export async function unlock(
   slots: Slot[],
   secret: string,
 ): Promise<Uint8Array<ArrayBuffer>> {
+  if (slots.length > 8) {
+    throw new Error("A keyring has at most 8 slots.");
+  }
   const usable = slots.filter(isSlotUsable);
   const ordered =
     textToSeed(secret) !== null

@@ -73,6 +73,9 @@ export function pad(plaintext: Uint8Array): Uint8Array<ArrayBuffer> {
  * @throws {EnvelopeError} When the padding is missing or malformed.
  */
 export function unpad(padded: Uint8Array): Uint8Array<ArrayBuffer> {
+  if (padded.length === 0 || padded.length % 256 !== 0) {
+    throw new EnvelopeError("Bad metadata padding.");
+  }
   let end = padded.length;
   while (end > 0 && padded[end - 1] === 0) {
     end -= 1;

@@ -135,7 +135,7 @@ export function base64(bytes: Uint8Array): string {
   for (const byte of bytes) {
     binary += String.fromCharCode(byte);
   }
-  return btoa(binary);
+  return btoa(binary).replace(/=+$/u, "");
 }
 
 /**

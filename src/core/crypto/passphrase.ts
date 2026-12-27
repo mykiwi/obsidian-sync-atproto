@@ -27,13 +27,83 @@ export function normalizePassphrase(value: string): string {
  * @param value The passphrase as typed.
  * @returns Whether the passphrase passes the strength rule.
  */
-export function isPassphraseStrong(value: string): boolean {
+const COMMON_WORDS = [
+  "password",
+  "qwerty",
+  "azerty",
+  "letmein",
+  "welcome",
+  "admin",
+  "dragon",
+  "master",
+  "sunshine",
+  "monkey",
+  "football",
+  "shadow",
+  "superman",
+  "batman",
+  "trustno",
+  "hello",
+  "freedom",
+  "whatever",
+  "charlie",
+];
+
+/**
+ * Determine if a passphrase is acceptable for a new vault.
+ *
+ * @param value The passphrase as typed.
+ * @param handle The account handle, when known.
+ * @param vaultName The vault name, when known.
+ * @returns Whether the passphrase passes the strength rule.
+ */
+export function isPassphraseStrong(
+  value: string,
+  handle = "",
+  vaultName = "",
+): boolean {
   const normalized = normalizePassphrase(value);
   const codePoints = Array.from(normalized);
-  if (codePoints.length < 12) {
+  if (codePoints.length < 12 || new Set(codePoints).size < 6) {
     return false;
   }
-  if (new Set(codePoints).size < 6) {
+  // A run of digits, letters or keyboard keys in either direction.
+  for (let i = 0; i + 3 < codePoints.length; i++) {
+    const steps = [
+      codePoints[i + 1]!.charCodeAt(0) - codePoints[i]!.charCodeAt(0),
+      codePoints[i + 2]!.charCodeAt(0) - codePoints[i + 1]!.charCodeAt(0),
+      codePoints[i + 3]!.charCodeAt(0) - codePoints[i + 2]!.charCodeAt(0),
+    ];
+    if (
+      steps.every((step) => step === 1) ||
+      steps.every((step) => step === -1)
+    ) {
+      return false;
+    }
+  }
+  // A repeated block of 4 or more code points.
+  for (let block = 4; block <= codePoints.length / 2; block++) {
+    for (let i = 0; i + block * 2 <= codePoints.length; i++) {
+      if (
+        codePoints.slice(i, i + block).join("") ===
+        codePoints.slice(i + block, i + block * 2).join("")
+      ) {
+        return false;
+      }
+    }
+  }
+  // A common word followed by digits.
+  const lower = normalized.toLowerCase();
+  if (
+    COMMON_WORDS.some((word) => lower.startsWith(word)) &&
+    /\d$/u.test(normalized)
+  ) {
+    return false;
+  }
+  if (handle && lower.includes(handle.toLowerCase().split(".")[0] ?? "")) {
+    return false;
+  }
+  if (vaultName && lower.includes(vaultName.toLowerCase())) {
     return false;
   }
   return true;
@@ -53,8 +123,13 @@ export function newSeed(): Uint8Array<ArrayBuffer> {
  *
  * @param seed The 20 bytes of the key.
  * @returns The grouped text.
+ *
+ * @throws {RangeError} When the seed is not 20 bytes.
  */
 export function seedToText(seed: Uint8Array): string {
+  if (seed.length !== 20) {
+    throw new RangeError("A seed is 20 bytes.");
+  }
   let bits = 0;
   let value = 0;
   let out = "";

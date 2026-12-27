@@ -206,8 +206,31 @@ export function commonAncestor(
     return null;
   }
   maximal.sort();
-  const winner = maximal[maximal.length - 1]!;
-  return versions.get(winner) ?? null;
+  // Several maximal common ancestors: merge them recursively in key order.
+  // A merge with conflicts keeps the lines of the larger key.
+  let winner = versions.get(maximal[0]!)!;
+  for (const key of maximal.slice(1)) {
+    const other = versions.get(key)!;
+    const merged = mergeStates(
+      stateOf(winner.change),
+      stateOf(other.change),
+      null,
+    );
+    winner = {
+      commit: key,
+      file: winner.file,
+      change: {
+        file: winner.change.file,
+        parents: [winner.commit, other.commit],
+        path: merged.state.path,
+        ...(merged.state.deleted
+          ? { deleted: true as const }
+          : { hash: merged.state.hash ?? "", size: 0, chunks: [] }),
+        origin: "merge",
+      },
+    };
+  }
+  return winner;
 }
 
 /**
