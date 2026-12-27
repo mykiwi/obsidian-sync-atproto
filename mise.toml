@@ -30,10 +30,27 @@ description = "Rebuild the plugin in the test vault at each change"
 depends = ["lexicons", "vault"]
 run = "node tools/build.mjs dev"
 
+[tasks."dev:local"]
+description = "Like dev, with a test server, two accounts and the sign-in page"
+depends = ["lexicons", "vault"]
+run = "node tools/dev-local.mjs"
+
+# OAUTH_SITE_URL is the folder of the web that holds the two sign-in files.
+# Without it, the user pastes the address of the last page by hand.
 [tasks.build]
 description = "Build the plugin for a release, in dist/"
 depends = ["lexicons"]
 run = "node tools/build.mjs release"
+
+[tasks."oauth:site"]
+description = "Write the two sign-in files to host at OAUTH_SITE_URL, in dist-site/"
+depends = ["lexicons"]
+run = "node tools/oauth-site.mjs dist-site"
+
+[tasks."oauth:serve"]
+description = "Serve the page that ends the sign-in of a development build"
+depends = ["lexicons"]
+run = "node tools/oauth-serve.mjs"
 
 [tasks.format]
 description = "Format the files"
@@ -55,6 +72,25 @@ run = ["tsc", "tsc -p tools"]
 [tasks."check:test"]
 depends = ["lexicons"]
 run = "vitest run"
+
+[tasks."test:soak"]
+description = "Run the simulation on many more random stories"
+depends = ["lexicons"]
+run = "SIM_SEEDS=${SIM_SEEDS:-5000} vitest run tests/sim"
+
+[tasks."check:unused"]
+description = "Check that something else than the tests uses each export"
+depends = ["install"]
+run = "node tools/check-unused.mjs"
+
+[tasks."check:docs"]
+description = "Check that the documents name only what exists"
+run = "node tools/check-docs.mjs"
+
+[tasks."check:bundle"]
+description = "Check that the bundle holds every part of the plugin"
+depends = ["build"]
+run = "node tools/check-bundle.mjs dist/main.js"
 
 [tasks."check:mobile"]
 description = "Check that the bundle loads without Node, as on iOS and Android"
