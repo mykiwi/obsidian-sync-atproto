@@ -17,7 +17,7 @@ export type WizardStep = (typeof WIZARD_STEPS)[number];
  * The next step.
  *
  * @param step The current step taken.
- * @returns The next step, or `null` at the end.
+ * @returns The next step, or `null` at the end of the wizard.
  */
 export function nextStep(step: WizardStep): WizardStep | null {
   const index = WIZARD_STEPS.indexOf(step);
@@ -25,31 +25,31 @@ export function nextStep(step: WizardStep): WizardStep | null {
 }
 
 /**
- * The secret kind.
+ * The secret kind chosen.
  */
 export type SecretKind = "passphrase" | "seed";
 
 /**
- * The wizard state.
+ * The wizard state held.
  */
 export interface WizardState {
   /**
-   * The current step.
+   * The current step taken.
    */
   step: WizardStep;
 
   /**
-   * The handle.
+   * The account handle.
    */
   handle: string;
 
   /**
-   * The vault name.
+   * The vault name chosen.
    */
   vaultName: string;
 
   /**
-   * The secret kind.
+   * The secret kind chosen.
    */
   secretKind: SecretKind;
 }
