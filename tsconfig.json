@@ -12,7 +12,12 @@
     "verbatimModuleSyntax": true,
     "isolatedModules": true,
     "skipLibCheck": true,
-    "noEmit": true
+    "noEmit": true,
+    "paths": {
+      "@atproto/oauth-client-browser/dist/*": [
+        "./node_modules/@atproto/oauth-client-browser/dist/*"
+      ]
+    }
   },
   "include": ["src", "tests", "vitest.config.ts"]
 }

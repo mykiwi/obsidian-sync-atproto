@@ -6,6 +6,7 @@
   "dependencies": {
     "@atproto/lex": "^0.8.5",
     "@atproto/lex-space": "^0.2.0",
+    "@atproto/oauth-client": "^0.12.0",
     "@atproto/oauth-client-browser": "^0.6.2",
     "@noble/hashes": "^2.5.1",
     "fflate": "^0.8.4"
