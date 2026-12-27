@@ -5,12 +5,23 @@
     "main": {
       "type": "record",
       "key": "any",
+      "description": "Sealed file contents, small enough for a record.",
       "record": {
         "type": "object",
-        "required": ["v", "data"],
+        "required": [
+          "v",
+          "data"
+        ],
         "properties": {
-          "v": { "type": "integer", "minimum": 1 },
-          "data": { "type": "bytes" }
+          "v": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The format version, informative."
+          },
+          "data": {
+            "type": "bytes",
+            "description": "The sealed contents."
+          }
         }
       }
     }

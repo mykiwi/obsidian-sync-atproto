@@ -12,3 +12,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Three-way merge of texts, which gives the same result on every device.
 - Encryption of everything that leaves the device, with a key that a
   passphrase or a generated recovery key opens.
+- The format of a vault on the server, described in `docs/format.md` with
+  test vectors.

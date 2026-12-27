@@ -5,13 +5,30 @@
     "main": {
       "type": "record",
       "key": "any",
+      "description": "A batch of file changes. A commit is never modified.",
       "record": {
         "type": "object",
-        "required": ["v", "body"],
+        "required": [
+          "v",
+          "body"
+        ],
         "properties": {
-          "v": { "type": "integer", "minimum": 1 },
-          "body": { "type": "bytes" },
-          "blobs": { "type": "array", "items": { "type": "blob" } }
+          "v": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The format version, informative: the one inside `body` decides."
+          },
+          "body": {
+            "type": "bytes",
+            "description": "The sealed changes."
+          },
+          "blobs": {
+            "type": "array",
+            "description": "Every blob that the changes need.",
+            "items": {
+              "type": "blob"
+            }
+          }
         }
       }
     }

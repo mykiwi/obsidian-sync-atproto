@@ -5,7 +5,8 @@
     "main": {
       "type": "space",
       "key": "tid",
-      "title": "Encrypted vault space",
+      "title": "Encrypted vault",
+      "description": "The files of one vault and their history, encrypted by the client.",
       "collections": [
         "dev.mykiwi.vault.keyring",
         "dev.mykiwi.vault.commit",
