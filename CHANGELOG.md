@@ -24,3 +24,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   meanwhile, and that send what is deleted to the trash.
 - Sync of the vault in both directions: conflicts merged or shown, files set
   aside one by one, and a stop before a large deletion.
+- Sign-in in the browser, with OAuth. The session is kept in a database of
+  the device, never in the vault.
