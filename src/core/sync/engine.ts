@@ -138,7 +138,7 @@ export class Engine {
   state: EngineState = {
     index: new Map(),
     mirror: new Map(),
-    cursor: "0",
+    cursor: "",
     lastEmitted: 0,
   };
 
