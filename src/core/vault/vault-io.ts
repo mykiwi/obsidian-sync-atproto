@@ -56,7 +56,7 @@ export class ObsidianVaultIO implements EngineVault {
    */
   async write(path: string, bytes: Uint8Array): Promise<void> {
     const file = this.app.vault.getAbstractFileByPath(path);
-    if (file) {
+    if (file instanceof TFile) {
       await this.app.vault.modifyBinary(file, bytes.buffer as ArrayBuffer);
       return;
     }
