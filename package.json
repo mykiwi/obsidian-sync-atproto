@@ -11,13 +11,14 @@
   "devDependencies": {
     "@atproto/dev-env": "^0.10.3",
     "@atproto/lex-password-session": "^0.4.2",
+    "@typescript/native": "npm:typescript@^7.1.2",
     "esbuild": "^0.28.2",
     "eslint": "^10.17.0",
     "eslint-plugin-obsidianmd": "^0.6.0",
     "globals": "^17.15.1",
     "obsidian": "^1.16.0",
     "oxfmt": "^0.84.0",
-    "typescript": "~6.0.3",
+    "typescript": "npm:@typescript/typescript6@^6.0.2",
     "typescript-eslint": "^8.77.0",
     "vitest": "^5.1.2"
   }

@@ -27,5 +27,8 @@ plugins**. After a change, turn the plugin off and on.
 
 The tests start a PDS on this computer. They need no account and no Docker.
 
+TypeScript 7 checks the types. In `package.json`, `typescript` is TypeScript 6
+under an alias: the linter needs its API, which version 7 no longer has.
+
 Lexicons go in `lexicons/`. `mise run lexicons` generates their TypeScript in
 `src/lexicons/`, and `dev`, `build` and `check` do it too.
