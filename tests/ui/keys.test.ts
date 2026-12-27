@@ -387,6 +387,20 @@ describe("sign in again", () => {
     await settle();
     model.signedInAs = "alice.test";
     model.become({ kind: "syncing", progress: null });
+    // What received the link already said it.
+    expect(notices).toEqual([]);
+    expect(frontModal()).toBeNull();
+  });
+
+  test("does not claim that the server asks for it while the session works", async () => {
+    model.signedInAs = "alice.test";
+    model.become({ kind: "syncing", progress: null });
+    openSignIn(app, model);
+    await settle();
+    expect(said()).not.toContain("Your server asks you");
+    expect(said()).toContain("Use the account of this vault: alice.test.");
+    type("Link of the last page", "obsidian://atproto-oauth?code=1");
+    await click("Finish sign-in");
     expect(notices).toEqual(["You are signed in."]);
     expect(frontModal()).toBeNull();
   });

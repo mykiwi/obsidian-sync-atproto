@@ -298,6 +298,19 @@ describe("exclusions", () => {
     }
   });
 
+  test.each([
+    ["**.mp4", "Camera/IMG_0001.MP4"],
+    ["**.MOV", "clip.mov"],
+    ["Archive", "archive/a.md"],
+    ["\u00c9t\u00e9", "\u00e9t\u00c9/a.md"],
+    ["e\u0301t\u00e9", "\u00c9T\u00c9"],
+    // The last sigma of a word has its own small letter.
+    ["\u039f\u03a3*", "\u039f\u03a3\u0391.md"],
+    ["\u03bf\u03c3", "\u039f\u03a3"],
+  ])("the pattern %j excludes %j, whatever the case", (pattern, path) => {
+    expect(isExcluded(path, [pattern])).toBe(true);
+  });
+
   test("a pattern with many stars answers at once", () => {
     const start = performance.now();
     expect(isExcluded("a".repeat(1000), ["*a*a*a*a*a**a*a*b"])).toBe(false);

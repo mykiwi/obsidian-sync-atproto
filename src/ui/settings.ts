@@ -503,7 +503,7 @@ export class AtprotoSettingTab extends PluginSettingTab {
   private exclusionsRow(): SettingDefinitionRender {
     return this.fieldRow(
       "Excluded paths",
-      "One pattern on each line, from the top of the vault. Archive excludes this folder, and **.mp4 excludes every MP4 file. A single star stands for any characters but a slash. Excluded files stay where they are, on every device.",
+      "One pattern on each line, from the top of the vault. Archive excludes this folder, and **.mp4 excludes every MP4 file. A single star stands for any characters but a slash. Capital letters make no difference. Excluded files stay where they are, on every device.",
       () => this.model.settings().exclusions.join("\n"),
       (setting, setUp) => {
         setting.addTextArea((area) => {
@@ -549,6 +549,9 @@ export class AtprotoSettingTab extends PluginSettingTab {
    * A control of the tab would record each key: half of a name, or a pattern
    * that excludes much more once it is cut.
    *
+   * What the user typed is what differs from the text drawn last, not from the
+   * recorded one: that one may change elsewhere while the tab is open.
+   *
    * @param name The title of the row.
    * @param desc The help of the row.
    * @param read The function that gives the recorded text.
@@ -571,21 +574,41 @@ export class AtprotoSettingTab extends PluginSettingTab {
       desc,
       render: (setting) => {
         let leave = () => {};
+        let follow = () => {};
         addInput(setting, (input) => {
-          input.value = read();
+          let drawn = "";
+          const draw = () => {
+            input.value = read();
+            drawn = input.value;
+          };
+          draw();
           input.setAttribute("aria-label", name);
           leave = () => {
-            if (input.value !== read()) {
-              void this.attempt(async () => {
-                await save(input.value);
-                input.value = read();
-              });
+            const text = input.value;
+            if (text === drawn) {
+              return;
+            }
+            void this.attempt(async () => {
+              await save(text);
+              // The user may have typed more meanwhile.
+              if (input.value === text) {
+                draw();
+              }
+            });
+          };
+          follow = () => {
+            if (input.value === drawn && read() !== drawn) {
+              draw();
             }
           };
           input.addEventListener("change", leave);
         });
-        // The tab may close while the field still has the focus.
-        return () => leave();
+        const unsubscribe = this.model.subscribe(() => follow());
+        return () => {
+          unsubscribe();
+          // The tab may close while the field still has the focus.
+          leave();
+        };
       },
     };
   }

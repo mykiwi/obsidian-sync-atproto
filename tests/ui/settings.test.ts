@@ -300,6 +300,48 @@ describe("settings", () => {
     expect(model.callsOf("renameDevice")).toEqual([["Desk"]]);
   });
 
+  test("closing the tab does not undo what changed elsewhere meanwhile", async () => {
+    await draw();
+    // The setup names the device while the tab is open behind it.
+    model.device = "Workshop";
+    // Another tool writes the settings file.
+    model.preferences.exclusions = ["Private"];
+    await draw();
+    expect(model.callsOf("renameDevice")).toEqual([]);
+    expect(model.callsOf("updateSettings")).toEqual([]);
+    expect(model.device).toBe("Workshop");
+    expect(model.preferences.exclusions).toEqual(["Private"]);
+  });
+
+  test("a field that nobody edits follows what changes elsewhere", async () => {
+    await draw();
+    const name = row("Device name").querySelector("input")!;
+    const area = row("Excluded paths").querySelector("textarea")!;
+    model.device = "Workshop";
+    model.preferences.exclusions = ["Private"];
+    model.emit();
+    expect([name.value, area.value]).toEqual(["Workshop", "Private"]);
+    area.value = "Private\nArchive";
+    area.dispatchEvent(new Event("change"));
+    await settle();
+    expect(model.preferences.exclusions).toEqual(["Private", "Archive"]);
+  });
+
+  test("what the user types while the field is recorded is kept", async () => {
+    await draw();
+    const input = row("Device name").querySelector("input")!;
+    const release = model.hold("renameDevice");
+    input.value = "Desk";
+    input.dispatchEvent(new Event("change"));
+    input.value = "Desk upstairs";
+    release();
+    await settle();
+    expect(input.value).toBe("Desk upstairs");
+    input.dispatchEvent(new Event("change"));
+    await settle();
+    expect(model.device).toBe("Desk upstairs");
+  });
+
   test("a device keeps its name when the field is empty", async () => {
     await draw();
     const input = row("Device name").querySelector("input")!;

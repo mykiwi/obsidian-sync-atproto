@@ -611,10 +611,14 @@ class SignInModal extends KeyModal {
       this.model.account() !== null && !this.model.status().signInNeeded;
     const wasSignedIn = isSignedIn();
     const check = (isDone: boolean) => {
-      // The answer may also come from the browser, without this window.
-      const isNew = !wasSignedIn && isSignedIn();
-      if ((isDone || isNew) && !this.isBusy() && !this.isClosed) {
+      if (this.isBusy() || this.isClosed) {
+        return;
+      }
+      if (isDone) {
         this.finish("You are signed in.");
+      } else if (!wasSignedIn && isSignedIn()) {
+        // The link opened by the browser went elsewhere, with its own notice.
+        this.close();
       }
     };
     this.follow(() => check(false));
@@ -623,7 +627,7 @@ class SignInModal extends KeyModal {
       // The identifier of an account means nothing to a person.
       const isNamed = account !== "" && !account.startsWith("did:");
       el.createEl("p", {
-        text: `Your server asks you to sign in again. Use the account of this vault${isNamed ? `: ${account}` : ""}.`,
+        text: `${wasSignedIn ? "You are still signed in, but you can sign in again." : "Your server asks you to sign in again."} Use the account of this vault${isNamed ? `: ${account}` : ""}.`,
       });
       if (account !== "" && !isNamed) {
         addTechnicalDetail(el, account);

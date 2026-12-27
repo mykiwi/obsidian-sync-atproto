@@ -82,7 +82,7 @@ Obsidian is open.
 
 When two devices change the same place of a note, the note keeps the version of
 one device, and the other one is saved next to it, in a file named
-`Note (conflict <date>, <device> …).md`. Nothing is lost while you decide.
+`Note (conflict <date> <device> …).md`. Nothing is lost while you decide.
 
 ### Deletions
 
@@ -94,6 +94,10 @@ many files disappear together, the plugin asks before it goes on.
 Hidden files and folders are never synced, and so the settings of Obsidian and
 of its plugins are not. You can exclude more paths in the settings. Excluding a
 file never deletes it elsewhere.
+
+Large files are not synced either: by default, the ones over 50 MB on a
+computer and over 20 MB on a phone. **Show sync status** lists them, and
+**Maximum file size** in the settings changes the limit of each device.
 
 ## Limits to know
 
@@ -121,10 +125,18 @@ that you type, unless you type the address of your server instead, and
 `plc.directory`, the public directory of accounts, is asked where your account
 lives.
 
-The plugin notices when a server alters, deletes or takes back something that
-this device already received. Then it stops and tells you. It **cannot** notice
-a server that keeps new changes for itself, or that shows an old vault to a
-brand new device.
+The plugin notices when a server alters, deletes or takes back a change that
+this device already received. Then it stops and tells you. It does not stop for
+the rest:
+
+- When the server loses the content of a file, a device that still has this
+  content sends it again, without a word. Otherwise you learn it when the
+  content is needed, for instance to restore an old version.
+- When the server loses or damages the record that opens the vault, the sync
+  status says so, and a device that is still unlocked can repair it.
+
+It **cannot** notice a server that keeps new changes for itself, or that shows
+an old vault to a brand new device.
 
 ### What encryption does not do
 

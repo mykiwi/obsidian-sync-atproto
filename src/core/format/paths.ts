@@ -233,6 +233,9 @@ export function isCompressible(path: string): boolean {
 /**
  * Determine if the user excluded a path.
  *
+ * Capital letters make no difference: a camera writes `.MP4` where the user
+ * types `.mp4`, and what leaves by mistake is never erased from the server.
+ *
  * @param path The path to test.
  * @param patterns The patterns, from the root of the vault. A pattern excludes
  * the file or folder that it names, and what the folder contains. `*` stands
@@ -240,9 +243,9 @@ export function isCompressible(path: string): boolean {
  * @returns Whether a pattern excludes the path.
  */
 export function isExcluded(path: string, patterns: string[]): boolean {
-  const target = path.normalize("NFC");
+  const target = withoutCase(path);
   return patterns.some((pattern) => {
-    const cleaned = trimSlashes(pattern.trim()).normalize("NFC");
+    const cleaned = withoutCase(trimSlashes(pattern.trim()));
     return cleaned !== "" && matchesStart(cleaned, target);
   });
 }
@@ -358,6 +361,19 @@ function utcMinute(at: number): string {
   const time = Number.isFinite(at) ? Math.min(Math.max(at, 0), MAX_DATE) : 0;
   const iso = new Date(time).toISOString();
   return `${iso.slice(0, 10)} ${iso.slice(11, 13)}${iso.slice(14, 16)}`;
+}
+
+/**
+ * Write a text in the form that all its spellings in capitals share.
+ *
+ * The small sigma depends on what follows it, which is not the same in a
+ * pattern and in a path.
+ */
+function withoutCase(text: string): string {
+  return text
+    .normalize("NFC")
+    .toLowerCase()
+    .replace(/\u03c2/gu, "\u03c3");
 }
 
 /**
