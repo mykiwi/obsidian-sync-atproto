@@ -31,14 +31,14 @@ export const DEFAULT_SETTINGS: AtprotoSettings = {
  */
 export class AtprotoSettingTab extends SettingTab {
   /**
-   * The plugin.
+   * The plugin instance.
    */
   plugin: AtprotoPlugin;
 
   /**
    * Create a new settings tab instance.
    *
-   * @param plugin The plugin.
+   * @param plugin The plugin to bind.
    */
   constructor(plugin: AtprotoPlugin) {
     super();
@@ -63,17 +63,17 @@ export class AtprotoSettingTab extends SettingTab {
  */
 export default class AtprotoPlugin extends Plugin {
   /**
-   * The settings.
+   * The plugin settings.
    */
   settings: AtprotoSettings = DEFAULT_SETTINGS;
 
   /**
-   * The local store.
+   * The local store instance.
    */
   local = new MemoryLocalStore();
 
   /**
-   * The vault adapter.
+   * The vault adapter instance.
    */
   vaultIO: ObsidianVaultIO | null = null;
 
@@ -81,12 +81,12 @@ export default class AtprotoPlugin extends Plugin {
    * Load the settings.
    */
   async onload(): Promise<void> {
-    this.settings = { ...DEFAULT_SETTINGS, ...(await this.loadData()) };
+    this.settings = { ...DEFAULT_SETTINGS, ...((await this.loadData()) as Partial<AtprotoSettings>) };
     this.vaultIO = new ObsidianVaultIO(this.app);
     this.addSettingTab(new AtprotoSettingTab(this));
     this.addCommand({
       id: "connect",
-      name: "Connect to AT Protocol",
+      name: "Connect",
       callback: () => {
         void this.connect();
       },

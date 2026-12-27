@@ -6,14 +6,14 @@ import type { EngineVault } from "../sync/engine.js";
  */
 export class ObsidianVaultIO implements EngineVault {
   /**
-   * The Obsidian app.
+   * The Obsidian app instance.
    */
   readonly app: App;
 
   /**
    * Create a new vault adapter instance.
    *
-   * @param app The Obsidian app.
+   * @param app The Obsidian app to use.
    */
   constructor(app: App) {
     this.app = app;
@@ -27,7 +27,7 @@ export class ObsidianVaultIO implements EngineVault {
   async list(): Promise<string[]> {
     return this.app.vault
       .getFiles()
-      .filter((file) => !file.path.startsWith(".obsidian/"))
+      .filter((file) => !file.path.startsWith(`${this.app.vault.configDir}/`))
       .map((file) => file.path);
   }
 
@@ -36,6 +36,8 @@ export class ObsidianVaultIO implements EngineVault {
    *
    * @param path The vault-relative path.
    * @returns The bytes.
+   *
+   * @throws {Error} When the file is absent.
    */
   async read(path: string): Promise<Uint8Array> {
     const file = this.app.vault.getAbstractFileByPath(path);
@@ -55,7 +57,7 @@ export class ObsidianVaultIO implements EngineVault {
   async write(path: string, bytes: Uint8Array): Promise<void> {
     const file = this.app.vault.getAbstractFileByPath(path);
     if (file) {
-      await this.app.vault.modifyBinary(file as TFile, bytes.buffer as ArrayBuffer);
+      await this.app.vault.modifyBinary(file, bytes.buffer as ArrayBuffer);
       return;
     }
     await this.app.vault.createBinary(path, bytes.buffer as ArrayBuffer);

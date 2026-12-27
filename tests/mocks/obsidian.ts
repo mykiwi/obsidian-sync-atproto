@@ -156,7 +156,7 @@ export class FakeVault {
  */
 export class Plugin {
   /**
-   * The app.
+   * The app instance.
    */
   app: unknown;
 
@@ -172,7 +172,7 @@ export class Plugin {
   /**
    * Add a setting tab.
    *
-   * @param tab The tab.
+   * @param tab The tab to add.
    */
   addSettingTab(tab: unknown): void {
     void tab;
@@ -181,7 +181,7 @@ export class Plugin {
   /**
    * Add a command.
    *
-   * @param command The command.
+   * @param command The command to add.
    */
   addCommand(command: unknown): void {
     void command;
@@ -193,20 +193,20 @@ export class Plugin {
  */
 export class SettingTab {
   /**
-   * The app.
+   * The app instance.
    */
   app: unknown;
 
   /**
-   * The container element.
+   * The container element handle.
    */
   containerEl = {
     /**
      * Create an element.
      *
-     * @param tag The tag.
-     * @param options The options.
-     * @returns The element.
+     * @param tag The tag to create.
+     * @param options The creation options.
+     * @returns The element created.
      */
     createEl(tag: string, options: unknown): unknown {
       void tag;

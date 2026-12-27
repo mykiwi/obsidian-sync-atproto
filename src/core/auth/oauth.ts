@@ -15,20 +15,20 @@ export const OAUTH_SCOPE =
  */
 export class NamespacedStore<K extends string, V> {
   /**
-   * The local store.
+   * The local store used.
    */
   readonly local: LocalStore;
 
   /**
-   * The namespace.
+   * The namespace prefix.
    */
   readonly namespace: string;
 
   /**
-   * Create a namespaced store instance.
+   * Create a new namespaced store instance.
    *
-   * @param local The local store.
-   * @param namespace The namespace.
+   * @param local The local store to use.
+   * @param namespace The namespace prefix.
    */
   constructor(local: LocalStore, namespace: string) {
     this.local = local;
@@ -38,7 +38,7 @@ export class NamespacedStore<K extends string, V> {
   /**
    * Load a value.
    *
-   * @param key The key.
+   * @param key The key to load.
    * @returns The value, or `undefined`.
    */
   async get(key: K): Promise<V | undefined> {
@@ -49,8 +49,8 @@ export class NamespacedStore<K extends string, V> {
   /**
    * Save a value.
    *
-   * @param key The key.
-   * @param value The value.
+   * @param key The key to load.
+   * @param value The value to store.
    */
   async set(key: K, value: V): Promise<void> {
     await this.local.set(`${this.namespace}:${key}`, JSON.stringify(value));
@@ -59,7 +59,7 @@ export class NamespacedStore<K extends string, V> {
   /**
    * Delete a value.
    *
-   * @param key The key.
+   * @param key The key to load.
    */
   async del(key: K): Promise<void> {
     await this.local.remove(`${this.namespace}:${key}`);
@@ -72,7 +72,7 @@ export class NamespacedStore<K extends string, V> {
  * @param local The local store.
  * @param vaultId The vault identifier.
  * @param clientId The client identifier URL.
- * @returns The client.
+ * @returns The OAuth client built.
  */
 export function buildOAuthClient(
   local: LocalStore,
@@ -99,8 +99,8 @@ export function buildOAuthClient(
       `oauth:${vaultId}:session`,
     ),
     runtimeImplementation: new BrowserRuntimeImplementation(),
-    fetch: globalThis.fetch,
-    safeFetch: globalThis.fetch,
+    fetch: window.fetch.bind(window),
+    safeFetch: window.fetch.bind(window),
     allowHttp: true,
   });
 }
