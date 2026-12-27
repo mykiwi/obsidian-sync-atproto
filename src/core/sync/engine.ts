@@ -58,7 +58,7 @@ export interface EngineVault {
 }
 
 /**
- * The state of the engine.
+ * The state held by the engine.
  */
 export interface EngineState {
   /**
@@ -117,12 +117,12 @@ export class Engine {
   readonly deviceId: string;
 
   /**
-   * The device name.
+   * The device name shown in commits.
    */
   readonly deviceName: string;
 
   /**
-   * The engine state, held in memory.
+   * The engine state, held in memory during the cycle.
    */
   state: EngineState = {
     index: new Map(),
