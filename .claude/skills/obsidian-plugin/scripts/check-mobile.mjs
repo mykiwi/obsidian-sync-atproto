@@ -37,6 +37,7 @@ const required = new Set([...code.matchAll(/\b(?:require|import)\(\s*["'`]([^"'`
 for (const m of required) {
 	if (isNode(m)) warnings.push(`main.js : charge "${m}", à garder derrière Platform.isDesktopApp`);
 }
+if (/\bBroadcastChannel\b/.test(code)) warnings.push('main.js : BroadcastChannel est absent d’iOS < 15.4');
 if (/(?<![.\w$])fetch\(/.test(code)) warnings.push('main.js : fetch() est soumis à CORS, préférer requestUrl');
 
 // Objet factice : utilisable comme classe, fonction ou espace de noms.
@@ -60,6 +61,7 @@ const sandbox = {
 for (const k of ['URL', 'URLSearchParams', 'TextEncoder', 'TextDecoder', 'crypto', 'fetch', 'Request', 'Response',
 	'Headers', 'FormData', 'Blob', 'AbortController', 'AbortSignal', 'Event', 'EventTarget', 'WebSocket',
 	'ReadableStream', 'WritableStream', 'TransformStream', 'atob', 'btoa', 'structuredClone', 'queueMicrotask',
+	'BroadcastChannel',
 	'performance', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval']) {
 	if (k in globalThis) sandbox[k] = globalThis[k];
 }

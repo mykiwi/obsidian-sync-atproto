@@ -27,7 +27,7 @@ Langage : **TypeScript**, celui des SDK officiels. Outils et tâches : **mise**,
 ```toml
 # mise.toml
 [tools]
-node = "24"
+node = "26"
 pnpm = "12"
 
 [settings]
@@ -66,9 +66,9 @@ Puis `mise trust && mise lock && mise run check`.
 | Connexion | `@atproto/oauth-client-browser` | aussi pour un plugin Obsidian |
 | PDS local de test | `@atproto/dev-env` (dev) | Node ≥ 24 |
 | Session de test | `@atproto/lex-password-session` (dev) | |
-| Types | `typescript` 6.0.x | `typescript-eslint` 8 refuse ≥ 6.1 |
+| Types | `@typescript/native` = `npm:typescript@^7`, `typescript` = `npm:@typescript/typescript6@^6` | `tsc` vient de la 7 ; `typescript-eslint` 8 a besoin de l'API de la 6 |
 | Tests, format | `vitest`, `oxfmt` | |
-| Plugin Obsidian | `esbuild`, `eslint` 9, `eslint-plugin-obsidianmd` | ce dernier dépend de plugins qui refusent ESLint 10 ; voir le skill `obsidian-plugin` |
+| Plugin Obsidian | `esbuild`, `eslint` 10, `eslint-plugin-obsidianmd` | ce dernier dépend de plugins qui déclarent ESLint 9 au plus mais marchent avec la 10 : `overrides` `"<plugin>>eslint:peer": "10"` dans `pnpm-workspace.yaml` ; voir le skill `obsidian-plugin` |
 
 pnpm bloque les scripts d'installation : autoriser `esbuild` et `better-sqlite3` sous `allowBuilds` dans `pnpm-workspace.yaml`.
 
