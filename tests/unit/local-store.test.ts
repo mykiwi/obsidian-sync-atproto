@@ -3,7 +3,7 @@ import { forceCloseDatabase } from "fake-indexeddb";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import type { LocalWrite } from "../../src/core/contracts.js";
 import { openIndexedDbStore } from "../../src/core/store/indexed-db.js";
-import { MemoryLocalStore } from "../../src/core/store/memory.js";
+import { MemoryLocalStore } from "../helpers/memory-store.js";
 import { describeLocalStore } from "../helpers/local-contract.js";
 
 /**

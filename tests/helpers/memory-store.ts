@@ -3,8 +3,8 @@ import type {
   LocalTables,
   LocalWrite,
   TableName,
-} from "../contracts.js";
-import { StoreError } from "./indexed-db.js";
+} from "../../src/core/contracts.js";
+import { StoreError } from "../../src/core/store/indexed-db.js";
 
 /**
  * Copy a row, so that the copy shares nothing with the original.
