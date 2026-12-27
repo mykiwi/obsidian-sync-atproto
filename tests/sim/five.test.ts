@@ -72,11 +72,11 @@ class SimVault implements EngineVault {
 /**
  * Build an engine.
  *
- * @param remote The shared remote.
-   * @param vault The vault to drive.
- * @param keys The vault keys.
-   * @param name The device name to show.
- * @returns The engine.
+ * @param remote The shared remote store.
+ * @param vault The vault to drive.
+ * @param keys The vault keys to use.
+ * @param name The device name displayed.
+ * @returns The engine built.
  */
 async function makeEngine(
   remote: FakeRemoteStore,
