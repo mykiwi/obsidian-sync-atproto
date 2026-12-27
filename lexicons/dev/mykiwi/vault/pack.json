@@ -1,0 +1,18 @@
+{
+  "lexicon": 1,
+  "id": "dev.mykiwi.vault.pack",
+  "defs": {
+    "main": {
+      "type": "record",
+      "key": "any",
+      "record": {
+        "type": "object",
+        "required": ["v", "data"],
+        "properties": {
+          "v": { "type": "integer", "minimum": 1 },
+          "data": { "type": "bytes" }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "lexicon": 1,
+  "id": "dev.mykiwi.vault.commit",
+  "defs": {
+    "main": {
+      "type": "record",
+      "key": "any",
+      "record": {
+        "type": "object",
+        "required": ["v", "body"],
+        "properties": {
+          "v": { "type": "integer", "minimum": 1 },
+          "body": { "type": "bytes" },
+          "blobs": { "type": "array", "items": { "type": "blob" } }
+        }
+      }
+    }
+  }
+}
