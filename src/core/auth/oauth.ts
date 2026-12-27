@@ -106,6 +106,6 @@ export function buildOAuthClient(
 }
 
 /**
- * The session state.
+ * The possible session states.
  */
 export type SessionState = "connected" | "expired" | "disconnected";
