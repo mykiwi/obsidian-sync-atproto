@@ -17,3 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   commit journal, and content packs.
 - Three-way merge, history (twins, heads, common ancestor) and the pure
   planning function for one sync cycle.
+- Remote and local stores: a contract suite on a fake store and a real local
+  PDS, index, pending batch and cursor, rate limits and LtHash control.
+- The sync engine: write intents, freezing on a missing parent, first sync in
+  batches of 100, safeguard, and two devices converging on a real local PDS.
+- The plugin shell: base `OAuthClient` with per-vault stores, an Obsidian
+  vault adapter, cadence, settings, and the sync state, wizard and views.
+- `docs/bugs.md`, `docs/manual-testing.md` and a README.
