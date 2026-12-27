@@ -581,65 +581,6 @@ export function merge3(
   return { text, clean: conflicts.length === 0, conflicts };
 }
 
-export interface Version {
-  /**
-   * Stable id that every device knows for this version (commit id, record key).
-   */
-  id?: string;
-  text: string;
-}
-
-export interface SymmetricResult {
-  text: string;
-  clean: boolean;
-
-  /**
-   * Line ranges [start, end) in `base`, `a`, `b` and the merged text.
-   */
-  conflicts: {
-    base: [number, number];
-    a: [number, number];
-    b: [number, number];
-    out: [number, number];
-  }[];
-
-  /**
-   * The side whose lines stay in a conflict region, and come second where both insert.
-   */
-  winner: "a" | "b";
-}
-
-/**
- * Symmetric merge: `merge(base, a, b)` and `merge(base, b, a)` give the same
- * text. The side with the smaller id is `first`; with equal or missing ids,
- * the smaller text is. Strings are compared by UTF-16 code units, which every
- * engine does the same way (never `localeCompare`).
- */
-export function merge(
-  base: string,
-  a: Version,
-  b: Version,
-  options: MergeOptions = {},
-): SymmetricResult {
-  const ia = a.id ?? "";
-  const ib = b.id ?? "";
-  const swap = ia !== ib ? ia > ib : a.text > b.text;
-  const r = swap
-    ? merge3(base, b.text, a.text, options)
-    : merge3(base, a.text, b.text, options);
-  return {
-    text: r.text,
-    clean: r.clean,
-    conflicts: r.conflicts.map((c) => ({
-      base: c.base,
-      a: swap ? c.second : c.first,
-      b: swap ? c.first : c.second,
-      out: c.out,
-    })),
-    winner: swap ? "a" : "b",
-  };
-}
-
 // ---------------------------------------------------------------------------
 // History screen
 

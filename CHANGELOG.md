@@ -16,3 +16,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   test vectors.
 - Storage of the vault in a private Space, with a check that the server lost
   nothing, and separate pauses when it asks to wait.
+- History of each file, as git keeps it: versions with one or two parents,
+  found again from the journal alone.

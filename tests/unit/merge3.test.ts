@@ -1,7 +1,70 @@
 // Vitest run src/merge3.test.ts
 import { describe, expect, it } from "vitest";
 import { corpus } from "./merge-corpus.js";
-import { diffSeq, merge, merge3 } from "../../src/core/merge/merge3.js";
+import {
+  diffSeq,
+  merge3,
+  type MergeOptions,
+} from "../../src/core/merge/merge3.js";
+
+interface Version {
+  /**
+   * Stable id that every device knows for this version (commit id, record key).
+   */
+  id?: string;
+  text: string;
+}
+
+interface SymmetricResult {
+  text: string;
+  clean: boolean;
+
+  /**
+   * Line ranges [start, end) in `base`, `a`, `b` and the merged text.
+   */
+  conflicts: {
+    base: [number, number];
+    a: [number, number];
+    b: [number, number];
+    out: [number, number];
+  }[];
+
+  /**
+   * The side whose lines stay in a conflict region, and come second where both insert.
+   */
+  winner: "a" | "b";
+}
+
+/**
+ * Symmetric merge: `merge(base, a, b)` and `merge(base, b, a)` give the same
+ * text. The side with the smaller id is `first`; with equal or missing ids,
+ * the smaller text is. Strings are compared by UTF-16 code units, which every
+ * engine does the same way (never `localeCompare`).
+ */
+function merge(
+  base: string,
+  a: Version,
+  b: Version,
+  options: MergeOptions = {},
+): SymmetricResult {
+  const ia = a.id ?? "";
+  const ib = b.id ?? "";
+  const swap = ia !== ib ? ia > ib : a.text > b.text;
+  const r = swap
+    ? merge3(base, b.text, a.text, options)
+    : merge3(base, a.text, b.text, options);
+  return {
+    text: r.text,
+    clean: r.clean,
+    conflicts: r.conflicts.map((c) => ({
+      base: c.base,
+      a: swap ? c.second : c.first,
+      b: swap ? c.first : c.second,
+      out: c.out,
+    })),
+    winner: swap ? "a" : "b",
+  };
+}
 
 // The random and 1 MB tests take seconds on a busy machine: vitest stops a test at 5 s by default.
 const LONG = 120_000;
