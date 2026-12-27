@@ -26,3 +26,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   aside one by one, and a stop before a large deletion.
 - Sign-in in the browser, with OAuth. The session is kept in a database of
   the device, never in the vault.
+- Screens for the setup, the status, the history, the conflicts, the deleted
+  files and the settings.

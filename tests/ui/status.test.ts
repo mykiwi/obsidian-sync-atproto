@@ -1,0 +1,453 @@
+// @vitest-environment happy-dom
+import type { App, Plugin as RealPlugin } from "obsidian";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import type { Problem, ProblemCode } from "../../src/core/contracts.js";
+import { closeWindows, formatTime } from "../../src/ui/common.js";
+import { UserError, type Activity } from "../../src/ui/model.js";
+import {
+  addStatusIndicators,
+  describeStatus,
+  mainRow,
+  openDeletions,
+  openStatus,
+} from "../../src/ui/status.js";
+import { Plugin, type App as FakeApp } from "../mocks/obsidian.js";
+import { FakeModel, settle } from "./fake-model.js";
+import {
+  button,
+  buttons,
+  cleanUp,
+  frontModal,
+  startApp,
+} from "./history-kit.js";
+import { click, front, said, shownError, title } from "./screen-kit.js";
+
+/**
+ * A moment of today, for the hours without a day.
+ */
+const TODAY = new Date().setHours(14, 30, 0, 0);
+
+/**
+ * Create a problem.
+ *
+ * @param code The nature of the problem.
+ * @param path The path to show.
+ */
+function problem(code: ProblemCode, path = `${code}.md`): Problem {
+  return {
+    subject: `file-${code}`,
+    path,
+    code,
+    detail: `detail of ${code}`,
+    since: 0,
+    lastTry: 0,
+    tries: 1,
+  };
+}
+
+/**
+ * The app under the windows.
+ */
+let app: App;
+
+/**
+ * The same app, with what only a test can see.
+ */
+let fake: FakeApp;
+
+/**
+ * The model that each test prepares.
+ */
+let model: FakeModel;
+
+/**
+ * What opens the screen of conflicts.
+ */
+const showConflicts = vi.fn();
+
+beforeEach(async () => {
+  ({ app, fake } = await startApp());
+  model = new FakeModel();
+  showConflicts.mockClear();
+  vi.spyOn(window, "open").mockReturnValue(null);
+});
+
+afterEach(() => {
+  closeWindows(model);
+  cleanUp();
+  vi.restoreAllMocks();
+});
+
+/**
+ * Every activity, with its text, its button and the window that this opens.
+ */
+const ACTIVITIES: [Activity, string | RegExp, string | null, string | null][] =
+  [
+    [
+      { kind: "not-set-up" },
+      "Sync is not set up",
+      "Set up sync",
+      "Set up sync",
+    ],
+    [
+      { kind: "synced", at: null, pending: false },
+      "Not synced yet",
+      null,
+      null,
+    ],
+    [
+      { kind: "synced", at: TODAY, pending: false },
+      `Synced at ${formatTime(TODAY)}`,
+      null,
+      null,
+    ],
+    [{ kind: "syncing", progress: null }, "Syncing", null, null],
+    [
+      {
+        kind: "syncing",
+        progress: { phase: "receiving", done: 3, total: 10 },
+      },
+      "Syncing: receiving, 3 of 10",
+      null,
+      null,
+    ],
+    [{ kind: "offline" }, "Offline", null, null],
+    [
+      { kind: "waiting", until: TODAY },
+      `Waiting for the server until ${formatTime(TODAY)}`,
+      null,
+      null,
+    ],
+    [{ kind: "signed-out" }, "Sign in again", "Sign in", "Sign in again"],
+    [{ kind: "locked" }, "Locked", "Unlock", "Unlock this device"],
+    [{ kind: "update-needed" }, "Update the plugin to continue", null, null],
+    [
+      { kind: "stopped", reason: "vault-missing" },
+      "Sync stopped: the vault is no longer on the server",
+      "Disconnect this device",
+      "Disconnect this device",
+    ],
+    [
+      { kind: "stopped", reason: "history-lost" },
+      "Sync stopped: the server lost a part of the history",
+      "Resync from scratch",
+      "Resync from scratch",
+    ],
+    [
+      { kind: "stopped", reason: "other-key" },
+      "Sync stopped: the vault on the server has another key",
+      "Disconnect this device",
+      "Disconnect this device",
+    ],
+    [
+      { kind: "stopped", reason: "account-unavailable" },
+      "Sync stopped: the account is suspended or deactivated",
+      "Disconnect this device",
+      "Disconnect this device",
+    ],
+    [
+      { kind: "stopped", reason: "app-refused" },
+      "Sync stopped: the server does not accept this plugin",
+      "Disconnect this device",
+      "Disconnect this device",
+    ],
+    [
+      { kind: "failed", detail: "Unexpected error (TypeError)." },
+      "Sync failed",
+      null,
+      null,
+    ],
+    [
+      { kind: "keyring-damaged" },
+      "Vault damaged on the server",
+      "Repair",
+      "Repair the vault",
+    ],
+  ];
+
+describe("status window", () => {
+  test.each(ACTIVITIES)(
+    "%j says what happens, and what to do",
+    async (activity, text, action, opens) => {
+      if (activity.kind === "not-set-up") {
+        model.linkedVault = null;
+      }
+      model.become(activity);
+      openStatus(app, model, showConflicts);
+      const row = front().querySelector<HTMLElement>(".atproto-status")!;
+      expect(row.querySelector(".atproto-status-text")!.textContent).toBe(text);
+      expect(buttons(row)).toEqual(action === null ? [] : [action]);
+      if (action !== null) {
+        button(row, action).click();
+        await settle();
+        expect(title()).toBe(opens);
+        expect(document.querySelectorAll(".modal")).toHaveLength(1);
+      }
+    },
+  );
+
+  test("syncs now, unless it is running or impossible", async () => {
+    openStatus(app, model, showConflicts);
+    const release = model.hold("syncNow");
+    await click("Sync now");
+    expect(buttons(front())).toEqual(["(Sync now)"]);
+    model.become({ kind: "syncing", progress: null });
+    release();
+    await settle();
+    expect(model.callsOf("syncNow")).toHaveLength(1);
+    expect(buttons(front())).toEqual(["(Sync now)"]);
+    model.become({ kind: "offline" });
+    expect(buttons(front())).toEqual(["Sync now"]);
+  });
+
+  test("a long cycle does not hold the rest of the window", async () => {
+    model.show({ conflicts: 2 });
+    openStatus(app, model, showConflicts);
+    const release = model.hold("syncNow");
+    model.fail("syncNow", new UserError("The server is offline."));
+    await click("Sync now");
+    expect(buttons(front())).toEqual(["Show conflicts", "(Sync now)"]);
+    release();
+    await settle();
+    expect(shownError()).toBe("The server is offline.");
+    expect(buttons(front())).toEqual(["Show conflicts", "Sync now"]);
+  });
+
+  test("follows the progress without drawing the buttons again", () => {
+    model.show({ conflicts: 2 });
+    openStatus(app, model, showConflicts);
+    model.become({ kind: "syncing", progress: null });
+    const conflicts = button(front(), "Show conflicts");
+    model.become({
+      kind: "syncing",
+      progress: { phase: "sending", done: 1, total: 2 },
+    });
+    expect(said()).toContain("Syncing: sending, 1 of 2");
+    expect(button(front(), "Show conflicts")).toBe(conflicts);
+  });
+
+  test("lists what waits for a decision", async () => {
+    model.held = [{ file: "1", base: "c", path: "A.md", side: "local" }];
+    model.show({ deletions: 12, conflicts: 1, problems: 3 });
+    openStatus(app, model, showConflicts);
+    const texts = Array.from(
+      front().querySelectorAll(".atproto-status-text"),
+    ).map((item) => item.textContent);
+    expect(texts.slice(1)).toEqual([
+      "Waiting for your decision: 12 deletions",
+      "1 conflict",
+      "3 problems",
+    ]);
+    await click("Show conflicts");
+    expect(showConflicts).toHaveBeenCalledTimes(1);
+    expect(frontModal()).toBeNull();
+    openStatus(app, model, showConflicts);
+    await click("Review");
+    expect(title()).toBe("Review deletions");
+  });
+
+  test("explains each problem, with an action when there is one", () => {
+    const expected: Record<ProblemCode, string[]> = {
+      excluded: [],
+      hidden: [],
+      "path-invalid": [],
+      "too-large": [],
+      "name-impossible": [],
+      "case-clash": [],
+      "not-downloaded": [],
+      "read-failed": ["Retry"],
+      "write-failed": ["Retry"],
+      "write-interrupted": ["Retry"],
+      "content-missing": ["Retry", "Delete from the vault"],
+      "content-altered": ["Retry"],
+      "history-incomplete": ["Continue from the newest version"],
+      "change-invalid": ["Delete from the vault"],
+      "commit-unreadable": [],
+      "server-refused": ["Retry"],
+    };
+    const codes = Object.keys(expected) as ProblemCode[];
+    model.trouble = codes.map((code) => problem(code));
+    openStatus(app, model, showConflicts);
+    const rows = Array.from(front().querySelectorAll("li"));
+    rows.forEach((row, at) => {
+      const code = codes[at]!;
+      expect(row.querySelector(".atproto-path")!.textContent).toBe(
+        code === "commit-unreadable" ? "An entry of the history" : `${code}.md`,
+      );
+      expect(
+        row.querySelector(".setting-item-description")!.textContent,
+      ).toMatch(/\.$/u);
+      expect(row.textContent).toContain(`detail of ${code}`);
+      expect(buttons(row)).toEqual(expected[code]);
+    });
+  });
+
+  test("a retry removes the problem that it solved", async () => {
+    model.trouble = [problem("read-failed"), problem("history-incomplete")];
+    model.show({ problems: 2 });
+    openStatus(app, model, showConflicts);
+    model.fail("retry", new UserError("Still not readable."));
+    await click("Retry");
+    expect(shownError()).toBe("Still not readable.");
+    await click("Retry");
+    expect(model.callsOf("retry")).toEqual([
+      ["file-read-failed"],
+      ["file-read-failed"],
+    ]);
+    expect(said()).not.toContain("read-failed.md");
+    await click("Continue from the newest version");
+    expect(model.callsOf("continueFile")).toEqual([
+      ["file-history-incomplete"],
+    ]);
+    expect(front().querySelectorAll("li")).toHaveLength(0);
+    expect(said()).not.toContain("Problems");
+  });
+
+  test("stops listening once it is closed", () => {
+    openStatus(app, model, showConflicts);
+    expect(model.listeners.size).toBe(1);
+    closeWindows(model);
+    expect(model.listeners.size).toBe(0);
+  });
+});
+
+describe("review of deletions", () => {
+  beforeEach(() => {
+    model.held = [
+      { file: "1", base: "c1", path: "A.md", side: "local" },
+      { file: "2", base: "c2", path: "B.md", side: "remote" },
+      { file: "3", base: "c3", path: "C.md", side: "remote" },
+    ];
+    model.show({ deletions: 3 });
+    openDeletions(app, model);
+  });
+
+  test("shows the files of each side, and three answers", () => {
+    expect(said()).toContain("Deleted on this device: 1");
+    expect(said()).toContain("Deleted on another device: 2");
+    expect(
+      Array.from(front().querySelectorAll("li")).map((li) => li.textContent),
+    ).toEqual(["A.md", "B.md", "C.md"]);
+    expect(buttons(front())).toEqual([
+      "Delete 3 files",
+      "Restore these files",
+      "Decide later",
+    ]);
+  });
+
+  test.each([
+    ["Delete 3 files", "delete"],
+    ["Restore these files", "restore"],
+  ])("%s gives the answer and closes", async (label, answer) => {
+    await click(label);
+    expect(model.callsOf("decideDeletions")).toEqual([[answer]]);
+    expect(frontModal()).toBeNull();
+  });
+
+  test("deciding later answers nothing", async () => {
+    await click("Decide later");
+    expect(model.calls).toEqual([]);
+    expect(frontModal()).toBeNull();
+    expect(model.current.deletions).toBe(3);
+  });
+
+  test("a failure keeps the question", async () => {
+    model.fail("decideDeletions", new UserError("Not now."));
+    await click("Delete 3 files");
+    expect(shownError()).toBe("Not now.");
+    expect(buttons(front())[0]).toBe("Delete 3 files");
+  });
+
+  test("says when the list changed under the eyes of the user", () => {
+    model.held = [
+      ...model.held,
+      { file: "4", base: "c4", path: "D.md", side: "local" },
+    ];
+    model.show({ deletions: 4 });
+    expect(shownError()).toBe("The list has changed. Check it again.");
+    expect(buttons(front())[0]).toBe("Delete 4 files");
+    model.held = [];
+    model.show({ deletions: 0 });
+    expect(said()).toContain("No deletion waits for your decision.");
+    expect(buttons(front())).toEqual(["Close"]);
+  });
+});
+
+describe("status bar and ribbon", () => {
+  /**
+   * The plugin that owns the indicators.
+   */
+  class TestPlugin extends Plugin {}
+
+  let plugin: TestPlugin;
+  let bar: HTMLElement;
+  let ribbon: HTMLElement;
+
+  beforeEach(() => {
+    plugin = new TestPlugin(fake);
+    void plugin.load();
+    addStatusIndicators(plugin as unknown as RealPlugin, model, showConflicts);
+    bar = fake.statusBar[0]!;
+    ribbon = fake.ribbon[0]!.element;
+  });
+
+  test("show the state, also to a screen reader", () => {
+    model.become({ kind: "locked" });
+    expect(bar.textContent).toBe("Locked");
+    expect(bar.querySelector("[data-icon]")!.getAttribute("data-icon")).toBe(
+      "lock",
+    );
+    expect(ribbon.querySelector("[data-icon]")!.getAttribute("data-icon")).toBe(
+      "lock",
+    );
+    model.show({
+      activity: { kind: "synced", at: null, pending: false },
+      conflicts: 2,
+    });
+    expect(bar.textContent).toBe("2 conflicts");
+    for (const el of [bar, ribbon]) {
+      expect(el.getAttribute("aria-label")).toBe(
+        "Sync status: Not synced yet, 2 conflicts",
+      );
+    }
+  });
+
+  test("open the status with a click or the keyboard", () => {
+    for (const open of [
+      () => bar.click(),
+      () => ribbon.click(),
+      () => bar.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" })),
+    ]) {
+      open();
+      expect(title()).toBe("Sync status");
+      closeWindows(model);
+    }
+  });
+
+  test("stop with the plugin", () => {
+    expect(model.listeners.size).toBe(1);
+    plugin.unload();
+    expect(model.listeners.size).toBe(0);
+    bar.click();
+    expect(frontModal()).toBeNull();
+  });
+});
+
+test("one line prefers what blocks sync, then what waits for the user", () => {
+  const status = {
+    activity: { kind: "syncing", progress: null },
+    deletions: 0,
+    conflicts: 1,
+    problems: 1,
+    requests: 0,
+    signInNeeded: false,
+  } as const;
+  expect(mainRow(status).text).toBe("1 conflict");
+  expect(mainRow({ ...status, activity: { kind: "update-needed" } }).text).toBe(
+    "Update the plugin to continue",
+  );
+  expect(mainRow({ ...status, conflicts: 0, problems: 0 }).text).toBe(
+    "Syncing",
+  );
+  expect(describeStatus(status)).toHaveLength(3);
+});

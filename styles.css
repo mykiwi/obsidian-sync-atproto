@@ -1,1 +1,425 @@
 /* The plugin styles, loaded by Obsidian from the plugin folder. */
+
+/* --- History, versions, conflicts and deleted files ----------------------- */
+
+.atproto-history-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.atproto-history-list .atproto-history-list {
+  margin-inline-start: var(--size-4-4);
+}
+
+.atproto-history-path,
+.atproto-history-title {
+  overflow-wrap: anywhere;
+}
+
+.atproto-history > .atproto-history-path {
+  font-weight: var(--font-semibold);
+  margin-block-end: var(--size-4-2);
+}
+
+.atproto-history-commit {
+  border-block-end: 1px solid var(--background-modifier-border);
+  padding-block: var(--size-4-2);
+}
+
+.atproto-history-commit > .atproto-history-title {
+  font-weight: var(--font-semibold);
+}
+
+.atproto-history-details {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  overflow-wrap: anywhere;
+}
+
+/* An entry is a button, for the keyboard, but it reads as a line of a list. */
+button.atproto-history-item {
+  align-items: flex-start;
+  background: transparent;
+  box-shadow: none;
+  gap: var(--size-4-2);
+  height: auto;
+  justify-content: flex-start;
+  padding: var(--size-4-2);
+  text-align: start;
+  white-space: normal;
+  width: 100%;
+}
+
+button.atproto-history-item:hover {
+  background: var(--background-modifier-hover);
+}
+
+.atproto-history-icon {
+  color: var(--text-muted);
+  display: flex;
+  flex: none;
+}
+
+.atproto-history-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--size-2-1);
+  min-width: 0;
+}
+
+button.atproto-history-toggle {
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+
+.is-mobile button.atproto-history-item,
+.is-mobile .atproto-deleted-file label {
+  min-height: 44px;
+}
+
+.atproto-history-modal {
+  max-width: 100%;
+  width: 800px;
+}
+
+.atproto-history-buttons,
+.atproto-version-pages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--size-4-2);
+  margin-block: var(--size-4-2);
+}
+
+.atproto-history-buttons.is-hidden {
+  display: none;
+}
+
+.atproto-history-buttons button.is-active,
+.atproto-version-pages button.is-active {
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+}
+
+.atproto-history-status {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+
+.atproto-history-modal pre.atproto-version-text {
+  font-family: var(--font-monospace);
+  font-size: var(--font-ui-small);
+  margin: 0;
+  overflow-wrap: anywhere;
+  user-select: text;
+  white-space: pre-wrap;
+}
+
+.atproto-version-body {
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
+.atproto-diff {
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s);
+  font-family: var(--font-monospace);
+  font-size: var(--font-ui-small);
+}
+
+.atproto-diff-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--size-4-2);
+  margin-block-end: var(--size-4-2);
+}
+
+.atproto-diff-legend .is-removed {
+  color: var(--text-error);
+}
+
+.atproto-diff-legend .is-added {
+  color: var(--text-success);
+}
+
+.atproto-diff-line {
+  display: flex;
+  line-height: 1.5;
+  min-height: 1.5em;
+}
+
+.atproto-diff-line.is-removed {
+  background: rgba(var(--color-red-rgb), 0.12);
+}
+
+.atproto-diff-line.is-added {
+  background: rgba(var(--color-green-rgb), 0.12);
+}
+
+.atproto-diff-sign {
+  flex: none;
+  text-align: center;
+  user-select: none;
+  width: 2ch;
+}
+
+.atproto-diff-text {
+  background: transparent;
+  color: inherit;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+  user-select: text;
+  white-space: pre-wrap;
+}
+
+.is-removed .atproto-diff-word {
+  background: rgba(var(--color-red-rgb), 0.35);
+}
+
+.is-added .atproto-diff-word {
+  background: rgba(var(--color-green-rgb), 0.35);
+}
+
+.atproto-diff-cut {
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+.atproto-diff-sides {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--size-4-4);
+}
+
+.atproto-diff-side {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.atproto-diff-side-title {
+  color: var(--text-muted);
+  margin-block-end: var(--size-4-1);
+}
+
+.atproto-diff-image {
+  max-height: 50vh;
+  max-width: 100%;
+}
+
+.atproto-deleted-filter {
+  width: 100%;
+}
+
+.atproto-deleted-all,
+.atproto-deleted-file label {
+  align-items: center;
+  display: flex;
+  flex: 1;
+  gap: var(--size-4-2);
+  min-width: 0;
+}
+
+.atproto-deleted-all {
+  margin-block: var(--size-4-2);
+}
+
+.atproto-deleted-list {
+  max-height: 50vh;
+  overflow-y: auto;
+}
+
+.atproto-deleted-file {
+  align-items: center;
+  border-block-start: 1px solid var(--background-modifier-border);
+  display: flex;
+  gap: var(--size-4-2);
+  padding-block: var(--size-4-1);
+}
+
+.atproto-conflict {
+  border-block-start: 1px solid var(--background-modifier-border);
+  padding-block: var(--size-4-3);
+}
+
+/* --- Setup, keys and status ----------------------------------------------- */
+
+.atproto-modal .modal-content {
+  overflow-wrap: anywhere;
+}
+
+.atproto-step {
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  margin-block: 0 var(--size-4-3);
+}
+
+.atproto-step:focus {
+  outline: none;
+}
+
+.atproto-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-4-3);
+  margin-block: var(--size-4-3);
+}
+
+.atproto-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-2-2);
+}
+
+.atproto-field label {
+  font-weight: var(--font-medium);
+}
+
+.atproto-field-line {
+  display: flex;
+  gap: var(--size-4-2);
+}
+
+.atproto-field-line input {
+  flex: 1;
+  min-width: 0;
+}
+
+.atproto-check {
+  align-items: center;
+  display: flex;
+  gap: var(--size-4-2);
+}
+
+.atproto-aside:not(:empty) {
+  margin-block: var(--size-4-4);
+}
+
+.atproto-buttons {
+  flex-wrap: wrap;
+}
+
+/* Obsidian reverses the buttons of a phone, which puts the main one last. */
+.is-mobile .atproto-buttons {
+  flex-direction: column;
+}
+
+.is-mobile .atproto-modal button,
+.is-mobile .atproto-link {
+  min-height: 44px;
+}
+
+.atproto-link {
+  align-items: center;
+  background: var(--interactive-accent);
+  border-radius: var(--button-radius);
+  color: var(--text-on-accent);
+  display: inline-flex;
+  padding: var(--size-4-2) var(--size-4-4);
+  text-decoration: none;
+}
+
+.atproto-error {
+  color: var(--text-error);
+}
+
+.atproto-error:empty {
+  display: none;
+}
+
+/* A failure stays in sight on a long page, wherever the user is. */
+.atproto-error:not(:empty) {
+  background: var(--modal-background);
+  bottom: 0;
+  margin: 0;
+  padding-block: var(--size-4-2);
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+.atproto-warning {
+  border-inline-start: 3px solid var(--color-orange);
+  padding-inline-start: var(--size-4-3);
+}
+
+.atproto-work:not(:empty) {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--size-4-2);
+}
+
+.atproto-work progress {
+  flex: 1 1 120px;
+}
+
+.atproto-key {
+  display: block;
+  font-size: var(--font-ui-large);
+  line-height: 1.8;
+  margin-inline: auto;
+  max-width: 28ch;
+  padding: var(--size-4-3);
+  text-align: center;
+  user-select: all;
+}
+
+.atproto-key span {
+  display: inline-block;
+  white-space: nowrap;
+}
+
+.atproto-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.atproto-list > li,
+.atproto-status {
+  align-items: center;
+  border-block-end: 1px solid var(--background-modifier-border);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--size-4-2);
+  padding-block: var(--size-4-2);
+}
+
+.atproto-row-text {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.atproto-path {
+  overflow-wrap: anywhere;
+}
+
+.atproto-status-icon {
+  display: flex;
+  flex: none;
+}
+
+.atproto-status-text {
+  font-weight: var(--font-medium);
+}
+
+.atproto-status-bar {
+  gap: var(--size-2-2);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .atproto-spin svg {
+    animation: atproto-spin 2s linear infinite;
+  }
+}
+
+@keyframes atproto-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
