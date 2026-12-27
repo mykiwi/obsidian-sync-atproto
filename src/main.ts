@@ -4,7 +4,7 @@ import { MemoryLocalStore } from "./core/store/local.js";
 import { ObsidianVaultIO, CADENCE } from "./core/vault/vault-io.js";
 
 /**
- * The plugin settings.
+ * The plugin settings stored.
  */
 export interface AtprotoSettings {
   /**
@@ -63,7 +63,7 @@ export class AtprotoSettingTab extends SettingTab {
  */
 export default class AtprotoPlugin extends Plugin {
   /**
-   * The plugin settings.
+   * The plugin settings stored.
    */
   settings: AtprotoSettings = DEFAULT_SETTINGS;
 
