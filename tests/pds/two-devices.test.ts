@@ -10,6 +10,9 @@ import { MemoryLocalStore } from "../../src/core/store/local.js";
 import { openVaultKeys } from "../../src/core/crypto/keys.js";
 import { hex, randomBytes } from "../../src/core/crypto/bytes.js";
 
+/**
+ * The local PDS network.
+ */
 let network: TestNetworkNoAppView;
 
 beforeAll(async () => {
