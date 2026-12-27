@@ -4,3 +4,9 @@ allowBuilds:
   # Development only (through @atproto/dev-env), and both work without it.
   protobufjs: false
   sharp: false
+overrides:
+  # These come with eslint-plugin-obsidianmd and declare ESLint 9 at most, but
+  # the rules in use work with ESLint 10.
+  "@microsoft/eslint-plugin-sdl>eslint:peer": "10"
+  "eslint-plugin-import>eslint:peer": "10"
+  "eslint-plugin-react>eslint:peer": "10"

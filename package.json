@@ -12,7 +12,7 @@
     "@atproto/dev-env": "^0.10.3",
     "@atproto/lex-password-session": "^0.4.2",
     "esbuild": "^0.28.2",
-    "eslint": "^9.39.5",
+    "eslint": "^10.17.0",
     "eslint-plugin-obsidianmd": "^0.6.0",
     "globals": "^17.15.1",
     "obsidian": "^1.16.0",
