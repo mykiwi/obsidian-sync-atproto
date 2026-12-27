@@ -14,7 +14,7 @@ export const WIZARD_STEPS = [
 export type WizardStep = (typeof WIZARD_STEPS)[number];
 
 /**
- * The next step.
+ * The next wizard step.
  *
  * @param step The current step taken.
  * @returns The next step, or `null` at the end of the wizard.
