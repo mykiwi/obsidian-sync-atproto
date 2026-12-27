@@ -1,5 +1,5 @@
 /**
- * The steps of the wizard.
+ * The wizard steps, in order.
  */
 export const WIZARD_STEPS = [
   "connect",

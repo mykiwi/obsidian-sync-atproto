@@ -12,8 +12,8 @@ export type SyncState =
 /**
  * The label of a sync state.
  *
- * @param state The state.
- * @returns The label.
+ * @param state The state to label.
+ * @returns The label shown.
  */
 export function stateLabel(state: SyncState): string {
   return {
