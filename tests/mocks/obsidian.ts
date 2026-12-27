@@ -163,7 +163,7 @@ export class Plugin {
   /**
    * Load the settings.
    *
-   * @returns The data.
+   * @returns The settings data.
    */
   async loadData(): Promise<unknown> {
     return {};
