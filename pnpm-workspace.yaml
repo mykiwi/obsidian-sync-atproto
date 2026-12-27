@@ -10,3 +10,13 @@ overrides:
   "@microsoft/eslint-plugin-sdl>eslint:peer": "10"
   "eslint-plugin-import>eslint:peer": "10"
   "eslint-plugin-react>eslint:peer": "10"
+  # Security fixes for packages that only the test PDS and the tools use. Remove
+  # a line when its parent asks for a fixed version.
+  "@atproto/bsky>sharp": "^0.35.5"
+  "@atproto/pds>nodemailer": "^10.1.4"
+  "@aws-sdk/core>fast-xml-parser": "^5.12.1"
+  "@connectrpc/connect-node>undici": "^6.29.1"
+  "@did-plc/server>kysely": "^0.28.14"
+  "@ts-morph/common>minimatch": "^11.0.8"
+  "eslint-plugin-n>minimatch": "^11.0.8"
+  "htmlparser2>domutils": "^4.1.0"
