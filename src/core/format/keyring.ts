@@ -125,7 +125,8 @@ export async function slotsHashOf(slots: Slot[]): Promise<string> {
 /**
  * Seal the metadata of a keyring.
  *
- * The slots are kept as they are, those of a newer version included.
+ * The slots and the metadata are kept as they are, with the fields of a newer
+ * version: a device that is late must not erase what it does not understand.
  *
  * @param metaBits The raw bits of the metadata key.
  * @param record The record to complete.
@@ -140,12 +141,9 @@ export async function sealKeyring(
   record: Omit<KeyringRecord, "info">,
   info: Omit<KeyringInfo, "slotsHash">,
 ): Promise<KeyringRecord> {
-  const { name, gen, slots } = info;
   const content: KeyringInfo = {
-    name,
-    gen,
+    ...info,
     slotsHash: await slotsHashOf(record.slots),
-    slots: slots.map(({ label, createdAt }) => ({ label, createdAt })),
   };
   if (!isInfoOf(content, record.slots)) {
     throw new RangeError("The keyring metadata does not fit its slots.");

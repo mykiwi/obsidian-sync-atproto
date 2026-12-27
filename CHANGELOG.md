@@ -18,3 +18,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   nothing, and separate pauses when it asks to wait.
 - History of each file, as git keeps it: versions with one or two parents,
   found again from the journal alone.
+- Creation, opening and change of the keys of a vault, with a refusal of the
+  keys of another vault.

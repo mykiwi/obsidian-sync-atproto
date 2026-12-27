@@ -1402,6 +1402,24 @@ describe("keyring", () => {
     ).toBeNull();
   });
 
+  test("the metadata that a newer version added is kept", async () => {
+    const newer = {
+      name: "Notes",
+      gen: 4,
+      color: "blue",
+      slots: [{ label: "Recovery key", createdAt: AT, device: "laptop" }],
+    };
+    const record = await sealKeyring(
+      KEYS.metaBits,
+      { v: 1, keyId: KEYS.keyId, slots: [recovery] },
+      newer,
+    );
+    expect(await openKeyring(KEYS.metaBits, record)).toEqual({
+      ...newer,
+      slotsHash: await slotsHashOf([recovery]),
+    });
+  });
+
   test("a keyring that a reader would refuse is never sealed", async () => {
     const labels = (count: number) =>
       Array.from({ length: count }, () => ({ label: "", createdAt: AT }));
