@@ -43,7 +43,9 @@ import { click, field, front, said, type } from "./screen-kit.js";
  */
 const SCREENS = [
   ...readdirSync("src/obsidian/ui").map((name) => `src/obsidian/ui/${name}`),
-  "src/cli/commands.ts",
+  ...readdirSync("src/cli", { encoding: "utf8", recursive: true })
+    .filter((name) => name.endsWith(".ts"))
+    .map((name) => `src/cli/${name}`),
   "src/core/app/errors.ts",
   "src/core/app/model.ts",
 ];
