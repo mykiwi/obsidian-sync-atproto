@@ -565,21 +565,6 @@
           "files": ["src/main.ts"]
         }
       }
-    },
-    {
-      "feature": "Install from the community plugins of Obsidian",
-      "own": "❌ not yet",
-      "others": {
-        "pds-sync": {
-          "text": "✅"
-        },
-        "atproto-sync": {
-          "text": "✅"
-        },
-        "atproto-space-sync": {
-          "text": "✅"
-        }
-      }
     }
   ]
 }
