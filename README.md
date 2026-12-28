@@ -211,13 +211,14 @@ Cloudflare Pages:
 mise run oauth:login    # once: signs in to Cloudflare
 mise run oauth:setup    # once: creates the project
 mise run oauth:deploy   # puts the pages online
+mise run oauth:domain   # once: signs in again, and sets the address
 mise run oauth:check    # says if they are online, and up to date
 mise run oauth:preview  # serves them on this machine instead
 ```
 
-The sign-in gives a code to type in a browser, which can be on another machine.
-The first time, add the domain in the dashboard of Cloudflare too: **Workers &
-Pages → obsidian-mk-software → Custom domains**.
+Each sign-in gives a code to type in a browser, which can be on another machine.
+The address needs its own one, with the right to change the DNS, and signs out
+at the end.
 
 To use another host, set `OAUTH_SITE_URL` to its address, run
 `mise run oauth:site`, and host `dist-site/` there. An empty `OAUTH_SITE_URL`

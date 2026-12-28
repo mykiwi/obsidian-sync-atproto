@@ -69,6 +69,20 @@ tools = { "npm:wrangler" = "4" }
 env = { WRANGLER_SEND_METRICS = "false" }
 run = "wrangler pages deploy dist-site --project-name obsidian-mk-software --branch main --commit-message 'Sign-in pages' --commit-dirty=true"
 
+[tasks."oauth:domain"]
+description = "Give its address to the Cloudflare Pages project. Only once"
+tools = { "npm:cf" = "1" }
+run = [
+  "cf auth login --no-browser --scopes account:read user:read zone:read pages:write dns.write",
+  # The project must know the domain before the DNS does.
+  "cf pages domains create obsidian-mk-software --name obsidian.mk.software",
+  # Without the proxy, no setting of the zone changes the pages, or stops the
+  # servers that read them.
+  """cf dns records create --zone mk.software --body '{"type":"CNAME","name":"obsidian.mk.software","content":"obsidian-mk-software.pages.dev","proxied":false}'""",
+  # The right to change the DNS is not needed any more.
+  "cf auth logout",
+]
+
 [tasks."oauth:preview"]
 description = "Serve the sign-in pages on this machine, as Cloudflare Pages does"
 depends = ["oauth:site"]
