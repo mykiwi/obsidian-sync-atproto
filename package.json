@@ -2,6 +2,7 @@
   "name": "atproto-obsidian",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "dependencies": {
     "@atproto/lex": "^0.8.5",

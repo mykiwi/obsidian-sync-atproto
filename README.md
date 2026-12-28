@@ -217,3 +217,7 @@ mise run build
 - `docs/bugs.md`: the failures that this plugin was built to avoid, with the
   test that guards against each.
 - `docs/manual-testing.md`: what no automatic test can prove.
+
+## License
+
+[MIT](LICENSE)
