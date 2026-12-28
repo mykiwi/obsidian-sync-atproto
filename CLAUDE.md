@@ -1,0 +1,94 @@
+An Obsidian plugin (desktop, iOS, Android) that syncs a vault, end-to-end encrypted and with its history, through a private Space of the user's AT Protocol account.
+
+## Commands
+
+[mise](https://mise.jdx.dev/) installs the tools and runs every task (`mise tasks` lists them). There are no npm scripts. The packages come from pnpm, through `mise run install`.
+
+```sh
+mise run check         # everything that must pass before a commit
+mise run check:test    # or one check alone: check:format, check:lint, check:types, check:unused, check:docs, check:bundle, check:mobile
+mise run format        # oxfmt
+mise run build         # release build, in dist/
+mise run dev:local     # rebuild into vault/ at each change, with a local PDS and two accounts
+mise run obsidian:start  # a real Obsidian in a Docker container; add a number for more devices
+```
+
+For one test, call vitest directly. mise puts `node_modules/.bin` in the path:
+
+```sh
+mise exec -- vitest run tests/unit/paths.test.ts
+mise exec -- vitest run tests/unit/paths.test.ts -t "configuration folder"
+```
+
+`src/core/lexicons/` is generated from `lexicons/` and ignored by git. On a fresh clone, or after changing a lexicon, run `mise run lexicons` before calling `vitest`, `tsc` or `eslint` directly; the mise tasks do it themselves.
+
+The simulation in `tests/sim` plays random stories on several devices, with crashes and faults, and prints the failing seeds. To replay one, or to run many more:
+
+```sh
+SIM_START=1234 SIM_SEEDS=1 mise exec -- vitest run tests/sim
+mise run test:soak     # 5000 seeds, or SIM_SEEDS
+```
+
+## Architecture
+
+Three layers, whose direction ESLint enforces:
+
+- `src/core/` holds all the logic. It cannot import `obsidian`, `src/cli/` or `src/obsidian/`, nor use `window`, `document`, `fetch`, `indexedDB`, `localStorage` or `navigator`. What it needs is given to it through interfaces.
+- `src/cli/` holds the JSON commands for the command line of Obsidian. It works on `AppModel` only, and cannot import `obsidian` either.
+- `src/obsidian/` is the entry point (`main.ts`), the implementations of the interfaces, and the screens (`ui/`).
+
+The interfaces that matter most:
+
+- `src/core/contracts.ts`: `RemoteStore` (the journal on the server), `VaultIO` (the files on the disk), `LocalStore` (the local database), and the types that the sync shares.
+- `src/core/app/platform.ts`: `Platform` (everything a host must provide: storage, secrets, clock, randomness, timers), `Gateway` (sign-in) and `Session`.
+- `src/core/app/model.ts`: `AppModel`, the only thing that the screens and the CLI see. `App` in `app.ts` implements it, and keeps the session, the keys, the local state and the engine together.
+
+### A sync cycle
+
+`SyncEngine.cycle` in `src/core/sync/engine.ts` runs these steps, each in its own file:
+
+1. `receive`: read the new commits into the local journal.
+2. Finish what a crash interrupted: disk operations recorded as intents (`disk.ts`), then a sealed batch whose arrival is unknown (`send.ts`).
+3. `scan`: compare the disk with the index, the last state that both sides agreed on.
+4. `Planner`: decide the new versions, merges and conflict copies.
+5. `buildBatch` and `send`, batch by batch.
+6. `Applier`: change the disk last. `DeletionGuard` holds large deletions until the user answers.
+
+`SyncState` is loaded once and written through to `LocalStore`. User actions such as a restoration or the answer to a conflict are not executed at once: they are recorded as requests, which the next cycle carries out. `Cadence` chooses when cycles run.
+
+### Data model
+
+`docs/format.md` is the specification of the records and of the encryption, meant to be enough to write another client. Keep it in step with `src/core/format/` and `src/core/crypto/`.
+
+- The server holds an append-only journal: commits and packs are created, and never modified or deleted. The plugin does not ask for the right to delete.
+- A file has a random identifier, kept across renames. Its versions form a graph, where each one names as parents the versions that it replaces. Several heads that differ call for a merge.
+- Merges and conflict copies must be deterministic: devices that do the same merge must produce the same content, identifier and path, so that the results count as one version.
+
+### Rules that protect the notes
+
+`docs/bugs.md` lists the failures that the design avoids, each with the test that guards it. In particular:
+
+- Every write, move or deletion in `VaultIO` declares the content it expects, and does nothing when the disk has something else.
+- What cannot be read, sent or written is frozen and reported as a problem, for that file alone. It is never taken for a deletion.
+- An error is never an absence: a `RemoteStore` returns `null` only when the server says that the thing does not exist, and otherwise rejects with a `RemoteError`.
+- Nothing is ever accepted in clear text from the server.
+
+## Mobile constraints
+
+The bundle must load without Node, and on iOS before 15.4. ESLint forbids `structuredClone`, `randomUUID`, `navigator.locks`, `.at()` and `Object.hasOwn` in `src/`. `src/obsidian/polyfills.ts` must stay the first import of `main.ts`, because the sign-in library uses missing APIs as soon as it loads. Requests go through `src/obsidian/fetch.ts`, which wraps `requestUrl`, and throws `RequestError` rather than `TypeError`: on a `TypeError`, the sign-in library deletes the session.
+
+## Tests
+
+- `obsidian` resolves to `tests/mocks/obsidian.ts`, an Obsidian in memory. Tests with screens start with `// @vitest-environment happy-dom`.
+- `tests/pds/` runs against a real PDS started in the process. The other suites mostly use the fakes of `tests/helpers/`.
+- `tests/helpers/remote-contract.ts` and `local-contract.ts` run the same tests on the fakes and on the real implementations. A change of behaviour in `RemoteStore` or `LocalStore` belongs there.
+- What only a real device or a hosted account can prove is listed in `docs/manual-testing.md`.
+
+## Conventions
+
+- Lint requires a JSDoc block on every declaration, interface member and class property: a description in sentences that start with a capital and end with a period, never on a single line, with `@throws` where it applies. A constructor starts with "Create a new … instance." Comments at the end of a line and `TODO` are refused.
+- `tools/*.mjs` is JavaScript whose JSDoc types are checked by `tsc -p tools`.
+- `src/core/merge/merge3.ts` and its tests are ported verbatim, and exempt from the comment rules.
+- `check:unused` fails on an export of `src/` that only the tests use.
+- `check:docs` fails when `README.md`, `CHANGELOG.md`, `CLAUDE.md` or `docs/` name a file, a mise task or a quoted test title that does not exist. Renaming a test can therefore break it.
+- Commits follow `<gitmoji> <type>(<scope>): <subject>`, in English, as in `git log`. They are small, one for each logical step. Notable changes go in `CHANGELOG.md` under `Unreleased`.
