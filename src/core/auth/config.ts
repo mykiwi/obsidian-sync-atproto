@@ -176,15 +176,20 @@ export function createAuthConfig(build: AuthBuild): AuthConfig {
     if (build.plcDirectoryUrl) {
       throw new Error("A release only trusts the public account directory.");
     }
-    if (build.siteUrl) {
-      const site = siteAddress(build.siteUrl);
-      return {
-        clientId: `${site}/client-metadata.json`,
-        // A folder: some hosts redirect the addresses that end with .html.
-        redirectUri: `${site}/callback/`,
-        handleResolver,
-      };
-    }
+  }
+  const rest = {
+    handleResolver,
+    plcDirectoryUrl: build.plcDirectoryUrl || undefined,
+    allowHttp: build.allowHttp,
+  };
+  if (build.siteUrl) {
+    const site = siteAddress(build.siteUrl);
+    return {
+      clientId: `${site}/client-metadata.json`,
+      // A folder: some hosts redirect the addresses that end with .html.
+      redirectUri: `${site}/callback/`,
+      ...rest,
+    };
   }
   // Every server knows this client without any hosted file: its identifier
   // holds what the file would say.
@@ -195,9 +200,7 @@ export function createAuthConfig(build: AuthBuild): AuthConfig {
   return {
     clientId: `http://localhost?${query.toString()}`,
     redirectUri: LOCAL_RETURN_URL,
-    handleResolver,
-    plcDirectoryUrl: build.plcDirectoryUrl || undefined,
-    allowHttp: build.allowHttp,
+    ...rest,
   };
 }
 

@@ -18,7 +18,7 @@ const SITE = "https://vault.example.org/sign-in";
 
 describe("a development build", () => {
   test("needs no hosted file, and asks for the link", () => {
-    const config = createAuthConfig({ release: false, siteUrl: SITE });
+    const config = createAuthConfig({ release: false });
     expect(config).toEqual(AUTH_CONFIG);
     expect(config.redirectUri).toBe("http://127.0.0.1:43117/callback");
     expect(config.handleResolver).toBe("https://bsky.social");
@@ -38,6 +38,23 @@ describe("a development build", () => {
     };
     const config = createAuthConfig({ release: false, ...local });
     expect(config).toMatchObject(local);
+  });
+
+  test("can sign in to a local server through the hosted pages", () => {
+    const local = {
+      plcDirectoryUrl: "http://localhost:2582",
+      allowHttp: true,
+    };
+    const config = createAuthConfig({
+      release: false,
+      siteUrl: SITE,
+      ...local,
+    });
+    expect(config).toMatchObject({
+      ...local,
+      clientId: `${SITE}/client-metadata.json`,
+      redirectUri: `${SITE}/callback/`,
+    });
   });
 });
 
