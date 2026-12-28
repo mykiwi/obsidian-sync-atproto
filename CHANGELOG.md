@@ -9,30 +9,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Three-way merge of texts, which gives the same result on every device. A
-  conflict covers only the lines that both devices changed, even inside a list.
-- Encryption of everything that leaves the device, with a key that a
-  passphrase or a generated recovery key opens.
-- The format of a vault on the server, described in `docs/format.md` with
-  test vectors.
-- Storage of the vault in a private Space, with a check that the server lost
-  nothing, and separate pauses when it asks to wait.
-- History of each file, as git keeps it: versions with one or two parents,
-  found again from the journal alone.
-- Creation, opening and change of the keys of a vault, with a refusal of the
-  keys of another vault.
-- Reads and writes of the vault that never take a file that changed
-  meanwhile, and that send what is deleted to the trash.
-- Sync of the vault in both directions: conflicts merged or shown, files set
-  aside one by one, and a stop before a large deletion.
-- Sign-in in the browser, with OAuth. The session is kept in a database of
-  the device, never in the vault.
-- Screens for the setup, the status, the history, the conflicts, the deleted
-  files and the settings.
-- The plugin itself: commands, status bar, settings and automatic sync.
-- Commands for a terminal or an AI, through the command line interface of
-  Obsidian: status, sync, history, conflicts, deleted files, restoration and
-  answer to a conflict, all in JSON.
-- A choice between two versions that only changes the lines in conflict, and a
-  comparison that shows exactly what it will do.
-- The MIT license.
+#### Sync
+
+- Sync a vault between your devices, through a private Space of your own AT
+  Protocol account.
+- Sync by itself after each change, or only when you ask for it.
+- Choose what to sync: excluded paths, and a maximum file size for each device.
+- Ask before many files are deleted at once. A deleted file goes to the trash
+  of the other devices.
+- When a file cannot be synced, set it aside and say why. The others go on.
+
+#### Encryption
+
+- Encrypt everything before it leaves the device: contents, names, folders and
+  dates.
+- Open a vault with a generated recovery key, a passphrase, or both. Each one
+  can be replaced.
+- Lock a device, or disconnect it. Your notes stay on it.
+- Stop and warn you when the server alters, deletes or takes back a change that
+  the device already received.
+- Repair the record that opens the vault, from a device that is still unlocked.
+
+#### History and conflicts
+
+- Keep every version of every file, with its date and its device. Compare
+  versions, restore one, or bring back deleted files.
+- Merge the changes that two devices make to the same note. Only the lines that
+  both changed are in conflict, and both versions are kept until you choose.
+- Compare the two versions of a conflict before you choose. The choice only
+  changes the lines in conflict.
+
+#### Setup and tools
+
+- Set up a device in four steps, with a preview of what will be sent or
+  received.
+- Sign in in your browser, with OAuth. The session is never written in the
+  vault.
+- Read the state, sync, list and restore versions, and settle conflicts from a
+  terminal or with an AI, through the command line interface of Obsidian. Every
+  answer is JSON.
+- Describe the format of a vault in `docs/format.md`, precisely enough to write
+  another program that reads it.
