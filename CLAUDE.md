@@ -91,4 +91,20 @@ The bundle must load without Node, and on iOS before 15.4. ESLint forbids `struc
 - `src/core/merge/merge3.ts` and its tests are ported verbatim, and exempt from the comment rules.
 - `check:unused` fails on an export of `src/` that only the tests use.
 - `check:docs` fails when `README.md`, `CHANGELOG.md`, `CLAUDE.md` or `docs/` name a file, a mise task or a quoted test title that does not exist. Renaming a test can therefore break it.
-- Commits follow `<gitmoji> <type>(<scope>): <subject>`, in English, as in `git log`. They are small, one for each logical step. Notable changes go in `CHANGELOG.md` under `Unreleased`.
+- Commits follow `<gitmoji> <type>(<scope>): <subject>`, in English, as in `git log`. They are small, one for each logical step.
+
+### Changelog and documents
+
+`CHANGELOG.md`, and `README.md` before its `Development` section, are for the people who use the plugin, not for those who write it.
+
+- A change that a user can notice goes in `CHANGELOG.md`, under `Unreleased`, in the same commit. Refactorings, tests, build tools and videos do not.
+- An entry says what the user can do, or what is different for them, starting with a verb: "Compare two versions before you choose", not "Three-way merge with a common ancestor". It names no class, algorithm or internal step.
+- Put it under the theme that it belongs to (`Sync`, `Encryption`, `History and conflicts`, `Setup and tools`). When an entry already covers the subject, change that entry instead of adding one.
+- `Fixed` is only for bugs of a published version. Before the first release, a fix changes nothing in the changelog.
+- Claim only what was seen working. What was never tried, such as a phone, is said to be so. `docs/manual-testing.md` tells which is which: when a line is checked there, update the documents that said it was not tried.
+
+### Names
+
+- The project is "Obsidian sync AT Protocol", and its repository `obsidian-sync-atproto`.
+- In Obsidian, the plugin is "Sync AT Protocol", with the id `atproto`: the rules of the community directory forbid the word "Obsidian" in the name of a plugin.
+- `atproto-obsidian-e2ee-v1` in `src/core/crypto/bytes.ts` keeps the old name on purpose. It is part of the encryption: changing it makes the existing vaults unreadable.
