@@ -2,15 +2,19 @@
 
 The automatic tests run the plugin in a copy of the behaviour of Obsidian,
 against the reference server on the same machine. This list is what they cannot
-prove. Nothing here has been checked yet.
+prove. A checked line was seen once, and an empty one never.
 
 ## Before trusting it with real notes
 
 ### With a hosted account
 
-- [ ] The server grants the permission for Spaces, and the sign-in ends well.
+The checked lines were tried on 2026-12-28 with the code of the plugin, but
+without Obsidian and without the hosted sign-in pages, on a server that runs the
+version 0.6.0 of the reference one.
+
+- [x] The server grants the permission for Spaces, and the sign-in ends well.
 - [ ] A vault can be created, and a note arrives on a second device.
-- [ ] Files of 2 MiB and 5 MiB leave.
+- [x] Files of 2 MiB and 5 MiB leave, and come back the same.
 - [ ] The passphrase can be changed, and the other device still opens.
 - [ ] The sign-in renews itself after a day, and after two weeks the plugin
       asks to sign in again without losing anything.

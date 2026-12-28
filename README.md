@@ -12,9 +12,9 @@ your own AT Protocol account. It works on desktop, iOS and Android.
   touch the same place, both versions are kept and you choose.
 
 > [!WARNING]
-> This plugin is young. It is tested against a local server, and it has not
-> been used yet in a real vault, on a phone, or with a hosted account. Keep
-> another copy of your notes.
+> This plugin is young. It is tested against a local server, and its sign-in
+> and storage worked once on a hosted account. It has not been used yet in a
+> real vault or on a phone. Keep another copy of your notes.
 
 ## What you need
 
