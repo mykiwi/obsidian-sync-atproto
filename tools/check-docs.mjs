@@ -1,11 +1,13 @@
 /**
- * Fail when the documentation names a file, a task or a test that is not there.
+ * Fail when the documentation names a file, a task or a test that is not there,
+ * or when the table of the README is not the one of docs/comparison.json.
  *
  * Usage: node tools/check-docs.mjs [folder of the project]
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { describeComparison } from "./compare.mjs";
 
 /**
  * The folder of the project.
@@ -71,6 +73,16 @@ function ignored(path) {
 }
 
 /**
+ * Remove what the formatter changes in a table.
+ *
+ * @param {string} text The Markdown.
+ * @returns {string} The same text, on one line.
+ */
+function plain(text) {
+  return text.replace(/-{3,}/g, "---").replace(/\s+/g, " ");
+}
+
+/**
  * What the documents get wrong, one sentence each.
  *
  * @type {string[]}
@@ -96,6 +108,11 @@ for (const doc of docs) {
       problems.push(`${doc}: there is no test "${title}".`);
     }
   }
+}
+if (!plain(read("README.md")).includes(plain(describeComparison(read)))) {
+  problems.push(
+    "README.md: the table of the other plugins is old. Run: mise run compare:write",
+  );
 }
 for (const problem of problems) {
   console.error(problem);

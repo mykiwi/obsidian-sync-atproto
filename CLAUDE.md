@@ -104,6 +104,15 @@ The bundle must load without Node, and on iOS before 15.4. ESLint forbids `struc
 - `Fixed` is only for bugs of a published version. Before the first release, a fix changes nothing in the changelog.
 - Never write that something works when nobody saw it working. `docs/manual-testing.md` tells what was tried. The README has no warning about what was not tried, on phones or elsewhere: the user chose so.
 
+### Comparison with the other plugins
+
+The table at the end of `README.md` is generated: edit `docs/comparison.json`, then run `mise run compare:write`. `check:docs` fails when both differ.
+
+1. `mise run compare` says which plugins have a new version, which rows to read again because the code that proves them changed, the commits since, and the new plugins of the directory. When nothing changed, there is nothing to read.
+2. Read only these rows, in the code of the new version and not only in its README. Never run that code. A wrong ❌ is unfair to its author: search before you write one.
+3. In the JSON file, update the cells with their `files`, then `version`, `date` and `commit` of the plugin, and the `date` of the comparison. A plugin of the directory that does not sync a vault goes in `ignored`.
+4. When this plugin gets a feature of the table, change its `own` cell in the same commit.
+
 ### Names
 
 - The project is "Obsidian sync AT Protocol", and its repository `obsidian-sync-atproto`.

@@ -52,6 +52,14 @@ description = "Film the plugin again, for the README and the documentation. Take
 depends = ["lexicons"]
 run = "node tools/demo/main.mjs"
 
+[tasks.compare]
+description = "Say what changed in the other AT Protocol plugins since the table of the README"
+run = "node tools/compare.mjs check"
+
+[tasks."compare:write"]
+description = "Put the table of docs/comparison.json in the README"
+run = ["node tools/compare.mjs write", "oxfmt README.md"]
+
 [tasks.build]
 description = "Build the plugin for a release, in dist/"
 depends = ["lexicons"]

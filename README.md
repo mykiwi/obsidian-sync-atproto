@@ -247,6 +247,45 @@ builds a plugin without these pages: the user then pastes an address by hand.
   test that guards against each.
 - `docs/manual-testing.md`: what no automatic test can prove.
 
+## Other plugins
+
+<!-- comparison -->
+
+<details>
+<summary>Compare with the other plugins that sync through the AT Protocol</summary>
+
+Compared on 2026-12-28, by reading the code of each version. Nothing was run. A
+newer version may do more: tell us when a line is wrong.
+
+✅ yes · ⚠️ in part · ❌ no
+
+|                                               | This plugin               | [PDS Sync](https://github.com/moshyfawn/obsidian-pds-sync) | [ATProto Sync](https://github.com/thats-it-dev/atproto-sync) | [ATProto Spaces Sync](https://github.com/nozamdavid/obsidian-atproto-space-sync) |
+| --------------------------------------------- | ------------------------- | ---------------------------------------------------------- | ------------------------------------------------------------ | -------------------------------------------------------------------------------- |
+| Version compared                              | 0.1.0, not published yet  | 2.0.1, 2026-12-04                                          | 0.1.15, 2026-12-21                                           | 0.1.8, 2026-12-14                                                                |
+| Where the notes are kept                      | Private Space             | Private Space                                              | Public repository, encrypted                                 | Private Space                                                                    |
+| End-to-end encryption                         | ✅ always                 | ✅ on by default                                           | ✅ always, except the published notes                        | ✅ optional, off by default                                                      |
+| Names hidden from the server                  | ✅                        | ✅ with the encryption                                     | ✅ except the name of the vault                              | ✅ with the encryption                                                           |
+| Recovery key                                  | ✅                        | ✅                                                         | ❌                                                           | ❌                                                                               |
+| Change the passphrase                         | ✅                        | ✅                                                         | ❌                                                           | ⚠️ by decrypting everything first                                                |
+| See and restore old versions                  | ✅                        | ❌                                                         | ❌                                                           | ❌                                                                               |
+| Restore deleted files                         | ✅                        | ❌                                                         | ❌                                                           | ⚠️ until the deletion is sent                                                    |
+| Merge the changes of two devices              | ✅ text files up to 2 MiB | ✅ Markdown                                                | ✅ Markdown                                                  | ✅ text files up to 64 KiB                                                       |
+| Same line changed on two devices              | Both kept, one in a copy  | Both kept, one in a copy                                   | Both kept, one in a copy on one device                       | Both kept, one in a copy, or the side you set                                    |
+| Compare the versions of a conflict            | ✅                        | ❌                                                         | ❌                                                           | ❌                                                                               |
+| Ask before many deletions                     | ✅                        | ❌                                                         | ❌                                                           | ⚠️ only when you send by hand                                                    |
+| Send edits made while Obsidian was closed     | ✅                        | ✅                                                         | ✅                                                           | ❌ only after another edit                                                       |
+| Send deletions made while Obsidian was closed | ✅                        | ✅                                                         | ✅                                                           | ⚠️ off by default                                                                |
+| Exclude files or folders                      | ✅                        | ✅                                                         | ✅                                                           | ✅                                                                               |
+| Sync the settings of Obsidian                 | ❌                        | ❌                                                         | ❌                                                           | ⚠️ optional, only recent changes                                                 |
+| Download large files on demand                | ❌                        | ❌                                                         | ❌                                                           | ✅                                                                               |
+| Publish notes                                 | ❌                        | ✅                                                         | ✅                                                           | ❌                                                                               |
+| Use from a terminal                           | ✅ while Obsidian runs    | ❌                                                         | ✅ without Obsidian                                          | ❌                                                                               |
+| In the directory of Obsidian                  | ❌ not yet                | ✅                                                         | ✅                                                           | ✅                                                                               |
+
+</details>
+
+<!-- /comparison -->
+
 ## License
 
 [MIT](LICENSE)

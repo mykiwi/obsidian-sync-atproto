@@ -1,0 +1,585 @@
+{
+  "date": "2026-12-28",
+  "plugins": [
+    {
+      "id": "pds-sync",
+      "name": "PDS Sync",
+      "repo": "moshyfawn/obsidian-pds-sync",
+      "version": "2.0.1",
+      "date": "2026-12-04",
+      "commit": "4e825dbb249f23d0ef0b68cad3ab62d0c77e1c27"
+    },
+    {
+      "id": "atproto-sync",
+      "name": "ATProto Sync",
+      "repo": "thats-it-dev/atproto-sync",
+      "version": "0.1.15",
+      "date": "2026-12-21",
+      "commit": "1eecb8f2226b950de380fe755094f55a3f307e15"
+    },
+    {
+      "id": "atproto-space-sync",
+      "name": "ATProto Spaces Sync",
+      "repo": "nozamdavid/obsidian-atproto-space-sync",
+      "version": "0.1.8",
+      "date": "2026-12-14",
+      "commit": "0081fc9c5ea44d92d3fc55a146a1f13caf769ccd"
+    }
+  ],
+  "ignored": ["bluesky", "post-to-bluesky", "publora", "gazette", "supabird"],
+  "rows": [
+    {
+      "feature": "Where the notes are kept",
+      "own": "Private Space",
+      "others": {
+        "pds-sync": {
+          "text": "Private Space",
+          "files": [
+            "src/atproto/client.ts",
+            "src/atproto/scopes.ts",
+            "src/publisher/atproto.ts",
+            "src/remote/space.ts"
+          ]
+        },
+        "atproto-sync": {
+          "text": "Public repository, encrypted",
+          "files": [
+            "packages/core/src/atproto/pds-client.ts",
+            "packages/core/src/lexicon/build.ts"
+          ]
+        },
+        "atproto-space-sync": {
+          "text": "Private Space",
+          "files": [
+            "src/atproto/recordCodec.ts",
+            "src/atproto/spaceClient.ts",
+            "src/types.ts"
+          ]
+        }
+      }
+    },
+    {
+      "feature": "End-to-end encryption",
+      "own": "✅ always",
+      "others": {
+        "pds-sync": {
+          "text": "✅ on by default",
+          "files": [
+            "src/codec/encrypting.ts",
+            "src/codec/wraps.ts",
+            "src/ui/encryption.ts",
+            "src/ui/remoteVault.ts",
+            "src/ui/settingsTab.ts"
+          ]
+        },
+        "atproto-sync": {
+          "text": "✅ always, except the published notes",
+          "files": [
+            "packages/core/src/crypto/keys.ts",
+            "packages/core/src/crypto/note.ts",
+            "packages/core/src/sync/engine.ts",
+            "packages/obsidian/src/auth-settings.ts",
+            "packages/obsidian/src/main.ts"
+          ]
+        },
+        "atproto-space-sync": {
+          "text": "✅ optional, off by default",
+          "files": [
+            "src/atproto/e2ee.ts",
+            "src/sync/migrateE2ee.ts",
+            "src/types.ts",
+            "src/ui/settingsTab.ts"
+          ]
+        }
+      }
+    },
+    {
+      "feature": "Names hidden from the server",
+      "own": "✅",
+      "others": {
+        "pds-sync": {
+          "text": "✅ with the encryption",
+          "files": [
+            "src/codec/encrypting.ts",
+            "src/codec/envelope.ts",
+            "src/engine/engine.ts",
+            "src/remote/space.ts",
+            "src/remote/vaultMeta.ts",
+            "src/ui/remoteVault.ts"
+          ]
+        },
+        "atproto-sync": {
+          "text": "✅ except the name of the vault",
+          "files": [
+            "packages/core/src/crypto/attachment.ts",
+            "packages/core/src/crypto/folder.ts",
+            "packages/core/src/crypto/note.ts",
+            "packages/core/src/lexicon/build.ts",
+            "packages/core/src/sync/engine.ts",
+            "packages/obsidian/src/onboarding.ts"
+          ]
+        },
+        "atproto-space-sync": {
+          "text": "✅ with the encryption",
+          "files": [
+            "src/atproto/e2ee.ts",
+            "src/atproto/recordCodec.ts",
+            "src/sync/migrateE2ee.ts",
+            "src/sync/push.ts"
+          ]
+        }
+      }
+    },
+    {
+      "feature": "Recovery key",
+      "own": "✅",
+      "others": {
+        "pds-sync": {
+          "text": "✅",
+          "files": [
+            "src/codec/wraps.ts",
+            "src/ui/encryption.ts",
+            "src/ui/remoteVault.ts",
+            "src/ui/settingsTab.ts"
+          ]
+        },
+        "atproto-sync": {
+          "text": "❌",
+          "files": [
+            "packages/core/src/lexicon/types.ts",
+            "packages/obsidian/src/onboarding.ts",
+            "packages/obsidian/src/settings.ts",
+            "packages/obsidian/src/setup-wizard.ts"
+          ]
+        },
+        "atproto-space-sync": {
+          "text": "❌",
+          "files": ["src/atproto/e2ee.ts", "src/ui/settingsTab.ts"]
+        }
+      }
+    },
+    {
+      "feature": "Change the passphrase",
+      "own": "✅",
+      "others": {
+        "pds-sync": {
+          "text": "✅",
+          "files": [
+            "src/codec/wraps.ts",
+            "src/ui/encryption.ts",
+            "src/ui/settingsTab.ts",
+            "src/vaultEncryption.ts"
+          ]
+        },
+        "atproto-sync": {
+          "text": "❌",
+          "files": [
+            "packages/core/src/crypto/keys.ts",
+            "packages/obsidian/src/onboarding.ts",
+            "packages/obsidian/src/settings.ts"
+          ]
+        },
+        "atproto-space-sync": {
+          "text": "⚠️ by decrypting everything first",
+          "files": ["src/main.ts", "src/sync/migrateE2ee.ts"]
+        }
+      }
+    },
+    {
+      "feature": "See and restore old versions",
+      "own": "✅",
+      "others": {
+        "pds-sync": {
+          "text": "❌",
+          "files": [
+            "src/engine/engine.ts",
+            "src/indexStore/indexStore.ts",
+            "src/main.ts",
+            "src/ui/publishing.ts",
+            "src/ui/settingsTab.ts",
+            "src/ui/statusBar.ts"
+          ]
+        },
+        "atproto-sync": {
+          "text": "❌",
+          "files": [
+            "packages/core/src/sync/engine.ts",
+            "packages/obsidian/src/main.ts"
+          ]
+        },
+        "atproto-space-sync": {
+          "text": "❌",
+          "files": ["src/main.ts", "src/sync/reset.ts", "src/ui/modals.ts"]
+        }
+      }
+    },
+    {
+      "feature": "Restore deleted files",
+      "own": "✅",
+      "others": {
+        "pds-sync": {
+          "text": "❌",
+          "files": [
+            "src/codec/codec.ts",
+            "src/engine/engine.ts",
+            "src/migration/wizard.ts",
+            "src/vault/obsidian.ts"
+          ]
+        },
+        "atproto-sync": {
+          "text": "❌",
+          "files": [
+            "packages/core/src/lexicon/types.ts",
+            "packages/core/src/sync/engine.ts",
+            "packages/obsidian/src/settings.ts",
+            "packages/obsidian/src/vault-adapter.ts"
+          ]
+        },
+        "atproto-space-sync": {
+          "text": "⚠️ until the deletion is sent",
+          "files": [
+            "src/sync/pull.ts",
+            "src/sync/push.ts",
+            "src/sync/reset.ts",
+            "src/ui/modals.ts"
+          ]
+        }
+      }
+    },
+    {
+      "feature": "Merge the changes of two devices",
+      "own": "✅ text files up to 2 MiB",
+      "others": {
+        "pds-sync": {
+          "text": "✅ Markdown",
+          "files": [
+            "src/codec/codec.ts",
+            "src/engine/engine.ts",
+            "src/engine/merge.ts"
+          ]
+        },
+        "atproto-sync": {
+          "text": "✅ Markdown",
+          "files": [
+            "packages/core/src/sync/engine.ts",
+            "packages/core/src/sync/merge.ts",
+            "packages/core/src/sync/reconcile.ts",
+            "packages/obsidian/src/vault-adapter.ts"
+          ]
+        },
+        "atproto-space-sync": {
+          "text": "✅ text files up to 64 KiB",
+          "files": [
+            "src/atproto/recordCodec.ts",
+            "src/sync/merge.ts",
+            "src/sync/pull.ts",
+            "src/types.ts"
+          ]
+        }
+      }
+    },
+    {
+      "feature": "Same line changed on two devices",
+      "own": "Both kept, one in a copy",
+      "others": {
+        "pds-sync": {
+          "text": "Both kept, one in a copy",
+          "files": ["src/engine/engine.ts", "src/engine/merge.ts"]
+        },
+        "atproto-sync": {
+          "text": "Both kept, one in a copy on one device",
+          "files": [
+            "packages/core/src/sync/engine.ts",
+            "packages/core/src/sync/merge.ts",
+            "packages/core/src/sync/reconcile.ts"
+          ]
+        },
+        "atproto-space-sync": {
+          "text": "Both kept, one in a copy, or the side you set",
+          "files": [
+            "src/sync/operations.ts",
+            "src/sync/pull.ts",
+            "src/types.ts",
+            "src/ui/settingsTab.ts"
+          ]
+        }
+      }
+    },
+    {
+      "feature": "Compare the versions of a conflict",
+      "own": "✅",
+      "others": {
+        "pds-sync": {
+          "text": "❌",
+          "files": [
+            "src/engine/merge.ts",
+            "src/ui/status.ts",
+            "src/ui/statusBar.ts",
+            "src/ui/syncIssues.ts"
+          ]
+        },
+        "atproto-sync": {
+          "text": "❌",
+          "files": [
+            "packages/obsidian/src/settings.ts",
+            "packages/obsidian/src/setup-wizard.ts"
+          ]
+        },
+        "atproto-space-sync": {
+          "text": "❌",
+          "files": ["src/ui/modals.ts", "src/ui/settingsTab.ts"]
+        }
+      }
+    },
+    {
+      "feature": "Ask before many deletions",
+      "own": "✅",
+      "others": {
+        "pds-sync": {
+          "text": "❌",
+          "files": [
+            "src/engine/engine.ts",
+            "src/ui/encryption.ts",
+            "src/ui/remoteVault.ts"
+          ]
+        },
+        "atproto-sync": {
+          "text": "❌",
+          "files": [
+            "packages/cli/src/fs-vault.ts",
+            "packages/core/src/sync/engine.ts",
+            "packages/core/src/sync/reconcile.ts"
+          ]
+        },
+        "atproto-space-sync": {
+          "text": "⚠️ only when you send by hand",
+          "files": [
+            "src/main.ts",
+            "src/sync/pull.ts",
+            "src/sync/push.ts",
+            "src/types.ts"
+          ]
+        }
+      }
+    },
+    {
+      "feature": "Send edits made while Obsidian was closed",
+      "own": "✅",
+      "others": {
+        "pds-sync": {
+          "text": "✅",
+          "files": [
+            "src/autoSync.ts",
+            "src/engine/engine.ts",
+            "src/indexStore/indexedDb.ts",
+            "src/main.ts",
+            "src/settings.ts"
+          ]
+        },
+        "atproto-sync": {
+          "text": "✅",
+          "files": [
+            "packages/core/src/sync/reconcile.ts",
+            "packages/obsidian/src/main.ts",
+            "packages/obsidian/src/store.ts",
+            "packages/obsidian/src/vault-adapter.ts"
+          ]
+        },
+        "atproto-space-sync": {
+          "text": "❌ only after another edit",
+          "files": [
+            "src/main.ts",
+            "src/sync/helpers.ts",
+            "src/sync/operations.ts",
+            "src/sync/pull.ts"
+          ]
+        }
+      }
+    },
+    {
+      "feature": "Send deletions made while Obsidian was closed",
+      "own": "✅",
+      "others": {
+        "pds-sync": {
+          "text": "✅",
+          "files": ["src/autoSync.ts", "src/engine/engine.ts"]
+        },
+        "atproto-sync": {
+          "text": "✅",
+          "files": [
+            "packages/core/src/sync/reconcile.ts",
+            "packages/obsidian/src/auth-settings.ts",
+            "packages/obsidian/src/main.ts"
+          ]
+        },
+        "atproto-space-sync": {
+          "text": "⚠️ off by default",
+          "files": [
+            "src/sync/operations.ts",
+            "src/types.ts",
+            "src/ui/settingsTab.ts"
+          ]
+        }
+      }
+    },
+    {
+      "feature": "Exclude files or folders",
+      "own": "✅",
+      "others": {
+        "pds-sync": {
+          "text": "✅",
+          "files": [
+            "src/main.ts",
+            "src/ui/settingsTab.ts",
+            "src/vault/rules.ts"
+          ]
+        },
+        "atproto-sync": {
+          "text": "✅",
+          "files": [
+            "packages/core/src/sync/ignore.ts",
+            "packages/core/src/sync/reconcile.ts",
+            "packages/obsidian/src/settings.ts",
+            "packages/obsidian/src/vault-adapter.ts"
+          ]
+        },
+        "atproto-space-sync": {
+          "text": "✅",
+          "files": [
+            "src/sync/operations.ts",
+            "src/types.ts",
+            "src/ui/settingsTab.ts"
+          ]
+        }
+      }
+    },
+    {
+      "feature": "Sync the settings of Obsidian",
+      "own": "❌",
+      "others": {
+        "pds-sync": {
+          "text": "❌",
+          "files": [
+            "src/engine/engine.ts",
+            "src/ui/settingsTab.ts",
+            "src/vault/obsidian.ts",
+            "src/vault/paths.ts"
+          ]
+        },
+        "atproto-sync": {
+          "text": "❌",
+          "files": [
+            "packages/cli/src/config.ts",
+            "packages/core/src/sync/path-safety.ts",
+            "packages/obsidian/src/vault-adapter.ts"
+          ]
+        },
+        "atproto-space-sync": {
+          "text": "⚠️ optional, only recent changes",
+          "files": [
+            "src/main.ts",
+            "src/sync/operations.ts",
+            "src/sync/pull.ts",
+            "src/sync/push.ts",
+            "src/types.ts",
+            "src/ui/settingsTab.ts"
+          ]
+        }
+      }
+    },
+    {
+      "feature": "Download large files on demand",
+      "own": "❌",
+      "others": {
+        "pds-sync": {
+          "text": "❌",
+          "files": ["src/engine/engine.ts"]
+        },
+        "atproto-sync": {
+          "text": "❌",
+          "files": [
+            "packages/core/src/sync/engine.ts",
+            "packages/obsidian/src/auth-settings.ts",
+            "packages/obsidian/src/settings.ts",
+            "packages/obsidian/src/vault-adapter.ts"
+          ]
+        },
+        "atproto-space-sync": {
+          "text": "✅",
+          "files": [
+            "src/main.ts",
+            "src/sync/materialize.ts",
+            "src/sync/pull.ts",
+            "src/types.ts"
+          ]
+        }
+      }
+    },
+    {
+      "feature": "Publish notes",
+      "own": "❌",
+      "others": {
+        "pds-sync": {
+          "text": "✅",
+          "files": [
+            "src/atproto/scopes.ts",
+            "src/publisher/atproto.ts",
+            "src/settings.ts",
+            "src/ui/publishing.ts"
+          ]
+        },
+        "atproto-sync": {
+          "text": "✅",
+          "files": [
+            "packages/core/src/sync/engine.ts",
+            "packages/obsidian/src/publish.ts"
+          ]
+        },
+        "atproto-space-sync": {
+          "text": "❌",
+          "files": ["src/main.ts", "src/ui/settingsTab.ts"]
+        }
+      }
+    },
+    {
+      "feature": "Use from a terminal",
+      "own": "✅ while Obsidian runs",
+      "others": {
+        "pds-sync": {
+          "text": "❌",
+          "files": ["src/main.ts"]
+        },
+        "atproto-sync": {
+          "text": "✅ without Obsidian",
+          "files": [
+            "manifest.json",
+            "packages/cli/package.json",
+            "packages/cli/src/cli.ts",
+            "packages/cli/src/commands/sync.ts",
+            "packages/cli/src/daemon.ts",
+            "packages/cli/src/mcp.ts"
+          ]
+        },
+        "atproto-space-sync": {
+          "text": "❌",
+          "files": ["src/main.ts"]
+        }
+      }
+    },
+    {
+      "feature": "In the directory of Obsidian",
+      "own": "❌ not yet",
+      "others": {
+        "pds-sync": {
+          "text": "✅"
+        },
+        "atproto-sync": {
+          "text": "✅"
+        },
+        "atproto-space-sync": {
+          "text": "✅"
+        }
+      }
+    }
+  ]
+}
