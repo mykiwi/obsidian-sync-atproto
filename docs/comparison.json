@@ -34,26 +34,26 @@
       "others": {
         "pds-sync": {
           "text": "Private Space",
-          "files": [
-            "src/atproto/client.ts",
-            "src/atproto/scopes.ts",
-            "src/publisher/atproto.ts",
-            "src/remote/space.ts"
+          "proofs": [
+            "src/remote/space.ts#L29-L44",
+            "src/remote/space.ts#L82-L98",
+            "src/remote/space.ts#L120-L122"
           ]
         },
         "atproto-sync": {
           "text": "Public repository, encrypted",
-          "files": [
-            "packages/core/src/atproto/pds-client.ts",
-            "packages/core/src/lexicon/build.ts"
+          "proofs": [
+            "packages/core/src/atproto/pds-client.ts#L91",
+            "packages/core/src/atproto/pds-client.ts#L104",
+            "packages/core/src/atproto/pds-client.ts#L164"
           ]
         },
         "atproto-space-sync": {
           "text": "Private Space",
-          "files": [
-            "src/atproto/recordCodec.ts",
-            "src/atproto/spaceClient.ts",
-            "src/types.ts"
+          "proofs": [
+            "src/atproto/spaceClient.ts#L38-L43",
+            "src/atproto/spaceClient.ts#L88-L93",
+            "src/atproto/spaceClient.ts#L181-L224"
           ]
         }
       }
@@ -64,31 +64,26 @@
       "others": {
         "pds-sync": {
           "text": "✅ on by default",
-          "files": [
-            "src/codec/encrypting.ts",
-            "src/codec/wraps.ts",
-            "src/ui/encryption.ts",
-            "src/ui/remoteVault.ts",
-            "src/ui/settingsTab.ts"
+          "proofs": [
+            "src/ui/remoteVault.ts#L300-L305",
+            "src/ui/remoteVault.ts#L311-L319",
+            "src/ui/remoteVault.ts#L346-L357"
           ]
         },
         "atproto-sync": {
           "text": "✅ always, except the published notes",
-          "files": [
-            "packages/core/src/crypto/keys.ts",
-            "packages/core/src/crypto/note.ts",
-            "packages/core/src/sync/engine.ts",
-            "packages/obsidian/src/auth-settings.ts",
-            "packages/obsidian/src/main.ts"
+          "proofs": [
+            "packages/obsidian/src/main.ts#L380-L383",
+            "packages/obsidian/src/main.ts#L539-L558",
+            "packages/core/src/sync/engine.ts#L430-L453"
           ]
         },
         "atproto-space-sync": {
           "text": "✅ optional, off by default",
-          "files": [
-            "src/atproto/e2ee.ts",
-            "src/sync/migrateE2ee.ts",
-            "src/types.ts",
-            "src/ui/settingsTab.ts"
+          "proofs": [
+            "src/types.ts#L308",
+            "src/atproto/e2ee.ts#L8",
+            "src/atproto/e2ee.ts#L53"
           ]
         }
       }
@@ -99,33 +94,26 @@
       "others": {
         "pds-sync": {
           "text": "✅ with the encryption",
-          "files": [
-            "src/codec/encrypting.ts",
-            "src/codec/envelope.ts",
-            "src/engine/engine.ts",
-            "src/remote/space.ts",
-            "src/remote/vaultMeta.ts",
-            "src/ui/remoteVault.ts"
+          "proofs": [
+            "src/codec/envelope.ts#L36-L44",
+            "src/codec/encrypting.ts#L20-L29",
+            "src/engine/engine.ts#L786-L790"
           ]
         },
         "atproto-sync": {
           "text": "✅ except the name of the vault",
-          "files": [
-            "packages/core/src/crypto/attachment.ts",
-            "packages/core/src/crypto/folder.ts",
-            "packages/core/src/crypto/note.ts",
-            "packages/core/src/lexicon/build.ts",
-            "packages/core/src/sync/engine.ts",
-            "packages/obsidian/src/onboarding.ts"
+          "proofs": [
+            "packages/core/src/crypto/note.ts#L18-L29",
+            "packages/obsidian/src/onboarding.ts#L41",
+            "packages/obsidian/src/onboarding.ts#L70-L72"
           ]
         },
         "atproto-space-sync": {
           "text": "✅ with the encryption",
-          "files": [
-            "src/atproto/e2ee.ts",
-            "src/atproto/recordCodec.ts",
-            "src/sync/migrateE2ee.ts",
-            "src/sync/push.ts"
+          "proofs": [
+            "src/atproto/recordCodec.ts#L122-L198",
+            "src/sync/push.ts#L231-L236",
+            "src/sync/push.ts#L309-L314"
           ]
         }
       }
@@ -133,115 +121,116 @@
     {
       "feature": "Recovery key",
       "own": "✅",
+      "search": "recovery.?key|backup.?key",
       "others": {
         "pds-sync": {
           "text": "✅",
-          "files": [
-            "src/codec/wraps.ts",
-            "src/ui/encryption.ts",
-            "src/ui/remoteVault.ts",
-            "src/ui/settingsTab.ts"
+          "proofs": [
+            "src/codec/wraps.ts#L24-L48",
+            "src/codec/wraps.ts#L63-L69",
+            "src/ui/remoteVault.ts#L80-L89"
           ]
         },
         "atproto-sync": {
           "text": "❌",
-          "files": [
-            "packages/core/src/lexicon/types.ts",
-            "packages/obsidian/src/onboarding.ts",
-            "packages/obsidian/src/settings.ts",
-            "packages/obsidian/src/setup-wizard.ts"
+          "proofs": [
+            "packages/obsidian/src/settings.ts#L61-L62",
+            "packages/core/src/lexicon/types.ts#L56-L63"
           ]
         },
         "atproto-space-sync": {
           "text": "❌",
-          "files": ["src/atproto/e2ee.ts", "src/ui/settingsTab.ts"]
+          "proofs": [
+            "src/ui/settingsTab.ts#L457",
+            "src/atproto/e2ee.ts#L263-L313"
+          ]
         }
       }
     },
     {
       "feature": "Change the passphrase",
       "own": "✅",
+      "search": "change.{0,12}pass|new.?pass|rewrap",
       "others": {
         "pds-sync": {
           "text": "✅",
-          "files": [
-            "src/codec/wraps.ts",
-            "src/ui/encryption.ts",
-            "src/ui/settingsTab.ts",
-            "src/vaultEncryption.ts"
+          "proofs": [
+            "src/ui/settingsTab.ts#L348-L353",
+            "src/ui/encryption.ts#L53-L66",
+            "src/codec/wraps.ts#L34-L40"
           ]
         },
         "atproto-sync": {
           "text": "❌",
-          "files": [
-            "packages/core/src/crypto/keys.ts",
-            "packages/obsidian/src/onboarding.ts",
-            "packages/obsidian/src/settings.ts"
+          "proofs": [
+            "packages/obsidian/src/settings.ts#L232-L254",
+            "packages/obsidian/src/settings.ts#L409-L444",
+            "packages/core/src/crypto/keys.ts#L49-L64"
           ]
         },
         "atproto-space-sync": {
           "text": "⚠️ by decrypting everything first",
-          "files": ["src/main.ts", "src/sync/migrateE2ee.ts"]
+          "proofs": ["src/main.ts#L347-L362"]
         }
       }
     },
     {
       "feature": "See and restore old versions",
       "own": "✅",
+      "search": "(note|file|version) history|(old|older|past|previous) version|restore.{0,10}version",
       "others": {
         "pds-sync": {
           "text": "❌",
-          "files": [
-            "src/engine/engine.ts",
-            "src/indexStore/indexStore.ts",
-            "src/main.ts",
-            "src/ui/publishing.ts",
-            "src/ui/settingsTab.ts",
-            "src/ui/statusBar.ts"
+          "proofs": [
+            "src/main.ts#L116-L130",
+            "src/main.ts#L166-L178",
+            "src/ui/publishing.ts#L78"
           ]
         },
         "atproto-sync": {
           "text": "❌",
-          "files": [
-            "packages/core/src/sync/engine.ts",
-            "packages/obsidian/src/main.ts"
+          "proofs": [
+            "packages/core/src/sync/engine.ts#L979-L1001",
+            "packages/obsidian/src/main.ts#L187-L196"
           ]
         },
         "atproto-space-sync": {
           "text": "❌",
-          "files": ["src/main.ts", "src/sync/reset.ts", "src/ui/modals.ts"]
+          "proofs": [
+            "src/ui/modals.ts#L64",
+            "src/ui/modals.ts#L167",
+            "src/ui/modals.ts#L285"
+          ]
         }
       }
     },
     {
       "feature": "Restore deleted files",
       "own": "✅",
+      "search": "undelete|restore.{0,12}(delet|file|folder)|recover.{0,12}(delet|file|folder)",
       "others": {
         "pds-sync": {
           "text": "❌",
-          "files": [
-            "src/codec/codec.ts",
-            "src/engine/engine.ts",
-            "src/migration/wizard.ts",
-            "src/vault/obsidian.ts"
+          "proofs": [
+            "src/engine/engine.ts#L392",
+            "src/engine/engine.ts#L418-L423",
+            "src/engine/engine.ts#L598-L611"
           ]
         },
         "atproto-sync": {
           "text": "❌",
-          "files": [
-            "packages/core/src/lexicon/types.ts",
-            "packages/core/src/sync/engine.ts",
-            "packages/obsidian/src/settings.ts",
-            "packages/obsidian/src/vault-adapter.ts"
+          "proofs": [
+            "packages/core/src/sync/engine.ts#L1090-L1118",
+            "packages/obsidian/src/vault-adapter.ts#L118-L123",
+            "packages/core/src/lexicon/types.ts#L65-L73"
           ]
         },
         "atproto-space-sync": {
           "text": "⚠️ until the deletion is sent",
-          "files": [
-            "src/sync/pull.ts",
-            "src/sync/push.ts",
-            "src/sync/reset.ts",
-            "src/ui/modals.ts"
+          "proofs": [
+            "src/ui/modals.ts#L122-L156",
+            "src/sync/pull.ts#L296-L312",
+            "src/sync/pull.ts#L425-L449"
           ]
         }
       }
@@ -252,28 +241,26 @@
       "others": {
         "pds-sync": {
           "text": "✅ Markdown",
-          "files": [
-            "src/codec/codec.ts",
-            "src/engine/engine.ts",
-            "src/engine/merge.ts"
+          "proofs": [
+            "src/engine/merge.ts#L4-L12",
+            "src/engine/engine.ts#L475-L485",
+            "src/codec/codec.ts#L39-L49"
           ]
         },
         "atproto-sync": {
           "text": "✅ Markdown",
-          "files": [
-            "packages/core/src/sync/engine.ts",
-            "packages/core/src/sync/merge.ts",
-            "packages/core/src/sync/reconcile.ts",
-            "packages/obsidian/src/vault-adapter.ts"
+          "proofs": [
+            "packages/core/src/sync/merge.ts#L54-L85",
+            "packages/core/src/sync/engine.ts#L316-L333",
+            "packages/obsidian/src/vault-adapter.ts#L73"
           ]
         },
         "atproto-space-sync": {
           "text": "✅ text files up to 64 KiB",
-          "files": [
-            "src/atproto/recordCodec.ts",
-            "src/sync/merge.ts",
-            "src/sync/pull.ts",
-            "src/types.ts"
+          "proofs": [
+            "src/sync/merge.ts#L145-L222",
+            "src/sync/pull.ts#L475-L511",
+            "src/atproto/recordCodec.ts#L57-L62"
           ]
         }
       }
@@ -284,23 +271,25 @@
       "others": {
         "pds-sync": {
           "text": "Both kept, one in a copy",
-          "files": ["src/engine/engine.ts", "src/engine/merge.ts"]
+          "proofs": [
+            "src/engine/engine.ts#L473-L490",
+            "src/engine/engine.ts#L590-L593"
+          ]
         },
         "atproto-sync": {
           "text": "Both kept, one in a copy on one device",
-          "files": [
-            "packages/core/src/sync/engine.ts",
-            "packages/core/src/sync/merge.ts",
-            "packages/core/src/sync/reconcile.ts"
+          "proofs": [
+            "packages/core/src/sync/merge.ts#L71-L81",
+            "packages/core/src/sync/engine.ts#L67-L68",
+            "packages/core/src/sync/reconcile.ts#L204-L213"
           ]
         },
         "atproto-space-sync": {
           "text": "Both kept, one in a copy, or the side you set",
-          "files": [
-            "src/sync/operations.ts",
-            "src/sync/pull.ts",
-            "src/types.ts",
-            "src/ui/settingsTab.ts"
+          "proofs": [
+            "src/types.ts#L300",
+            "src/sync/pull.ts#L513-L572",
+            "src/sync/operations.ts#L535-L552"
           ]
         }
       }
@@ -308,56 +297,56 @@
     {
       "feature": "Compare the versions of a conflict",
       "own": "✅",
+      "search": "\\bdiff(s|ing)?\\b|compar(e|ison).{0,20}(version|conflict)|resolve.{0,3}conflict",
       "others": {
         "pds-sync": {
           "text": "❌",
-          "files": [
-            "src/engine/merge.ts",
-            "src/ui/status.ts",
-            "src/ui/statusBar.ts",
-            "src/ui/syncIssues.ts"
+          "proofs": [
+            "src/ui/syncIssues.ts#L34-L63",
+            "src/ui/status.ts#L114-L120",
+            "src/ui/statusBar.ts#L97-L107"
           ]
         },
         "atproto-sync": {
           "text": "❌",
-          "files": [
-            "packages/obsidian/src/settings.ts",
-            "packages/obsidian/src/setup-wizard.ts"
+          "proofs": [
+            "packages/obsidian/src/settings.ts#L28",
+            "packages/obsidian/src/setup-wizard.ts#L18"
           ]
         },
         "atproto-space-sync": {
           "text": "❌",
-          "files": ["src/ui/modals.ts", "src/ui/settingsTab.ts"]
+          "proofs": ["src/ui/settingsTab.ts#L893-L920"]
         }
       }
     },
     {
       "feature": "Ask before many deletions",
       "own": "✅",
+      "search": "threshold|bulk|mass|confirm",
       "others": {
         "pds-sync": {
           "text": "❌",
-          "files": [
-            "src/engine/engine.ts",
-            "src/ui/encryption.ts",
-            "src/ui/remoteVault.ts"
+          "proofs": [
+            "src/engine/engine.ts#L206-L209",
+            "src/engine/engine.ts#L369-L370",
+            "src/engine/engine.ts#L385-L395"
           ]
         },
         "atproto-sync": {
           "text": "❌",
-          "files": [
-            "packages/cli/src/fs-vault.ts",
-            "packages/core/src/sync/engine.ts",
-            "packages/core/src/sync/reconcile.ts"
+          "proofs": [
+            "packages/core/src/sync/engine.ts#L865-L909",
+            "packages/core/src/sync/engine.ts#L1090-L1127",
+            "packages/core/src/sync/reconcile.ts#L204-L231"
           ]
         },
         "atproto-space-sync": {
           "text": "⚠️ only when you send by hand",
-          "files": [
-            "src/main.ts",
-            "src/sync/pull.ts",
-            "src/sync/push.ts",
-            "src/types.ts"
+          "proofs": [
+            "src/sync/push.ts#L118-L127",
+            "src/main.ts#L627",
+            "src/sync/pull.ts#L319-L343"
           ]
         }
       }
@@ -365,33 +354,30 @@
     {
       "feature": "Send edits made while Obsidian was closed",
       "own": "✅",
+      "search": "mtime|hash|offline",
       "others": {
         "pds-sync": {
           "text": "✅",
-          "files": [
-            "src/autoSync.ts",
-            "src/engine/engine.ts",
-            "src/indexStore/indexedDb.ts",
-            "src/main.ts",
-            "src/settings.ts"
+          "proofs": [
+            "src/main.ts#L150-L162",
+            "src/autoSync.ts#L26-L30",
+            "src/engine/engine.ts#L52"
           ]
         },
         "atproto-sync": {
           "text": "✅",
-          "files": [
-            "packages/core/src/sync/reconcile.ts",
-            "packages/obsidian/src/main.ts",
-            "packages/obsidian/src/store.ts",
-            "packages/obsidian/src/vault-adapter.ts"
+          "proofs": [
+            "packages/obsidian/src/main.ts#L267-L285",
+            "packages/obsidian/src/main.ts#L459-L466",
+            "packages/obsidian/src/vault-adapter.ts#L70-L88"
           ]
         },
         "atproto-space-sync": {
           "text": "❌ only after another edit",
-          "files": [
-            "src/main.ts",
-            "src/sync/helpers.ts",
-            "src/sync/operations.ts",
-            "src/sync/pull.ts"
+          "proofs": [
+            "src/sync/operations.ts#L393-L406",
+            "src/sync/pull.ts#L463-L473",
+            "src/sync/helpers.ts#L150-L176"
           ]
         }
       }
@@ -399,25 +385,30 @@
     {
       "feature": "Send deletions made while Obsidian was closed",
       "own": "✅",
+      "search": "offline|deletes",
       "others": {
         "pds-sync": {
           "text": "✅",
-          "files": ["src/autoSync.ts", "src/engine/engine.ts"]
+          "proofs": [
+            "src/engine/engine.ts#L352-L363",
+            "src/engine/engine.ts#L378-L391",
+            "src/engine/engine.ts#L418-L423"
+          ]
         },
         "atproto-sync": {
           "text": "✅",
-          "files": [
-            "packages/core/src/sync/reconcile.ts",
-            "packages/obsidian/src/auth-settings.ts",
-            "packages/obsidian/src/main.ts"
+          "proofs": [
+            "packages/core/src/sync/reconcile.ts#L194-L216",
+            "packages/obsidian/src/auth-settings.ts#L3-L22",
+            "packages/obsidian/src/main.ts#L267-L285"
           ]
         },
         "atproto-space-sync": {
           "text": "⚠️ off by default",
-          "files": [
-            "src/sync/operations.ts",
-            "src/types.ts",
-            "src/ui/settingsTab.ts"
+          "proofs": [
+            "src/types.ts#L305",
+            "src/sync/operations.ts#L373-L391",
+            "src/ui/settingsTab.ts#L678-L690"
           ]
         }
       }
@@ -428,27 +419,26 @@
       "others": {
         "pds-sync": {
           "text": "✅",
-          "files": [
-            "src/main.ts",
-            "src/ui/settingsTab.ts",
-            "src/vault/rules.ts"
+          "proofs": [
+            "src/vault/rules.ts#L1-L58",
+            "src/ui/settingsTab.ts#L35-L39",
+            "src/ui/settingsTab.ts#L253-L323"
           ]
         },
         "atproto-sync": {
           "text": "✅",
-          "files": [
-            "packages/core/src/sync/ignore.ts",
-            "packages/core/src/sync/reconcile.ts",
-            "packages/obsidian/src/settings.ts",
-            "packages/obsidian/src/vault-adapter.ts"
+          "proofs": [
+            "packages/obsidian/src/settings.ts#L278-L282",
+            "packages/core/src/sync/ignore.ts#L3-L42",
+            "packages/obsidian/src/vault-adapter.ts#L75"
           ]
         },
         "atproto-space-sync": {
           "text": "✅",
-          "files": [
-            "src/sync/operations.ts",
-            "src/types.ts",
-            "src/ui/settingsTab.ts"
+          "proofs": [
+            "src/sync/operations.ts#L24-L98",
+            "src/sync/operations.ts#L159-L163",
+            "src/ui/settingsTab.ts#L749-L765"
           ]
         }
       }
@@ -456,33 +446,29 @@
     {
       "feature": "Sync the settings of Obsidian",
       "own": "❌",
+      "search": "configDir|\\.obsidian",
       "others": {
         "pds-sync": {
           "text": "❌",
-          "files": [
-            "src/engine/engine.ts",
-            "src/ui/settingsTab.ts",
-            "src/vault/obsidian.ts",
-            "src/vault/paths.ts"
+          "proofs": [
+            "src/vault/paths.ts#L1-L8",
+            "src/vault/obsidian.ts#L38-L40",
+            "src/vault/obsidian.ts#L118-L124"
           ]
         },
         "atproto-sync": {
           "text": "❌",
-          "files": [
-            "packages/cli/src/config.ts",
-            "packages/core/src/sync/path-safety.ts",
-            "packages/obsidian/src/vault-adapter.ts"
+          "proofs": [
+            "packages/obsidian/src/vault-adapter.ts#L22-L28",
+            "packages/cli/src/config.ts#L50"
           ]
         },
         "atproto-space-sync": {
           "text": "⚠️ optional, only recent changes",
-          "files": [
-            "src/main.ts",
-            "src/sync/operations.ts",
-            "src/sync/pull.ts",
-            "src/sync/push.ts",
-            "src/types.ts",
-            "src/ui/settingsTab.ts"
+          "proofs": [
+            "src/sync/operations.ts#L5-L18",
+            "src/sync/operations.ts#L121-L157",
+            "src/sync/operations.ts#L573-L639"
           ]
         }
       }
@@ -490,27 +476,29 @@
     {
       "feature": "Download large files on demand",
       "own": "❌",
+      "search": "on.?demand|lazy|placeholder|defer",
       "others": {
         "pds-sync": {
           "text": "❌",
-          "files": ["src/engine/engine.ts"]
+          "proofs": [
+            "src/engine/engine.ts#L211-L221",
+            "src/engine/engine.ts#L276-L287",
+            "src/engine/engine.ts#L590-L596"
+          ]
         },
         "atproto-sync": {
           "text": "❌",
-          "files": [
-            "packages/core/src/sync/engine.ts",
-            "packages/obsidian/src/auth-settings.ts",
-            "packages/obsidian/src/settings.ts",
-            "packages/obsidian/src/vault-adapter.ts"
+          "proofs": [
+            "packages/core/src/sync/engine.ts#L455-L473",
+            "packages/core/src/sync/engine.ts#L1003-L1019"
           ]
         },
         "atproto-space-sync": {
           "text": "✅",
-          "files": [
-            "src/main.ts",
-            "src/sync/materialize.ts",
-            "src/sync/pull.ts",
-            "src/types.ts"
+          "proofs": [
+            "src/types.ts#L16",
+            "src/types.ts#L306-L307",
+            "src/sync/pull.ts#L420-L437"
           ]
         }
       }
@@ -518,51 +506,46 @@
     {
       "feature": "Publish notes",
       "own": "❌",
+      "search": "publish|public",
       "others": {
         "pds-sync": {
           "text": "✅",
-          "files": [
-            "src/atproto/scopes.ts",
-            "src/publisher/atproto.ts",
-            "src/settings.ts",
-            "src/ui/publishing.ts"
+          "proofs": [
+            "src/ui/publishing.ts#L46-L50",
+            "src/ui/publishing.ts#L72-L87",
+            "src/ui/publishing.ts#L107-L130"
           ]
         },
         "atproto-sync": {
           "text": "✅",
-          "files": [
-            "packages/core/src/sync/engine.ts",
-            "packages/obsidian/src/publish.ts"
+          "proofs": [
+            "packages/obsidian/src/publish.ts#L238-L259",
+            "packages/core/src/sync/engine.ts#L430-L443",
+            "packages/core/src/sync/engine.ts#L1171-L1181"
           ]
         },
         "atproto-space-sync": {
           "text": "❌",
-          "files": ["src/main.ts", "src/ui/settingsTab.ts"]
+          "proofs": ["src/main.ts#L167-L253"]
         }
       }
     },
     {
       "feature": "Use from a terminal",
       "own": "✅ while Obsidian runs",
+      "search": "\\bcli\\b|registerCli|terminal|\"bin\"",
       "others": {
         "pds-sync": {
           "text": "❌",
-          "files": ["src/main.ts"]
+          "proofs": ["src/main.ts#L116-L130"]
         },
         "atproto-sync": {
           "text": "✅ without Obsidian",
-          "files": [
-            "manifest.json",
-            "packages/cli/package.json",
-            "packages/cli/src/cli.ts",
-            "packages/cli/src/commands/sync.ts",
-            "packages/cli/src/daemon.ts",
-            "packages/cli/src/mcp.ts"
-          ]
+          "proofs": ["packages/cli/package.json#L4-L6"]
         },
         "atproto-space-sync": {
           "text": "❌",
-          "files": ["src/main.ts"]
+          "proofs": ["src/main.ts#L167-L253"]
         }
       }
     }

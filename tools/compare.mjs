@@ -1,10 +1,12 @@
 /**
  * Compare this plugin with the others that sync through the AT Protocol.
  *
- * Usage: node tools/compare.mjs check|write
+ * Usage: node tools/compare.mjs check|write, or update <id of a plugin>
  *
  * - `check` says what changed in the other plugins since they were compared,
  *   and which rows to read again. It writes nothing.
+ * - `update` does the same, then notes in docs/comparison.json the last version
+ *   of a plugin, and where the lines that prove its cells are now.
  * - `write` puts the table of docs/comparison.json in the README.
  */
 import { execFileSync } from "node:child_process";
@@ -17,7 +19,17 @@ import { join } from "node:path";
  *
  * @typedef {object} Cell
  * @property {string} text What the table shows.
- * @property {string[]} [files] The files of its code that prove it.
+ * @property {string[]} proofs The lines of its code that prove it, as in `src/main.ts#L10-L20`.
+ */
+
+/**
+ * A row of the table.
+ *
+ * @typedef {object} Row
+ * @property {string} feature What is compared.
+ * @property {string} own What this plugin does.
+ * @property {string} [search] The words, as a regular expression, that the code would hold if a plugin got the feature.
+ * @property {Record<string, Cell>} others What each other plugin does, by identifier.
  */
 
 /**
@@ -39,7 +51,7 @@ import { join } from "node:path";
  * @property {string} date The day when the plugins were compared.
  * @property {Plugin[]} plugins The other plugins, in the order of the table.
  * @property {string[]} ignored The plugins of the directory that do not sync a vault.
- * @property {{ feature: string; own: string; others: Record<string, Cell> }[]} rows The features.
+ * @property {Row[]} rows The features.
  */
 
 /**
@@ -77,6 +89,40 @@ function git(...parameters) {
  */
 function readFromDisk(path) {
   return readFileSync(path, "utf8");
+}
+
+/**
+ * Get the address of some lines, at a version that never changes.
+ *
+ * @param {Plugin} plugin The plugin, at this version.
+ * @param {string} proof The path and the lines.
+ * @returns {string} The link to GitHub.
+ */
+function linkTo({ repo, commit }, proof) {
+  return `https://github.com/${repo}/blob/${commit}/${proof}`;
+}
+
+/**
+ * Write the links to the code that proves each cell.
+ *
+ * @param {Comparison} comparison What the table shows.
+ * @returns {string} A comment, which the README does not show.
+ */
+function describeProofs({ plugins, rows }) {
+  const parts = rows.map(({ feature, search, others }) => {
+    const cells = plugins.map((plugin) => {
+      const { text = "?", proofs = [] } = others[plugin.id] ?? {};
+      const links = proofs.map((proof) => `  ${linkTo(plugin, proof)}`);
+      return [`- ${plugin.name}: ${text}`, ...links].join("\n");
+    });
+    const words = search ? ` (to find it in a new version: ${search})` : "";
+    return [`${feature}${words}`, ...cells].join("\n");
+  });
+  return `<!--
+The code that proves each cell. Generated from docs/comparison.json.
+
+${parts.join("\n\n")}
+-->`;
 }
 
 /**
@@ -126,17 +172,55 @@ newer version may do more: tell us when a line is wrong.
 
 ${lines.map((cells) => `| ${cells.join(" | ")} |`).join("\n")}
 
+${describeProofs(comparison)}
+
 </details>`;
+}
+
+/**
+ * Find some lines of a file in another version of it.
+ *
+ * @param {string} proof The path and the lines, in the old version.
+ * @param {string[]} diff What `git diff --unified=0` says of this file.
+ * @returns {{ isSame: boolean; proof: string }} Whether these lines did not change, and where they are now.
+ */
+export function followLines(proof, diff) {
+  const [path = "", lines = ""] = proof.split("#");
+  const [first = 1, last = first] = (lines.match(/\d+/g) ?? []).map(Number);
+  let isSame = true;
+  let moved = 0;
+  for (const line of diff) {
+    const hunk = /^@@ -(\d+)(?:,(\d+))? \+\d+(?:,(\d+))? @@/.exec(line);
+    if (!hunk) {
+      continue;
+    }
+    const [start = 0, removed = 1, added = 1] = hunk
+      .slice(1)
+      .map((text) => (text === undefined ? undefined : Number(text)));
+    // Without any removed line, the new ones come after the line `start`.
+    const end = removed === 0 ? start : start + removed - 1;
+    if (end < first) {
+      moved += added - removed;
+    } else if (removed === 0 ? start < last : start <= last) {
+      isSame = false;
+    }
+  }
+  const [from, to] = [first + moved, last + moved];
+  return {
+    isSame,
+    proof: `${path}#L${from}${to > from ? `-L${to}` : ""}`,
+  };
 }
 
 /**
  * Say what changed in a plugin since it was compared.
  *
- * @param {Plugin} plugin The plugin, at the version of the table.
- * @param {Comparison["rows"]} rows The features of the table.
+ * @param {Plugin} plugin The plugin, at the version of the table. It gets the last one.
+ * @param {Row[]} rows The features of the table. Their proofs move to this version.
  * @param {string} folder Where to copy its repository.
  */
-function checkPlugin({ id, name, repo, version, commit }, rows, folder) {
+function checkPlugin(plugin, rows, folder) {
+  const { id, name, repo, version, commit } = plugin;
   const url = `https://github.com/${repo}`;
   const tags = git("ls-remote", "--tags", "--refs", "--sort=-v:refname", url);
   const latest = tags
@@ -148,27 +232,58 @@ function checkPlugin({ id, name, repo, version, commit }, rows, folder) {
   }
   const copy = join(folder, id);
   git("clone", "--quiet", "--filter=blob:none", "--no-checkout", url, copy);
-  const range = `${commit}..${latest}`;
-  const changed = git("-C", copy, "diff", "--name-only", commit, latest);
-  const [head] = git("-C", copy, "log", "-1", "--format=%H, %cs", latest);
-  console.log(`✗ ${name}: ${version} → ${latest} (${head})
-  ${url}/compare/${commit}...${latest}`);
-  const touched = rows.filter((row) =>
-    row.others[id]?.files?.some((file) => changed.includes(file)),
+  const inCopy = git.bind(null, "-C", copy);
+  const [head = "", date = ""] = inCopy(
+    ...["log", "-1", "--format=%H%n%cs", latest],
   );
-  const missing = rows.filter(
-    (row) => !touched.includes(row) && !row.others[id]?.text.startsWith("✅"),
-  );
-  console.log("  Read again, because the code that proves them changed:");
-  for (const { feature, others } of touched) {
-    console.log(`  - ${feature}: ${others[id]?.text}`);
+  const compare = ["diff", "--unified=0", "--no-renames", commit, head, "--"];
+  Object.assign(plugin, {
+    version: latest.replace("v", ""),
+    date,
+    commit: head,
+  });
+  console.log(`✗ ${name}: ${version} → ${latest}, ${date}
+  ${url}/compare/${commit}...${latest}
+  Read again, because these lines changed:`);
+  const same = new Set();
+  for (const row of rows) {
+    const cell = row.others[id];
+    const found = (cell?.proofs ?? []).map((proof) =>
+      followLines(proof, inCopy(...compare, proof.split("#")[0] ?? "")),
+    );
+    if (cell) {
+      cell.proofs = found.map(({ proof }) => proof);
+    }
+    const changed = found.filter(({ isSame }) => !isSame);
+    if (changed.length === 0) {
+      same.add(row);
+      continue;
+    }
+    console.log(`  - ${row.feature}: ${cell?.text}`);
+    for (const { proof } of changed) {
+      console.log(`    ${linkTo(plugin, proof)}`);
+    }
   }
-  console.log("  Maybe added since, look at the commits below:");
-  for (const { feature } of missing) {
-    console.log(`  - ${feature}`);
+  console.log("  Maybe added since, because new lines hold the words:");
+  const code = inCopy(...compare, "*.ts", "*.json", ":!*test*", ":!*lock*");
+  const added = code.filter((line) => /^\+(?!\+\+)/.test(line));
+  for (const { feature, search, others } of rows) {
+    if (!search || others[id]?.text.startsWith("✅")) {
+      continue;
+    }
+    const words = new RegExp(search, "i");
+    const lines = added.filter((line) => words.test(line));
+    if (lines.length > 0) {
+      console.log(`  - ${feature}: ${others[id]?.text}`);
+      for (const line of lines.slice(0, 3)) {
+        console.log(`    ${line.slice(0, 100)}`);
+      }
+    }
   }
-  console.log("  Commits:");
-  for (const line of git("-C", copy, "log", "--format=%h %cs %s", range)) {
+  console.log(`  Nothing to read for the ${same.size} other rows.
+  Commits:`);
+  const range = `${commit}..${head}`;
+  for (const line of inCopy("log", "--format=%h %cs %s", range)) {
     console.log(`    ${line}`);
   }
 }
@@ -204,7 +319,7 @@ async function checkDirectory({ plugins, ignored }) {
 }
 
 if (import.meta.main) {
-  const [action] = process.argv.slice(2);
+  const [action, chosen] = process.argv.slice(2);
   if (action === "write") {
     const readme = readFileSync("README.md", "utf8");
     const [before, rest] = readme.split(MARKS[0] ?? "");
@@ -216,7 +331,7 @@ if (import.meta.main) {
       "\n\n",
     );
     writeFileSync("README.md", `${before}${table}${after}`);
-  } else if (action === "check") {
+  } else if (action === "check" || (action === "update" && chosen)) {
     /**
      * What was compared last time.
      *
@@ -226,14 +341,23 @@ if (import.meta.main) {
     const folder = mkdtempSync(join(tmpdir(), "compare-"));
     try {
       for (const plugin of comparison.plugins) {
-        checkPlugin(plugin, comparison.rows, folder);
+        if (action === "check" || plugin.id === chosen) {
+          checkPlugin(plugin, comparison.rows, folder);
+        }
       }
-      await checkDirectory(comparison);
+      if (action === "check") {
+        await checkDirectory(comparison);
+      } else {
+        const text = JSON.stringify(comparison, null, 2);
+        writeFileSync("docs/comparison.json", `${text}\n`);
+      }
     } finally {
       rmSync(folder, { recursive: true, force: true });
     }
   } else {
-    console.error("Usage: node tools/compare.mjs check|write");
+    console.error(
+      "Usage: node tools/compare.mjs check|write, or update <plugin>",
+    );
     process.exit(1);
   }
 }

@@ -200,7 +200,7 @@ an old vault to a brand new device.
 ---
 
 <details>
-<summary>Development: run, test and build the plugin</summary>
+<summary><h3>Development: run, test and build the plugin</h3></summary>
 
 [mise](https://mise.jdx.dev/) installs the tools and runs every task.
 
@@ -286,6 +286,243 @@ newer version may do more: tell us when a line is wrong.
 | Download large files on demand | ❌ | ❌ | ❌ | ✅ |
 | Publish notes | ❌ | ✅ | ✅ | ❌ |
 | Use from a terminal | ✅ while Obsidian runs | ❌ | ✅ without Obsidian | ❌ |
+
+<!--
+The code that proves each cell. Generated from docs/comparison.json.
+
+Where the notes are kept
+- PDS Sync: Private Space
+  https://github.com/moshyfawn/obsidian-pds-sync/blob/4e825dbb249f23d0ef0b68cad3ab62d0c77e1c27/src/remote/space.ts#L29-L44
+  https://github.com/moshyfawn/obsidian-pds-sync/blob/4e825dbb249f23d0ef0b68cad3ab62d0c77e1c27/src/remote/space.ts#L82-L98
+  https://github.com/moshyfawn/obsidian-pds-sync/blob/4e825dbb249f23d0ef0b68cad3ab62d0c77e1c27/src/remote/space.ts#L120-L122
+- ATProto Sync: Public repository, encrypted
+  https://github.com/thats-it-dev/atproto-sync/blob/1eecb8f2226b950de380fe755094f55a3f307e15/packages/core/src/atproto/pds-client.ts#L91
+  https://github.com/thats-it-dev/atproto-sync/blob/1eecb8f2226b950de380fe755094f55a3f307e15/packages/core/src/atproto/pds-client.ts#L104
+  https://github.com/thats-it-dev/atproto-sync/blob/1eecb8f2226b950de380fe755094f55a3f307e15/packages/core/src/atproto/pds-client.ts#L164
+- ATProto Spaces Sync: Private Space
+  https://github.com/nozamdavid/obsidian-atproto-space-sync/blob/0081fc9c5ea44d92d3fc55a146a1f13caf769ccd/src/atproto/spaceClient.ts#L38-L43
+  https://github.com/nozamdavid/obsidian-atproto-space-sync/blob/0081fc9c5ea44d92d3fc55a146a1f13caf769ccd/src/atproto/spaceClient.ts#L88-L93
+  https://github.com/nozamdavid/obsidian-atproto-space-sync/blob/0081fc9c5ea44d92d3fc55a146a1f13caf769ccd/src/atproto/spaceClient.ts#L181-L224
+
+End-to-end encryption
+- PDS Sync: ✅ on by default
+  https://github.com/moshyfawn/obsidian-pds-sync/blob/4e825dbb249f23d0ef0b68cad3ab62d0c77e1c27/src/ui/remoteVault.ts#L300-L305
+  https://github.com/moshyfawn/obsidian-pds-sync/blob/4e825dbb249f23d0ef0b68cad3ab62d0c77e1c27/src/ui/remoteVault.ts#L311-L319
+  https://github.com/moshyfawn/obsidian-pds-sync/blob/4e825dbb249f23d0ef0b68cad3ab62d0c77e1c27/src/ui/remoteVault.ts#L346-L357
+- ATProto Sync: ✅ always, except the published notes
+  https://github.com/thats-it-dev/atproto-sync/blob/1eecb8f2226b950de380fe755094f55a3f307e15/packages/obsidian/src/main.ts#L380-L383
+  https://github.com/thats-it-dev/atproto-sync/blob/1eecb8f2226b950de380fe755094f55a3f307e15/packages/obsidian/src/main.ts#L539-L558
+  https://github.com/thats-it-dev/atproto-sync/blob/1eecb8f2226b950de380fe755094f55a3f307e15/packages/core/src/sync/engine.ts#L430-L453
+- ATProto Spaces Sync: ✅ optional, off by default
+  https://github.com/nozamdavid/obsidian-atproto-space-sync/blob/0081fc9c5ea44d92d3fc55a146a1f13caf769ccd/src/types.ts#L308
+  https://github.com/nozamdavid/obsidian-atproto-space-sync/blob/0081fc9c5ea44d92d3fc55a146a1f13caf769ccd/src/atproto/e2ee.ts#L8
+  https://github.com/nozamdavid/obsidian-atproto-space-sync/blob/0081fc9c5ea44d92d3fc55a146a1f13caf769ccd/src/atproto/e2ee.ts#L53
+
+Names hidden from the server
+- PDS Sync: ✅ with the encryption
+  https://github.com/moshyfawn/obsidian-pds-sync/blob/4e825dbb249f23d0ef0b68cad3ab62d0c77e1c27/src/codec/envelope.ts#L36-L44
+  https://github.com/moshyfawn/obsidian-pds-sync/blob/4e825dbb249f23d0ef0b68cad3ab62d0c77e1c27/src/codec/encrypting.ts#L20-L29
+  https://github.com/moshyfawn/obsidian-pds-sync/blob/4e825dbb249f23d0ef0b68cad3ab62d0c77e1c27/src/engine/engine.ts#L786-L790
+- ATProto Sync: ✅ except the name of the vault
+  https://github.com/thats-it-dev/atproto-sync/blob/1eecb8f2226b950de380fe755094f55a3f307e15/packages/core/src/crypto/note.ts#L18-L29
+  https://github.com/thats-it-dev/atproto-sync/blob/1eecb8f2226b950de380fe755094f55a3f307e15/packages/obsidian/src/onboarding.ts#L41
+  https://github.com/thats-it-dev/atproto-sync/blob/1eecb8f2226b950de380fe755094f55a3f307e15/packages/obsidian/src/onboarding.ts#L70-L72
+- ATProto Spaces Sync: ✅ with the encryption
+  https://github.com/nozamdavid/obsidian-atproto-space-sync/blob/0081fc9c5ea44d92d3fc55a146a1f13caf769ccd/src/atproto/recordCodec.ts#L122-L198
+  https://github.com/nozamdavid/obsidian-atproto-space-sync/blob/0081fc9c5ea44d92d3fc55a146a1f13caf769ccd/src/sync/push.ts#L231-L236
+  https://github.com/nozamdavid/obsidian-atproto-space-sync/blob/0081fc9c5ea44d92d3fc55a146a1f13caf769ccd/src/sync/push.ts#L309-L314
+
+Recovery key (to find it in a new version: recovery.?key|backup.?key)
+- PDS Sync: ✅
+  https://github.com/moshyfawn/obsidian-pds-sync/blob/4e825dbb249f23d0ef0b68cad3ab62d0c77e1c27/src/codec/wraps.ts#L24-L48
+  https://github.com/moshyfawn/obsidian-pds-sync/blob/4e825dbb249f23d0ef0b68cad3ab62d0c77e1c27/src/codec/wraps.ts#L63-L69
+  https://github.com/moshyfawn/obsidian-pds-sync/blob/4e825dbb249f23d0ef0b68cad3ab62d0c77e1c27/src/ui/remoteVault.ts#L80-L89
+- ATProto Sync: ❌
+  https://github.com/thats-it-dev/atproto-sync/blob/1eecb8f2226b950de380fe755094f55a3f307e15/packages/obsidian/src/settings.ts#L61-L62
+  https://github.com/thats-it-dev/atproto-sync/blob/1eecb8f2226b950de380fe755094f55a3f307e15/packages/core/src/lexicon/types.ts#L56-L63
+- ATProto Spaces Sync: ❌
+  https://github.com/nozamdavid/obsidian-atproto-space-sync/blob/0081fc9c5ea44d92d3fc55a146a1f13caf769ccd/src/ui/settingsTab.ts#L457
+  https://github.com/nozamdavid/obsidian-atproto-space-sync/blob/0081fc9c5ea44d92d3fc55a146a1f13caf769ccd/src/atproto/e2ee.ts#L263-L313
+
+Change the passphrase (to find it in a new version: change.{0,12}pass|new.?pass|rewrap)
+- PDS Sync: ✅
+  https://github.com/moshyfawn/obsidian-pds-sync/blob/4e825dbb249f23d0ef0b68cad3ab62d0c77e1c27/src/ui/settingsTab.ts#L348-L353
+  https://github.com/moshyfawn/obsidian-pds-sync/blob/4e825dbb249f23d0ef0b68cad3ab62d0c77e1c27/src/ui/encryption.ts#L53-L66
+  https://github.com/moshyfawn/obsidian-pds-sync/blob/4e825dbb249f23d0ef0b68cad3ab62d0c77e1c27/src/codec/wraps.ts#L34-L40
+- ATProto Sync: ❌
+  https://github.com/thats-it-dev/atproto-sync/blob/1eecb8f2226b950de380fe755094f55a3f307e15/packages/obsidian/src/settings.ts#L232-L254
+  https://github.com/thats-it-dev/atproto-sync/blob/1eecb8f2226b950de380fe755094f55a3f307e15/packages/obsidian/src/settings.ts#L409-L444
+  https://github.com/thats-it-dev/atproto-sync/blob/1eecb8f2226b950de380fe755094f55a3f307e15/packages/core/src/crypto/keys.ts#L49-L64
+- ATProto Spaces Sync: ⚠️ by decrypting everything first
+  https://github.com/nozamdavid/obsidian-atproto-space-sync/blob/0081fc9c5ea44d92d3fc55a146a1f13caf769ccd/src/main.ts#L347-L362
+
+See and restore old versions (to find it in a new version: (note|file|version) history|(old|older|past|previous) version|restore.{0,10}version)
+- PDS Sync: ❌
+  https://github.com/moshyfawn/obsidian-pds-sync/blob/4e825dbb249f23d0ef0b68cad3ab62d0c77e1c27/src/main.ts#L116-L130
+  https://github.com/moshyfawn/obsidian-pds-sync/blob/4e825dbb249f23d0ef0b68cad3ab62d0c77e1c27/src/main.ts#L166-L178
+  https://github.com/moshyfawn/obsidian-pds-sync/blob/4e825dbb249f23d0ef0b68cad3ab62d0c77e1c27/src/ui/publishing.ts#L78
+- ATProto Sync: ❌
+  https://github.com/thats-it-dev/atproto-sync/blob/1eecb8f2226b950de380fe755094f55a3f307e15/packages/core/src/sync/engine.ts#L979-L1001
+  https://github.com/thats-it-dev/atproto-sync/blob/1eecb8f2226b950de380fe755094f55a3f307e15/packages/obsidian/src/main.ts#L187-L196
+- ATProto Spaces Sync: ❌
+  https://github.com/nozamdavid/obsidian-atproto-space-sync/blob/0081fc9c5ea44d92d3fc55a146a1f13caf769ccd/src/ui/modals.ts#L64
+  https://github.com/nozamdavid/obsidian-atproto-space-sync/blob/0081fc9c5ea44d92d3fc55a146a1f13caf769ccd/src/ui/modals.ts#L167
+  https://github.com/nozamdavid/obsidian-atproto-space-sync/blob/0081fc9c5ea44d92d3fc55a146a1f13caf769ccd/src/ui/modals.ts#L285
+
+Restore deleted files (to find it in a new version: undelete|restore.{0,12}(delet|file|folder)|recover.{0,12}(delet|file|folder))
+- PDS Sync: ❌
+  https://github.com/moshyfawn/obsidian-pds-sync/blob/4e825dbb249f23d0ef0b68cad3ab62d0c77e1c27/src/engine/engine.ts#L392
+  https://github.com/moshyfawn/obsidian-pds-sync/blob/4e825dbb249f23d0ef0b68cad3ab62d0c77e1c27/src/engine/engine.ts#L418-L423
+  https://github.com/moshyfawn/obsidian-pds-sync/blob/4e825dbb249f23d0ef0b68cad3ab62d0c77e1c27/src/engine/engine.ts#L598-L611
+- ATProto Sync: ❌
+  https://github.com/thats-it-dev/atproto-sync/blob/1eecb8f2226b950de380fe755094f55a3f307e15/packages/core/src/sync/engine.ts#L1090-L1118
+  https://github.com/thats-it-dev/atproto-sync/blob/1eecb8f2226b950de380fe755094f55a3f307e15/packages/obsidian/src/vault-adapter.ts#L118-L123
+  https://github.com/thats-it-dev/atproto-sync/blob/1eecb8f2226b950de380fe755094f55a3f307e15/packages/core/src/lexicon/types.ts#L65-L73
+- ATProto Spaces Sync: ⚠️ until the deletion is sent
+  https://github.com/nozamdavid/obsidian-atproto-space-sync/blob/0081fc9c5ea44d92d3fc55a146a1f13caf769ccd/src/ui/modals.ts#L122-L156
+  https://github.com/nozamdavid/obsidian-atproto-space-sync/blob/0081fc9c5ea44d92d3fc55a146a1f13caf769ccd/src/sync/pull.ts#L296-L312
+  https://github.com/nozamdavid/obsidian-atproto-space-sync/blob/0081fc9c5ea44d92d3fc55a146a1f13caf769ccd/src/sync/pull.ts#L425-L449
+
+Merge the changes of two devices
+- PDS Sync: ✅ Markdown
+  https://github.com/moshyfawn/obsidian-pds-sync/blob/4e825dbb249f23d0ef0b68cad3ab62d0c77e1c27/src/engine/merge.ts#L4-L12
+  https://github.com/moshyfawn/obsidian-pds-sync/blob/4e825dbb249f23d0ef0b68cad3ab62d0c77e1c27/src/engine/engine.ts#L475-L485
+  https://github.com/moshyfawn/obsidian-pds-sync/blob/4e825dbb249f23d0ef0b68cad3ab62d0c77e1c27/src/codec/codec.ts#L39-L49
+- ATProto Sync: ✅ Markdown
+  https://github.com/thats-it-dev/atproto-sync/blob/1eecb8f2226b950de380fe755094f55a3f307e15/packages/core/src/sync/merge.ts#L54-L85
+  https://github.com/thats-it-dev/atproto-sync/blob/1eecb8f2226b950de380fe755094f55a3f307e15/packages/core/src/sync/engine.ts#L316-L333
+  https://github.com/thats-it-dev/atproto-sync/blob/1eecb8f2226b950de380fe755094f55a3f307e15/packages/obsidian/src/vault-adapter.ts#L73
+- ATProto Spaces Sync: ✅ text files up to 64 KiB
+  https://github.com/nozamdavid/obsidian-atproto-space-sync/blob/0081fc9c5ea44d92d3fc55a146a1f13caf769ccd/src/sync/merge.ts#L145-L222
+  https://github.com/nozamdavid/obsidian-atproto-space-sync/blob/0081fc9c5ea44d92d3fc55a146a1f13caf769ccd/src/sync/pull.ts#L475-L511
+  https://github.com/nozamdavid/obsidian-atproto-space-sync/blob/0081fc9c5ea44d92d3fc55a146a1f13caf769ccd/src/atproto/recordCodec.ts#L57-L62
+
+Same line changed on two devices
+- PDS Sync: Both kept, one in a copy
+  https://github.com/moshyfawn/obsidian-pds-sync/blob/4e825dbb249f23d0ef0b68cad3ab62d0c77e1c27/src/engine/engine.ts#L473-L490
+  https://github.com/moshyfawn/obsidian-pds-sync/blob/4e825dbb249f23d0ef0b68cad3ab62d0c77e1c27/src/engine/engine.ts#L590-L593
+- ATProto Sync: Both kept, one in a copy on one device
+  https://github.com/thats-it-dev/atproto-sync/blob/1eecb8f2226b950de380fe755094f55a3f307e15/packages/core/src/sync/merge.ts#L71-L81
+  https://github.com/thats-it-dev/atproto-sync/blob/1eecb8f2226b950de380fe755094f55a3f307e15/packages/core/src/sync/engine.ts#L67-L68
+  https://github.com/thats-it-dev/atproto-sync/blob/1eecb8f2226b950de380fe755094f55a3f307e15/packages/core/src/sync/reconcile.ts#L204-L213
+- ATProto Spaces Sync: Both kept, one in a copy, or the side you set
+  https://github.com/nozamdavid/obsidian-atproto-space-sync/blob/0081fc9c5ea44d92d3fc55a146a1f13caf769ccd/src/types.ts#L300
+  https://github.com/nozamdavid/obsidian-atproto-space-sync/blob/0081fc9c5ea44d92d3fc55a146a1f13caf769ccd/src/sync/pull.ts#L513-L572
+  https://github.com/nozamdavid/obsidian-atproto-space-sync/blob/0081fc9c5ea44d92d3fc55a146a1f13caf769ccd/src/sync/operations.ts#L535-L552
+
+Compare the versions of a conflict (to find it in a new version: \bdiff(s|ing)?\b|compar(e|ison).{0,20}(version|conflict)|resolve.{0,3}conflict)
+- PDS Sync: ❌
+  https://github.com/moshyfawn/obsidian-pds-sync/blob/4e825dbb249f23d0ef0b68cad3ab62d0c77e1c27/src/ui/syncIssues.ts#L34-L63
+  https://github.com/moshyfawn/obsidian-pds-sync/blob/4e825dbb249f23d0ef0b68cad3ab62d0c77e1c27/src/ui/status.ts#L114-L120
+  https://github.com/moshyfawn/obsidian-pds-sync/blob/4e825dbb249f23d0ef0b68cad3ab62d0c77e1c27/src/ui/statusBar.ts#L97-L107
+- ATProto Sync: ❌
+  https://github.com/thats-it-dev/atproto-sync/blob/1eecb8f2226b950de380fe755094f55a3f307e15/packages/obsidian/src/settings.ts#L28
+  https://github.com/thats-it-dev/atproto-sync/blob/1eecb8f2226b950de380fe755094f55a3f307e15/packages/obsidian/src/setup-wizard.ts#L18
+- ATProto Spaces Sync: ❌
+  https://github.com/nozamdavid/obsidian-atproto-space-sync/blob/0081fc9c5ea44d92d3fc55a146a1f13caf769ccd/src/ui/settingsTab.ts#L893-L920
+
+Ask before many deletions (to find it in a new version: threshold|bulk|mass|confirm)
+- PDS Sync: ❌
+  https://github.com/moshyfawn/obsidian-pds-sync/blob/4e825dbb249f23d0ef0b68cad3ab62d0c77e1c27/src/engine/engine.ts#L206-L209
+  https://github.com/moshyfawn/obsidian-pds-sync/blob/4e825dbb249f23d0ef0b68cad3ab62d0c77e1c27/src/engine/engine.ts#L369-L370
+  https://github.com/moshyfawn/obsidian-pds-sync/blob/4e825dbb249f23d0ef0b68cad3ab62d0c77e1c27/src/engine/engine.ts#L385-L395
+- ATProto Sync: ❌
+  https://github.com/thats-it-dev/atproto-sync/blob/1eecb8f2226b950de380fe755094f55a3f307e15/packages/core/src/sync/engine.ts#L865-L909
+  https://github.com/thats-it-dev/atproto-sync/blob/1eecb8f2226b950de380fe755094f55a3f307e15/packages/core/src/sync/engine.ts#L1090-L1127
+  https://github.com/thats-it-dev/atproto-sync/blob/1eecb8f2226b950de380fe755094f55a3f307e15/packages/core/src/sync/reconcile.ts#L204-L231
+- ATProto Spaces Sync: ⚠️ only when you send by hand
+  https://github.com/nozamdavid/obsidian-atproto-space-sync/blob/0081fc9c5ea44d92d3fc55a146a1f13caf769ccd/src/sync/push.ts#L118-L127
+  https://github.com/nozamdavid/obsidian-atproto-space-sync/blob/0081fc9c5ea44d92d3fc55a146a1f13caf769ccd/src/main.ts#L627
+  https://github.com/nozamdavid/obsidian-atproto-space-sync/blob/0081fc9c5ea44d92d3fc55a146a1f13caf769ccd/src/sync/pull.ts#L319-L343
+
+Send edits made while Obsidian was closed (to find it in a new version: mtime|hash|offline)
+- PDS Sync: ✅
+  https://github.com/moshyfawn/obsidian-pds-sync/blob/4e825dbb249f23d0ef0b68cad3ab62d0c77e1c27/src/main.ts#L150-L162
+  https://github.com/moshyfawn/obsidian-pds-sync/blob/4e825dbb249f23d0ef0b68cad3ab62d0c77e1c27/src/autoSync.ts#L26-L30
+  https://github.com/moshyfawn/obsidian-pds-sync/blob/4e825dbb249f23d0ef0b68cad3ab62d0c77e1c27/src/engine/engine.ts#L52
+- ATProto Sync: ✅
+  https://github.com/thats-it-dev/atproto-sync/blob/1eecb8f2226b950de380fe755094f55a3f307e15/packages/obsidian/src/main.ts#L267-L285
+  https://github.com/thats-it-dev/atproto-sync/blob/1eecb8f2226b950de380fe755094f55a3f307e15/packages/obsidian/src/main.ts#L459-L466
+  https://github.com/thats-it-dev/atproto-sync/blob/1eecb8f2226b950de380fe755094f55a3f307e15/packages/obsidian/src/vault-adapter.ts#L70-L88
+- ATProto Spaces Sync: ❌ only after another edit
+  https://github.com/nozamdavid/obsidian-atproto-space-sync/blob/0081fc9c5ea44d92d3fc55a146a1f13caf769ccd/src/sync/operations.ts#L393-L406
+  https://github.com/nozamdavid/obsidian-atproto-space-sync/blob/0081fc9c5ea44d92d3fc55a146a1f13caf769ccd/src/sync/pull.ts#L463-L473
+  https://github.com/nozamdavid/obsidian-atproto-space-sync/blob/0081fc9c5ea44d92d3fc55a146a1f13caf769ccd/src/sync/helpers.ts#L150-L176
+
+Send deletions made while Obsidian was closed (to find it in a new version: offline|deletes)
+- PDS Sync: ✅
+  https://github.com/moshyfawn/obsidian-pds-sync/blob/4e825dbb249f23d0ef0b68cad3ab62d0c77e1c27/src/engine/engine.ts#L352-L363
+  https://github.com/moshyfawn/obsidian-pds-sync/blob/4e825dbb249f23d0ef0b68cad3ab62d0c77e1c27/src/engine/engine.ts#L378-L391
+  https://github.com/moshyfawn/obsidian-pds-sync/blob/4e825dbb249f23d0ef0b68cad3ab62d0c77e1c27/src/engine/engine.ts#L418-L423
+- ATProto Sync: ✅
+  https://github.com/thats-it-dev/atproto-sync/blob/1eecb8f2226b950de380fe755094f55a3f307e15/packages/core/src/sync/reconcile.ts#L194-L216
+  https://github.com/thats-it-dev/atproto-sync/blob/1eecb8f2226b950de380fe755094f55a3f307e15/packages/obsidian/src/auth-settings.ts#L3-L22
+  https://github.com/thats-it-dev/atproto-sync/blob/1eecb8f2226b950de380fe755094f55a3f307e15/packages/obsidian/src/main.ts#L267-L285
+- ATProto Spaces Sync: ⚠️ off by default
+  https://github.com/nozamdavid/obsidian-atproto-space-sync/blob/0081fc9c5ea44d92d3fc55a146a1f13caf769ccd/src/types.ts#L305
+  https://github.com/nozamdavid/obsidian-atproto-space-sync/blob/0081fc9c5ea44d92d3fc55a146a1f13caf769ccd/src/sync/operations.ts#L373-L391
+  https://github.com/nozamdavid/obsidian-atproto-space-sync/blob/0081fc9c5ea44d92d3fc55a146a1f13caf769ccd/src/ui/settingsTab.ts#L678-L690
+
+Exclude files or folders
+- PDS Sync: ✅
+  https://github.com/moshyfawn/obsidian-pds-sync/blob/4e825dbb249f23d0ef0b68cad3ab62d0c77e1c27/src/vault/rules.ts#L1-L58
+  https://github.com/moshyfawn/obsidian-pds-sync/blob/4e825dbb249f23d0ef0b68cad3ab62d0c77e1c27/src/ui/settingsTab.ts#L35-L39
+  https://github.com/moshyfawn/obsidian-pds-sync/blob/4e825dbb249f23d0ef0b68cad3ab62d0c77e1c27/src/ui/settingsTab.ts#L253-L323
+- ATProto Sync: ✅
+  https://github.com/thats-it-dev/atproto-sync/blob/1eecb8f2226b950de380fe755094f55a3f307e15/packages/obsidian/src/settings.ts#L278-L282
+  https://github.com/thats-it-dev/atproto-sync/blob/1eecb8f2226b950de380fe755094f55a3f307e15/packages/core/src/sync/ignore.ts#L3-L42
+  https://github.com/thats-it-dev/atproto-sync/blob/1eecb8f2226b950de380fe755094f55a3f307e15/packages/obsidian/src/vault-adapter.ts#L75
+- ATProto Spaces Sync: ✅
+  https://github.com/nozamdavid/obsidian-atproto-space-sync/blob/0081fc9c5ea44d92d3fc55a146a1f13caf769ccd/src/sync/operations.ts#L24-L98
+  https://github.com/nozamdavid/obsidian-atproto-space-sync/blob/0081fc9c5ea44d92d3fc55a146a1f13caf769ccd/src/sync/operations.ts#L159-L163
+  https://github.com/nozamdavid/obsidian-atproto-space-sync/blob/0081fc9c5ea44d92d3fc55a146a1f13caf769ccd/src/ui/settingsTab.ts#L749-L765
+
+Sync the settings of Obsidian (to find it in a new version: configDir|\.obsidian)
+- PDS Sync: ❌
+  https://github.com/moshyfawn/obsidian-pds-sync/blob/4e825dbb249f23d0ef0b68cad3ab62d0c77e1c27/src/vault/paths.ts#L1-L8
+  https://github.com/moshyfawn/obsidian-pds-sync/blob/4e825dbb249f23d0ef0b68cad3ab62d0c77e1c27/src/vault/obsidian.ts#L38-L40
+  https://github.com/moshyfawn/obsidian-pds-sync/blob/4e825dbb249f23d0ef0b68cad3ab62d0c77e1c27/src/vault/obsidian.ts#L118-L124
+- ATProto Sync: ❌
+  https://github.com/thats-it-dev/atproto-sync/blob/1eecb8f2226b950de380fe755094f55a3f307e15/packages/obsidian/src/vault-adapter.ts#L22-L28
+  https://github.com/thats-it-dev/atproto-sync/blob/1eecb8f2226b950de380fe755094f55a3f307e15/packages/cli/src/config.ts#L50
+- ATProto Spaces Sync: ⚠️ optional, only recent changes
+  https://github.com/nozamdavid/obsidian-atproto-space-sync/blob/0081fc9c5ea44d92d3fc55a146a1f13caf769ccd/src/sync/operations.ts#L5-L18
+  https://github.com/nozamdavid/obsidian-atproto-space-sync/blob/0081fc9c5ea44d92d3fc55a146a1f13caf769ccd/src/sync/operations.ts#L121-L157
+  https://github.com/nozamdavid/obsidian-atproto-space-sync/blob/0081fc9c5ea44d92d3fc55a146a1f13caf769ccd/src/sync/operations.ts#L573-L639
+
+Download large files on demand (to find it in a new version: on.?demand|lazy|placeholder|defer)
+- PDS Sync: ❌
+  https://github.com/moshyfawn/obsidian-pds-sync/blob/4e825dbb249f23d0ef0b68cad3ab62d0c77e1c27/src/engine/engine.ts#L211-L221
+  https://github.com/moshyfawn/obsidian-pds-sync/blob/4e825dbb249f23d0ef0b68cad3ab62d0c77e1c27/src/engine/engine.ts#L276-L287
+  https://github.com/moshyfawn/obsidian-pds-sync/blob/4e825dbb249f23d0ef0b68cad3ab62d0c77e1c27/src/engine/engine.ts#L590-L596
+- ATProto Sync: ❌
+  https://github.com/thats-it-dev/atproto-sync/blob/1eecb8f2226b950de380fe755094f55a3f307e15/packages/core/src/sync/engine.ts#L455-L473
+  https://github.com/thats-it-dev/atproto-sync/blob/1eecb8f2226b950de380fe755094f55a3f307e15/packages/core/src/sync/engine.ts#L1003-L1019
+- ATProto Spaces Sync: ✅
+  https://github.com/nozamdavid/obsidian-atproto-space-sync/blob/0081fc9c5ea44d92d3fc55a146a1f13caf769ccd/src/types.ts#L16
+  https://github.com/nozamdavid/obsidian-atproto-space-sync/blob/0081fc9c5ea44d92d3fc55a146a1f13caf769ccd/src/types.ts#L306-L307
+  https://github.com/nozamdavid/obsidian-atproto-space-sync/blob/0081fc9c5ea44d92d3fc55a146a1f13caf769ccd/src/sync/pull.ts#L420-L437
+
+Publish notes (to find it in a new version: publish|public)
+- PDS Sync: ✅
+  https://github.com/moshyfawn/obsidian-pds-sync/blob/4e825dbb249f23d0ef0b68cad3ab62d0c77e1c27/src/ui/publishing.ts#L46-L50
+  https://github.com/moshyfawn/obsidian-pds-sync/blob/4e825dbb249f23d0ef0b68cad3ab62d0c77e1c27/src/ui/publishing.ts#L72-L87
+  https://github.com/moshyfawn/obsidian-pds-sync/blob/4e825dbb249f23d0ef0b68cad3ab62d0c77e1c27/src/ui/publishing.ts#L107-L130
+- ATProto Sync: ✅
+  https://github.com/thats-it-dev/atproto-sync/blob/1eecb8f2226b950de380fe755094f55a3f307e15/packages/obsidian/src/publish.ts#L238-L259
+  https://github.com/thats-it-dev/atproto-sync/blob/1eecb8f2226b950de380fe755094f55a3f307e15/packages/core/src/sync/engine.ts#L430-L443
+  https://github.com/thats-it-dev/atproto-sync/blob/1eecb8f2226b950de380fe755094f55a3f307e15/packages/core/src/sync/engine.ts#L1171-L1181
+- ATProto Spaces Sync: ❌
+  https://github.com/nozamdavid/obsidian-atproto-space-sync/blob/0081fc9c5ea44d92d3fc55a146a1f13caf769ccd/src/main.ts#L167-L253
+
+Use from a terminal (to find it in a new version: \bcli\b|registerCli|terminal|"bin")
+- PDS Sync: ❌
+  https://github.com/moshyfawn/obsidian-pds-sync/blob/4e825dbb249f23d0ef0b68cad3ab62d0c77e1c27/src/main.ts#L116-L130
+- ATProto Sync: ✅ without Obsidian
+  https://github.com/thats-it-dev/atproto-sync/blob/1eecb8f2226b950de380fe755094f55a3f307e15/packages/cli/package.json#L4-L6
+- ATProto Spaces Sync: ❌
+  https://github.com/nozamdavid/obsidian-atproto-space-sync/blob/0081fc9c5ea44d92d3fc55a146a1f13caf769ccd/src/main.ts#L167-L253
+-->
 
 </details>
 

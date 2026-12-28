@@ -56,6 +56,10 @@ run = "node tools/demo/main.mjs"
 description = "Say what changed in the other AT Protocol plugins since the table of the README"
 run = "node tools/compare.mjs check"
 
+[tasks."compare:update"]
+description = "Note the last version of a plugin in docs/comparison.json, and where its proofs are now. Takes its identifier"
+run = "node tools/compare.mjs update"
+
 [tasks."compare:write"]
 description = "Put the table of docs/comparison.json in the README"
 run = ["node tools/compare.mjs write", "oxfmt README.md"]
