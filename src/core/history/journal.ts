@@ -42,6 +42,11 @@ export class Journal {
   private readonly paths = new Map<string, Set<string>>();
 
   /**
+   * The paths of the files, by their form in lower case.
+   */
+  private readonly likePaths = new Map<string, string[]>();
+
+  /**
    * The blob that holds each pack stored as a blob.
    */
   private readonly blobs = new Map<string, StoredBlob>();
@@ -81,6 +86,13 @@ export class Journal {
         had.add(change.file);
       } else {
         this.paths.set(change.path, new Set([change.file]));
+        const folded = change.path.toLowerCase();
+        const like = this.likePaths.get(folded);
+        if (like) {
+          like.push(change.path);
+        } else {
+          this.likePaths.set(folded, [change.path]);
+        }
       }
       if (change.hash !== undefined && change.deleted !== true) {
         const same = this.contents.get(change.hash);
@@ -130,6 +142,17 @@ export class Journal {
    */
   filesAt(path: string): string[] {
     return [...(this.paths.get(path) ?? [])];
+  }
+
+  /**
+   * Get the paths that a file had, and that differ from another one only by
+   * case.
+   *
+   * @param path The path to compare.
+   * @returns The paths, this one included when a file had it.
+   */
+  pathsLike(path: string): readonly string[] {
+    return this.likePaths.get(path.toLowerCase()) ?? [];
   }
 
   /**

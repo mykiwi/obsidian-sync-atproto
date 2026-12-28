@@ -2,7 +2,12 @@ import { beforeEach, describe, expect, test } from "vitest";
 import { Clock, Device, settle } from "../helpers/device.js";
 import { FakeServer } from "../helpers/fake-remote.js";
 import type { FakeVaultOptions } from "../helpers/fake-vault.js";
-import { problemsOf, storedValue, versionsOn } from "../helpers/journal.js";
+import {
+  problemsOf,
+  sharedPaths,
+  storedValue,
+  versionsOn,
+} from "../helpers/journal.js";
 import { textsOf } from "../helpers/scenes.js";
 import { seedKeyring } from "../helpers/seed.js";
 
@@ -178,6 +183,28 @@ describe("a path held by another synchronized file", () => {
       "n.md": "another note",
     });
     expect(await problemsOf(laptop)).toEqual({});
+  });
+
+  test("the same notes in two folders that differ by case are never deleted elsewhere", async () => {
+    await open({ ignoreCase: true });
+    const notes: Record<string, string> = {};
+    for (const name of ["a", "b", "c", "d", "e", "f"]) {
+      notes[`Notes/${name}.md`] = `template ${name}`;
+      notes[`notes/${name}.md`] = `template ${name}`;
+    }
+    for (const [path, text] of Object.entries(notes)) {
+      laptop.vault.put(path, text);
+    }
+    await laptop.sync();
+    const versions = await versionsOn(server);
+    await settle([phone, laptop]);
+    expect(phone.paths()).toHaveLength(6);
+    expect(Object.values(await problemsOf(phone))).toEqual(
+      Array.from({ length: 6 }, () => "case-clash"),
+    );
+    expect(await sharedPaths(phone)).toEqual([]);
+    expect(await versionsOn(server)).toEqual(versions);
+    expect(textsOf(laptop)).toEqual(notes);
   });
 
   test("two folders that differ by case give one note, and a problem for the other", async () => {

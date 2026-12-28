@@ -20,7 +20,7 @@ import type { SyncContext } from "./context.js";
 import { DiskWriter, refusalKey } from "./disk.js";
 import { DeletionGuard } from "./guard.js";
 import type { Unit } from "./plan.js";
-import { matchUntracked, Planner } from "./planner.js";
+import { matchLocal, Planner } from "./planner.js";
 import { ProblemList } from "./problems.js";
 import { receive } from "./receive.js";
 import { ignoredPath, scan } from "./scan.js";
@@ -351,7 +351,7 @@ export class SyncEngine {
       tooLarge: 0,
     };
     const known = new Set(index.keys());
-    for (const [path, match] of matchUntracked(context, found.untracked)) {
+    for (const [path, match] of await matchLocal(context, found.untracked)) {
       if (match.kind === "adopt") {
         known.add(match.file);
         preview[match.head ? "same" : "update"] += 1;
@@ -414,7 +414,8 @@ export class SyncEngine {
         count += 1;
       }
     }
-    for (const match of matchUntracked(context, untracked).values()) {
+    const matches = await matchLocal(context, untracked);
+    for (const match of matches.values()) {
       if (match.kind !== "adopt") {
         count += 1;
       }

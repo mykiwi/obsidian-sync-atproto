@@ -7,7 +7,7 @@ import type { HookPoint } from "../helpers/hook.js";
 import { Random } from "../helpers/random.js";
 import { seedKeyring } from "../helpers/seed.js";
 import { Actor } from "./actor.js";
-import { hashOf } from "./model.js";
+import { hashOf, tokensOf } from "./model.js";
 import {
   type Event,
   type Interrupt,
@@ -72,6 +72,7 @@ export class Simulation extends Users {
     await seedKeyring(this.server);
     for (const [at, spec] of this.scenario.devices.entries()) {
       this.model.looseCase ||= spec.ignoreCase;
+      this.model.isSkewed ||= spec.skew !== 0;
       const actor = new Actor(NAMES[at]!, spec.ignoreCase);
       const now = (): number => this.clock.now() + spec.skew;
       actor.device = await Device.start(this.server, this.clock, {
@@ -264,8 +265,25 @@ export class Simulation extends Users {
       }
     }
     if (outcome.kind === "done" && !again) {
-      actor.fresh.length = 0;
-      const held = actor.device.engine.state.get("held") ?? [];
+      const { state } = actor.device.engine;
+      // A file that could not be read was not seen to come back.
+      const unread = [...state.problems.values()].flatMap(({ code, path }) => {
+        const bytes =
+          code === "read-failed" && path !== undefined
+            ? actor.device.vault.bytes(path)
+            : null;
+        return bytes ? tokensOf(bytes) : [];
+      });
+      const fresh = actor.fresh.splice(0);
+      actor.fresh.push(...fresh.filter(({ token }) => unread.includes(token)));
+      actor.folders.clear();
+      const left = [...state.intents.values()].map(({ to }) => to);
+      for (const place of [...actor.announced]) {
+        if (!left.some((to) => to !== null && actor.place(to) === place)) {
+          actor.announced.delete(place);
+        }
+      }
+      const held = state.get("held") ?? [];
       for (const deletion of this.model.deletions) {
         if (
           deletion.device === actor.name &&
@@ -310,6 +328,7 @@ export class Simulation extends Users {
     for (const removal of actor.fresh.splice(0)) {
       removal.undone = false;
     }
+    actor.announced.clear();
     this.covered.add("forget");
     this.note(actor, "loses its local state");
     await actor.device.forget();
@@ -485,8 +504,10 @@ export class Simulation extends Users {
         !writing.started &&
         writing.before !== null &&
         half?.hash !== writing.before &&
-        // Nobody can tell a file cut at its start from one that was emptied.
-        (half === undefined || writing.before !== EMPTY)
+        // Nobody can tell a file cut at its start from one that was emptied,
+        // even when the app ended just before it touched the file.
+        ((half === undefined && !actor.announced.has(place)) ||
+          writing.before !== EMPTY)
       ) {
         this.model.replaced.add(writing.before);
       }
@@ -497,14 +518,16 @@ export class Simulation extends Users {
     } else if (when === "after") {
       if (bytes && hashOf(bytes) === writing.target) {
         actor.partial.delete(place);
+        actor.announced.delete(place);
       }
     }
   }
 
   /**
-   * Follow a file that was written just before the end of the app.
+   * Follow the files that the engine wrote, or was about to write, just before
+   * the end of the app.
    *
-   * The engine does not know that the write ended, and cannot tell what the
+   * The engine does not know how far the write went, and cannot tell what the
    * user does next from a modification of the previous content.
    *
    * @param actor The device.
@@ -512,11 +535,23 @@ export class Simulation extends Users {
    */
   private leaveUnrecorded(actor: Actor, at: string): void {
     const { writing } = actor;
-    if (writing && at === "after write") {
+    const bytes = writing && actor.device.vault.bytes(writing.path);
+    if (
+      writing &&
+      at === "after write" &&
+      // A write that failed on a full disk left its half, already followed.
+      bytes &&
+      hashOf(bytes) === writing.target
+    ) {
       actor.partial.set(actor.place(writing.path), {
         ...writing,
         hash: writing.target,
       });
+    }
+    for (const { kind, to } of actor.device.engine.state.intents.values()) {
+      if (kind === "create" || kind === "replace") {
+        actor.announced.add(actor.place(to!));
+      }
     }
   }
 
@@ -602,8 +637,10 @@ export class Simulation extends Users {
           this.actors.flatMap((actor) => this.problems(actor)).join("\n"),
         );
       }
-      // The problems are tried again after a growing delay.
-      this.clock.pass(3_700_000);
+      // The problems are tried again after a growing delay. What a scan cannot
+      // see is found once a day.
+      const isLong = round === 0 && this.model.isDisguised;
+      this.clock.pass(isLong ? 90_000_000 : 3_700_000);
       const writes = this.server.writes;
       let moved = false;
       for (const actor of this.actors) {

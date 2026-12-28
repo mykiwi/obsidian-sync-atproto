@@ -466,7 +466,7 @@ function checkDeletions(history: History, model: UserModel): Set<Version> {
   }
   for (const { device, path, file, base, excused: undone } of model.deletions) {
     const versions = history.get(file)!;
-    const from = versions.find(({ id }) => id === base)!;
+    const from = versions.find(({ commits }) => commits.includes(base))!;
     const contested = versions.some(
       (version) => version !== from && !from.ancestors.has(version),
     );
@@ -586,9 +586,14 @@ function checkReturns(
     for (const version of guilty) {
       const { id, change, parents } = version;
       const beaten = parents.some(({ hash }) => hash === null);
+      // A merge keeps what a user asked for on one of its sides.
+      const isRestored = parents.some(
+        (parent) => chosen.has(parent) && has(parent, token),
+      );
       demand(
         "returned-mark",
         chosen.has(version) ||
+          (change.origin === "merge" && isRestored) ||
           (change.origin === "merge" &&
             (change.conflicts !== undefined || beaten)),
         () =>

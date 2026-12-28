@@ -206,6 +206,18 @@ export class UserModel {
   looseCase = false;
 
   /**
+   * Indicates if a content took the place of another one with the same size and
+   * the same date: behind Obsidian, or when the date came from a device whose
+   * clock is ahead. Only the daily reading of every content sees it.
+   */
+  isDisguised = false;
+
+  /**
+   * Indicates if the clocks of the devices differ.
+   */
+  isSkewed = false;
+
+  /**
    * Every content seen, by hash.
    */
   readonly contents = new Map<string, Uint8Array>();

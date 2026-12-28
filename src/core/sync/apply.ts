@@ -385,6 +385,10 @@ export class Applier {
     let done = 0;
     for (const target of targets) {
       this.context.check();
+      if (!target.entry) {
+        // The files written before may have given another case to the folder.
+        target.to = await this.context.vault.localPath(target.node.state.path);
+      }
       const occupant = this.occupants.get(target.to!);
       if (occupant === undefined || occupant === target.file) {
         await this.reach(target);

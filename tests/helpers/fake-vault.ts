@@ -409,6 +409,16 @@ export class FakeVault implements VaultIO {
   }
 
   /**
+   * Get the modification time of a file.
+   *
+   * @param path The file to look at.
+   * @returns The time that the disk gives, or `null` when there is no such file.
+   */
+  dateOf(path: string): number | null {
+    return this.files.get(this.place(path))?.mtime ?? null;
+  }
+
+  /**
    * Get the content of a text file, its byte order mark included.
    *
    * @param path The file to read.

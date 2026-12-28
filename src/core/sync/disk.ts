@@ -10,7 +10,7 @@ import { MOVE_SUFFIX } from "../format/paths.js";
 import type { ContentReader } from "./contents.js";
 import type { SyncContext } from "./context.js";
 import type { ProblemList } from "./problems.js";
-import { safeDate } from "./scan.js";
+import { applyEvents, safeDate } from "./scan.js";
 
 /**
  * The number of times an operation may be cut before the file is frozen.
@@ -120,13 +120,17 @@ export class DiskWriter {
    */
   async resume(): Promise<Set<string>> {
     const busy = new Set<string>();
+    if (this.context.state.intents.size === 0) {
+      return busy;
+    }
+    // The user may have renamed a file that was left incomplete.
+    await applyEvents(this.context, { remember: true });
     // A temporary file may go back to its old path: the operations that were
     // waiting for that path are looked at before.
     const intents = [...this.context.state.intents.values()].sort(
       (a, b) => Number(a.temp !== undefined) - Number(b.temp !== undefined),
     );
-    for (const recorded of intents) {
-      const intent = await this.follow(recorded);
+    for (const intent of intents) {
       if (await this.resumeOne(intent)) {
         busy.add(intent.file);
         if (intent.replaces !== undefined) {
@@ -138,37 +142,6 @@ export class DiskWriter {
   }
 
   /**
-   * Follow a temporary file whose folder the user renamed.
-   *
-   * @param intent The recorded operation.
-   * @returns The operation to finish, which ends in the renamed folder.
-   */
-  private async follow(intent: Intent): Promise<Intent> {
-    const { state } = this.context;
-    let { temp } = intent;
-    if (temp === undefined) {
-      return intent;
-    }
-    for (const event of state.events.values()) {
-      if (
-        event.kind === "rename" &&
-        event.from === temp &&
-        event.to.endsWith(MOVE_SUFFIX)
-      ) {
-        temp = event.to;
-      }
-    }
-    if (temp === intent.temp) {
-      return intent;
-    }
-    const folder = temp.slice(0, temp.lastIndexOf("/") + 1);
-    const name = intent.to!.slice(intent.to!.lastIndexOf("/") + 1);
-    const next: Intent = { ...intent, temp, to: `${folder}${name}` };
-    await state.save([{ table: "intents", key: next.file, value: next }]);
-    return next;
-  }
-
-  /**
    * Finish one operation.
    *
    * @param intent The recorded operation.
@@ -176,6 +149,11 @@ export class DiskWriter {
    */
   private async resumeOne(intent: Intent): Promise<boolean> {
     const { state } = this.context;
+    if (intent.lost) {
+      // No rename explains it: the user deleted or replaced the file.
+      await this.abandon(intent);
+      return false;
+    }
     if (intent.kind === "delete") {
       const now = await this.hashAt(intent.from!);
       if (now === null) {
@@ -207,7 +185,14 @@ export class DiskWriter {
       await this.finish(intent, null);
       return false;
     }
-    if (now === null && intent.expected !== null) {
+    // A deleted file that the user renamed is not deleted anymore, and gives
+    // its place to nobody.
+    const isKept = intent.replaces !== undefined && now === intent.expected;
+    if (
+      now === null
+        ? intent.expected !== null || intent.renamed
+        : intent.renamed && isKept
+    ) {
       await this.abandon(intent);
       return false;
     }
@@ -398,6 +383,23 @@ export class DiskWriter {
   }
 
   /**
+   * Determine if the user gave a path of an operation to something else, or
+   * took it away, since the last scan.
+   *
+   * The content does not tell it: two files may have the same one.
+   *
+   * @param intent The operation.
+   * @returns Whether the index has to follow the names first.
+   */
+  private isOutdated({ from, to }: Intent): boolean {
+    return [...this.context.state.events.values()].some((event) =>
+      (event.kind === "delete" ? [event.path] : [event.from, event.to]).some(
+        (path) => path === from || path === to,
+      ),
+    );
+  }
+
+  /**
    * Run an operation: record it, do it, then move the index.
    *
    * @param intent The operation.
@@ -418,6 +420,11 @@ export class DiskWriter {
         }
         return false;
       }
+    }
+    if (this.isOutdated(intent)) {
+      // What is recorded stays so: the next cycle follows the names.
+      this.surprised = true;
+      return false;
     }
     const started = { ...intent, tries: intent.tries + 1 };
     await this.announce([started]);
@@ -448,7 +455,7 @@ export class DiskWriter {
     if (
       !result.done &&
       result.reason === "failed" &&
-      (await this.isLeftCut(writing, bytes))
+      (await this.hasLeft(writing, bytes))
     ) {
       // The operation stays recorded: what is on the disk is not a version of
       // the user, and the next cycle finishes it.
@@ -456,7 +463,7 @@ export class DiskWriter {
       this.report(writing, result.detail);
       return false;
     }
-    return this.check(writing, result);
+    return this.check(writing, result, true);
   }
 
   /**
@@ -485,26 +492,24 @@ export class DiskWriter {
   }
 
   /**
-   * Determine if a failed write left an incomplete file behind.
+   * Determine if a failed write left its content behind, whole or not.
    *
    * @param intent The operation.
    * @param target The content that it was writing.
-   * @returns Whether the disk has the beginning of the content, and not a
-   *   version of the file.
+   * @returns Whether the disk has the content or its beginning, and not the
+   *   version of before.
    */
-  private async isLeftCut(
-    intent: Intent,
-    target: Uint8Array,
-  ): Promise<boolean> {
+  private async hasLeft(intent: Intent, target: Uint8Array): Promise<boolean> {
     const { state, vault } = this.context;
     // The expected content may itself be what an earlier attempt left.
     const entry = state.index.get(intent.replaces ?? intent.file);
     try {
       const bytes = await vault.read(intent.to!);
+      const hash = bytes && (await contentHash(bytes));
       return (
         bytes !== null &&
-        (await contentHash(bytes)) !== entry?.hash &&
-        isCut(bytes, target)
+        hash !== entry?.hash &&
+        (hash === intent.hash || isCut(bytes, target))
       );
     } catch {
       return true;
@@ -533,11 +538,13 @@ export class DiskWriter {
    * @returns The move that remains, or `null` when the file did not move.
    */
   async setAside(intent: Intent): Promise<Intent | null> {
-    const result = await this.context.vault.move(
-      intent.from!,
-      intent.temp!,
-      intent.expected!,
-    );
+    const result: DiskResult = this.isOutdated(intent)
+      ? { done: false, reason: "changed" }
+      : await this.context.vault.move(
+          intent.from!,
+          intent.temp!,
+          intent.expected!,
+        );
     if (!result.done) {
       await this.check(intent, result);
       return null;
@@ -568,9 +575,14 @@ export class DiskWriter {
    *
    * @param intent The operation.
    * @param result What the vault answered.
+   * @param isWritten Whether a content was on its way to the disk.
    * @returns Whether the disk has the target state.
    */
-  private async check(intent: Intent, result: DiskResult): Promise<boolean> {
+  private async check(
+    intent: Intent,
+    result: DiskResult,
+    isWritten = false,
+  ): Promise<boolean> {
     if (result.done) {
       this.applied += 1;
       await this.finish(intent, result.stat);
@@ -594,6 +606,13 @@ export class DiskWriter {
       this.block(intent.file, intent.to, "A folder has this path.");
     } else {
       this.surprised = true;
+      if (isWritten) {
+        // The user may have renamed the file in the middle of the writing. Its
+        // content is then the beginning of a version, under another name.
+        const tries = intent.tries - 1;
+        await this.announce([{ ...intent, tries, lost: true }]);
+        return false;
+      }
     }
     if (intent.temp === undefined || intent.from !== intent.temp) {
       await this.abandon(intent);
@@ -646,6 +665,9 @@ export class DiskWriter {
         hash: intent.hash,
         size: stat?.size ?? node.versions[0]!.change.size ?? 0,
         mtime: stat ? safeDate(this.context, stat) : -1,
+        ...(intent.renamed && node.state.path !== intent.to!.normalize("NFC")
+          ? { renamed: true }
+          : {}),
       };
     }
     const writes: LocalWrite[] = [

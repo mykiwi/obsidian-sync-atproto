@@ -1,7 +1,10 @@
 import type {
+  DiskEvent,
   FileStat,
   IndexEntry,
+  Intent,
   LocalWrite,
+  PendingBatch,
   VaultFile,
 } from "../contracts.js";
 import { contentHash } from "../format/commit.js";
@@ -166,23 +169,114 @@ export async function readDisk(
 }
 
 /**
- * Apply the renames and deletions seen in Obsidian to the index.
+ * Get the path where an unfinished operation left its file.
+ *
+ * @param intent The recorded operation.
+ * @returns The temporary path, the path of a content that may be incomplete,
+ *   or `null` when the index says enough.
+ */
+function placeOf({ kind, temp, to }: Intent): string | null {
+  return temp ?? (kind === "create" || kind === "replace" ? to : null);
+}
+
+/**
+ * Follow the file of an unfinished operation that the user renamed.
+ *
+ * @param intent The recorded operation.
+ * @param to The new path of its file.
+ * @returns The operation to finish there, or `null` when the user gave a real
+ *   name to a temporary file.
+ */
+function follow(intent: Intent, to: string): Intent | null {
+  const { lost: _, ...rest } = intent;
+  if (intent.temp === undefined) {
+    const from = intent.from === null ? null : to;
+    return { ...rest, from, to, renamed: true };
+  }
+  if (!to.endsWith(MOVE_SUFFIX)) {
+    return null;
+  }
+  // The folder has another name: the operation ends in it.
+  const folder = to.slice(0, to.lastIndexOf("/") + 1);
+  const name = intent.to!.slice(intent.to!.lastIndexOf("/") + 1);
+  return { ...rest, temp: to, to: `${folder}${name}`, renamed: true };
+}
+
+/**
+ * Follow the files of a batch whose arrival is not known.
+ *
+ * Its entries replace the ones of the index once it arrived: they have to know
+ * what the user did since.
+ *
+ * @param batch What was sent without an answer.
+ * @param events What the user did since, in order.
+ * @returns The batch to record, or `null` when none of its files is concerned.
+ */
+function followPending(
+  batch: PendingBatch,
+  events: Iterable<DiskEvent>,
+): PendingBatch | null {
+  const items = [...batch.items];
+  let isChanged = false;
+  for (const event of events) {
+    const path = event.kind === "delete" ? event.path : event.from;
+    const at = items.findIndex(({ entry }) => entry?.localPath === path);
+    const item = items[at];
+    if (!item?.entry) {
+      continue;
+    }
+    isChanged = true;
+    const { absent: _, ...entry } = item.entry;
+    items[at] = {
+      ...item,
+      entry:
+        event.kind === "delete"
+          ? { ...entry, absent: true }
+          : { ...entry, localPath: event.to, renamed: true },
+    };
+  }
+  return isChanged ? { ...batch, items } : null;
+}
+
+/**
+ * Apply the renames and deletions seen in Obsidian to the index, to the
+ * operations that are not finished, and to the batch that did not arrive.
+ *
+ * They have to move together: the half of a version would otherwise pass for a
+ * modification of the user as soon as it has another name.
  *
  * @param context The context of the cycle.
+ * @param options What to do with the deletions.
+ * @param options.remember Whether the index keeps them for a later scan.
  * @returns The files that an event deleted.
  */
-async function applyEvents(context: SyncContext): Promise<Set<string>> {
+export async function applyEvents(
+  context: SyncContext,
+  { remember = false } = {},
+): Promise<Set<string>> {
   const { state } = context;
   const deleted = new Set<string>();
+  if (state.events.size === 0) {
+    return deleted;
+  }
   const byPath = new Map<string, IndexEntry>();
   for (const entry of state.index.values()) {
     byPath.set(entry.localPath, entry);
   }
+  const started = new Map<string, Intent>();
+  for (const intent of state.intents.values()) {
+    const place = placeOf(intent);
+    if (place !== null) {
+      started.set(place, intent);
+    }
+  }
   const moved = new Map<string, IndexEntry>();
+  const followed = new Map<string, Intent>();
   const writes: LocalWrite[] = [];
   for (const [key, event] of state.events) {
     writes.push({ table: "events", key, value: undefined });
     if (event.kind === "delete") {
+      started.delete(event.path);
       const entry = byPath.get(event.path);
       if (entry && !entry.frozen) {
         deleted.add(entry.file);
@@ -190,6 +284,18 @@ async function applyEvents(context: SyncContext): Promise<Set<string>> {
       continue;
     }
     const entry = byPath.get(event.from);
+    const intent = started.get(event.from);
+    if (
+      intent &&
+      (!entry || entry.file === intent.file || entry.file === intent.replaces)
+    ) {
+      started.delete(event.from);
+      const next = follow(intent, event.to);
+      if (next) {
+        started.set(event.to, next);
+        followed.set(next.file, next);
+      }
+    }
     if (entry) {
       // The event is forgotten below: a later scan has to know of it too.
       const next = { ...entry, localPath: event.to, renamed: true as const };
@@ -197,10 +303,31 @@ async function applyEvents(context: SyncContext): Promise<Set<string>> {
       byPath.set(event.to, next);
       moved.set(entry.file, next);
       deleted.delete(entry.file);
+      continue;
     }
+    // The last scan may have found the file at its new path before it heard of
+    // the rename. The new case of a folder is only sent when it did.
+    const found = byPath.get(event.to);
+    if (found && found.path !== found.localPath.normalize("NFC")) {
+      const next = { ...found, renamed: true as const };
+      byPath.set(event.to, next);
+      moved.set(found.file, next);
+    }
+  }
+  for (const file of remember ? deleted : []) {
+    const entry = moved.get(file) ?? state.index.get(file)!;
+    moved.set(file, { ...entry, absent: true });
   }
   for (const [key, value] of moved) {
     writes.push({ table: "index", key, value });
+  }
+  for (const [key, value] of followed) {
+    writes.push({ table: "intents", key, value });
+  }
+  const pending = state.get("pending");
+  const next = pending && followPending(pending, state.events.values());
+  if (next) {
+    writes.push(setMeta("pending", next));
   }
   await state.save(writes);
   return deleted;
@@ -223,7 +350,7 @@ export async function scan(context: SyncContext): Promise<Scan> {
     if (intent.temp !== undefined) {
       temporary.add(intent.temp);
     }
-    if (intent.kind === "create") {
+    if (intent.kind === "create" && !intent.lost) {
       // What is there is the beginning of a file, not a file of the user.
       temporary.add(intent.to!);
     }

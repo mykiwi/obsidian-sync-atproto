@@ -77,6 +77,18 @@ export class Actor {
   readonly partial = new Map<string, Writing & { hash: string }>();
 
   /**
+   * The places of the writes that were recorded when the app ended, whether they
+   * had started or not.
+   */
+  readonly announced = new Set<string>();
+
+  /**
+   * The names that the shared folder lost behind Obsidian, until a quiet cycle
+   * sees the last one.
+   */
+  readonly folders = new Set<string>();
+
+  /**
    * The marks taken away by each deletion, by file of the trash.
    */
   readonly binned = new Map<object, Removal[]>();

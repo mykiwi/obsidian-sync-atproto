@@ -645,6 +645,18 @@ export interface Intent {
    * The number of times the operation was started.
    */
   tries: number;
+
+  /**
+   * Indicates if the user renamed the file, or one of its folders, since the
+   * operation was recorded: its paths are the new ones.
+   */
+  renamed?: true;
+
+  /**
+   * Indicates if the file was not there anymore once it was written. Only a
+   * rename that is heard of later tells where its content went.
+   */
+  lost?: true;
 }
 
 /**

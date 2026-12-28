@@ -179,8 +179,30 @@ export class Users {
       const kept = model.marks(next);
       model.spoil(actor.name, half.before, kept);
       model.spoil(actor.name, half.target, kept);
+      // What the user took for the note of before was this on the disk.
+      model.leave(actor.name, model.know(vault.bytes(path)!));
     }
     return model.change(actor.name, before, next, inserted);
+  }
+
+  /**
+   * Note a new content that nothing distinguishes from the one that the engine
+   * knows, as long as it is not read.
+   *
+   * @param actor The device.
+   * @param path The path that has the content now.
+   */
+  private compareSigns(actor: Actor, path: string): void {
+    const { vault, engine } = actor.device;
+    const bytes = vault.bytes(path)!;
+    const known = [...engine.state.index.values()].find(
+      ({ localPath }) => localPath === path,
+    );
+    this.model.isDisguised ||=
+      known !== undefined &&
+      known.hash !== this.model.know(bytes) &&
+      known.size === bytes.length &&
+      known.mtime === vault.dateOf(path);
   }
 
   /**
@@ -207,6 +229,9 @@ export class Users {
       const isNew = vault.bytes(path) === null;
       const removed = this.changing(actor, path, bytes, inserted);
       vault.put(path, bytes);
+      if (this.model.isSkewed) {
+        this.compareSigns(actor, path);
+      }
       const hash = this.model.know(bytes);
       this.model.appear(actor.name, path, hash);
       if (isNew) {
@@ -458,6 +483,13 @@ export class Users {
         actor.partial.set(actor.place(to) + place.slice(old.length), partial);
       }
     }
+    for (const place of [...actor.announced]) {
+      const old = actor.place(from);
+      if (place === old || place.startsWith(`${old}/`)) {
+        actor.announced.delete(place);
+        actor.announced.add(actor.place(to) + place.slice(old.length));
+      }
+    }
     if (bytes) {
       const hash = this.model.know(bytes);
       this.model.appear(actor.name, to, hash);
@@ -467,6 +499,7 @@ export class Users {
     if (silent && bytes) {
       // Without an event, this may be seen as a deletion and a creation.
       this.model.leave(actor.name, this.model.know(bytes));
+      this.compareSigns(actor, to);
       if (half) {
         this.model.spoil(actor.name, half.before, []);
         this.model.spoil(actor.name, half.target, []);
@@ -496,8 +529,18 @@ export class Users {
     const inside = paths
       .filter((path) => path.startsWith(`${from}/`))
       .map((path) => actor.device.vault.bytes(path)!);
-    if (this.rename(actor, from, target, false) && silent) {
-      this.model.looseCase ||= from.toLowerCase() === target.toLowerCase();
+    if (!this.rename(actor, from, target, false)) {
+      return;
+    }
+    if (silent) {
+      actor.folders.add(from);
+    }
+    // Whatever name it had in between, a folder that comes back with another
+    // case is the same one for a device that did not see each step.
+    this.model.looseCase ||= [...actor.folders].some(
+      (name) => name !== target && name.toLowerCase() === target.toLowerCase(),
+    );
+    if (silent) {
       for (const bytes of inside) {
         this.model.leave(actor.name, this.model.know(bytes));
       }

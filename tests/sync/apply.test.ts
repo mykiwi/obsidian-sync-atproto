@@ -941,6 +941,70 @@ describe("a write that was cut twice", () => {
   }
 });
 
+describe("a cut write that something else follows", () => {
+  test("a note cut twice still says so once it has a newer version", async () => {
+    await begin({ "a.md": BASE, "k.md": "K" });
+    laptop.vault.put("a.md", BASE.replace("first", "laptop"));
+    await laptop.sync();
+    const place = { side: "vault", method: "write", when: "during" } as const;
+    expect(await killAt(phone, place)).toBe(true);
+    laptop.vault.put("a.md", BASE.replace("first", "laptop again"));
+    await laptop.sync();
+    expect(await killAt(phone, place)).toBe(true);
+    await phone.sync();
+    expect(await problemsOf(phone)).toEqual({ "a.md": "write-interrupted" });
+    await phone.engine.retry();
+    await settle([phone, laptop]);
+    expect(phone.vault.text("a.md")).toBe(
+      BASE.replace("first", "laptop again"),
+    );
+    expect(await problemsOf(phone)).toEqual({});
+    await expectAgreement();
+  });
+
+  for (const existing of [false, true]) {
+    test(`a ${existing ? "known" : "new"} note cut twice still says so once it is deleted elsewhere`, async () => {
+      await begin({ "k.md": "K", ...(existing ? { "a.md": BASE } : {}) });
+      laptop.vault.put("a.md", BASE.replace("first", "laptop"));
+      await laptop.sync();
+      const place = { side: "vault", method: "write", when: "during" } as const;
+      expect(await killAt(phone, place)).toBe(true);
+      expect(await killAt(phone, place)).toBe(true);
+      laptop.vault.delete("a.md");
+      await laptop.sync();
+      await phone.sync();
+      expect(await problemsOf(phone)).toEqual({ "a.md": "write-interrupted" });
+      await phone.engine.retry();
+      await settle([phone, laptop]);
+      expect(textsOf(phone)).toEqual({ "k.md": "K" });
+      expect(await problemsOf(phone)).toEqual({});
+      await expectAgreement();
+    });
+  }
+
+  for (const text of ["", "whole"]) {
+    test(`a new ${text === "" ? "empty " : ""}note that the disk took and refused does not survive its deletion`, async () => {
+      await begin({ "k.md": "K" });
+      laptop.vault.put("a.md", text);
+      await laptop.sync();
+      const { vault } = phone;
+      const write = vault.write.bind(vault);
+      vault.write = async (...args) => {
+        await write(...args);
+        return { done: false, reason: "failed", detail: "Not seen yet." };
+      };
+      await phone.cycle();
+      vault.write = write;
+      expect(phone.vault.text("a.md")).toBe(text);
+      laptop.vault.delete("a.md");
+      await laptop.sync();
+      await settle([phone, laptop]);
+      expect(textsOf(phone)).toEqual({ "k.md": "K" });
+      await expectAgreement();
+    });
+  }
+});
+
 describe("what reaches the server before the disk changes", () => {
   test("the local version is on the server before a merge is written", async () => {
     await begin({ "a.md": BASE });

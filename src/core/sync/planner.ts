@@ -97,6 +97,68 @@ export function versionPath(
 }
 
 /**
+ * Find the path that the journal gives to each untracked file, when a folder
+ * of this disk has another case.
+ *
+ * A disk without case has one folder for both, and the index remembers it. A
+ * device that lost its index would send every file of this folder again.
+ *
+ * @param context The context of the cycle.
+ * @param files The untracked files, by path.
+ * @returns The paths of the journal, by path on this disk, without the files
+ *   that have the same one.
+ */
+async function findPlaces(
+  { state: { index, journal }, vault }: SyncContext,
+  files: ReadonlyMap<string, DiskFile>,
+): Promise<Map<string, string>> {
+  const nameOf = (path: string): string =>
+    path.slice(path.lastIndexOf("/") + 1);
+  // A path without a live file only counts when no other one has any.
+  const rank = (path: string): number => {
+    const free = journal.filesAt(path).filter((file) => !index.has(file));
+    const isLive = free.some((file) =>
+      journal
+        .graph(file)!
+        .groups()
+        .some(({ state }) => state.path === path && state.hash !== null),
+    );
+    return isLive ? 2 : free.length > 0 ? 1 : 0;
+  };
+  const places = new Map<string, string>();
+  for (const localPath of files.keys()) {
+    const path = localPath.normalize("NFC");
+    let best = rank(path);
+    for (const other of journal.pathsLike(path)) {
+      if (
+        other !== path &&
+        nameOf(other) === nameOf(path) &&
+        rank(other) > best &&
+        (await vault.localPath(other)).normalize("NFC") === path
+      ) {
+        best = rank(other);
+        places.set(localPath, other);
+      }
+    }
+  }
+  return places;
+}
+
+/**
+ * Find what each untracked file is, on a disk that may ignore case.
+ *
+ * @param context The context of the cycle.
+ * @param files The untracked files, by path.
+ * @returns What to do with each one, by path.
+ */
+export async function matchLocal(
+  context: SyncContext,
+  files: ReadonlyMap<string, DiskFile>,
+): Promise<Map<string, Match>> {
+  return matchUntracked(context, files, await findPlaces(context, files));
+}
+
+/**
  * Find what each untracked file is.
  *
  * During a rebuild, an old version only says that the device is late when the
@@ -105,12 +167,16 @@ export function versionPath(
  *
  * @param context The context of the cycle.
  * @param files The untracked files, by path.
+ * @param places The paths that the journal gives to them, when they differ.
  * @returns What to do with each one, by path.
  */
 export function matchUntracked(
   context: SyncContext,
   files: ReadonlyMap<string, DiskFile>,
+  places: ReadonlyMap<string, string> = new Map(),
 ): Map<string, Match> {
+  const pathOf = (localPath: string): string =>
+    places.get(localPath) ?? localPath.normalize("NFC");
   const { state } = context;
   const { journal } = state;
   const rebuilding = state.get("firstDone") !== true;
@@ -122,7 +188,7 @@ export function matchUntracked(
 
   // The files that are at their last version choose first.
   for (const localPath of paths) {
-    const path = localPath.normalize("NFC");
+    const path = pathOf(localPath);
     const { hash } = files.get(localPath)!;
     for (const { file } of journal.versionsWith(hash)) {
       if (claimed.has(file)) {
@@ -148,7 +214,7 @@ export function matchUntracked(
     if (matches.has(localPath)) {
       continue;
     }
-    const path = localPath.normalize("NFC");
+    const path = pathOf(localPath);
     const { hash } = files.get(localPath)!;
     if (rebuilding && (!listed || initial.has(localPath))) {
       const old = journal
@@ -373,7 +439,12 @@ export class Planner {
     const { state, settings, vault } = this.context;
     const graph = state.journal.graph(file)!;
     const head = lastOf(graph.groups()[graph.groups().length - 1]!);
-    if (!entry && graph.groups().every((group) => group.state.hash === null)) {
+    if (
+      !entry &&
+      // The half of a new file may still be on the disk.
+      !this.busy.has(file) &&
+      graph.groups().every((group) => group.state.hash === null)
+    ) {
       return null;
     }
     const found = this.scan.tracked.get(file);
@@ -388,7 +459,11 @@ export class Planner {
     };
 
     if (this.busy.has(file)) {
-      const refusal = state.refusals.get(refusalKey(file, head.state.hash));
+      // The version that could not be written may not be the last one anymore.
+      const writing = state.intents.get(file)?.hash ?? head.state.hash;
+      const refusal =
+        state.refusals.get(refusalKey(file, writing)) ??
+        state.refusals.get(refusalKey(file, head.state.hash));
       return refusal ? report(refusal.code, refusal.detail) : "waiting";
     }
     if (found?.kind === "excluded") {
@@ -496,7 +571,7 @@ export class Planner {
   private async adoptUntracked(): Promise<void> {
     const { state } = this.context;
     const writes: LocalWrite[] = [];
-    for (const [localPath, match] of matchUntracked(
+    for (const [localPath, match] of await matchLocal(
       this.context,
       this.scan.untracked,
     )) {
@@ -746,7 +821,7 @@ export class Planner {
       }
     }
     await state.save(adopted);
-    this.planUntracked(keys, units, graphs, naming);
+    await this.planUntracked(keys, units, graphs, naming);
     await this.planRequests(keys, units, graphs);
     await this.planMerges(units, graphs, naming);
     this.planCollisions(units, graphs, naming);
@@ -763,15 +838,15 @@ export class Planner {
    * @param graphs The histories with the planned versions, to complete.
    * @param naming The names of the copies.
    */
-  private planUntracked(
+  private async planUntracked(
     keys: ReservedKeys,
     units: Map<string, Unit>,
     graphs: Map<string, FileGraph>,
     naming: CopyNaming,
-  ): void {
+  ): Promise<void> {
     const { state, settings, device, now } = this.context;
     const { journal } = state;
-    for (const [localPath, match] of matchUntracked(
+    for (const [localPath, match] of await matchLocal(
       this.context,
       this.scan.untracked,
     )) {
@@ -812,8 +887,11 @@ export class Planner {
         if (this.skipped.has(match.file)) {
           continue;
         }
+        const heads = journal.graph(match.file)!.heads();
         draft.file = match.file;
-        draft.parents = parentsOf(journal.graph(match.file)!.heads());
+        draft.parents = parentsOf(heads);
+        // The folder may have another case on this disk.
+        draft.path = heads[heads.length - 1]!.state.path;
         draft.origin = "restore";
       } else if (match.kind === "keep-both") {
         if (this.skipped.has(match.other)) {
