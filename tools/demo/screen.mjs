@@ -348,7 +348,7 @@ return (box.x+box.width/2)*zoom+" "+(box.y+box.height/2)*zoom`);
   async command(name) {
     await this.press("Control+p");
     await sleep(500);
-    await this.type(`AT Protocol: ${name}`, 45);
+    await this.type(`Sync AT Protocol: ${name}`, 45);
     await sleep(700);
     await this.press("Enter");
     await sleep(1500);

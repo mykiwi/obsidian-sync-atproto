@@ -112,7 +112,7 @@ export async function playStory(set, folder) {
   };
 
   video = "setup";
-  scene("A vault, with the AT Protocol plugin", ["desktop"], {
+  scene("A vault, with the plugin Sync AT Protocol", ["desktop"], {
     intro: { caption: "Your notes, in Obsidian", speed: 1 },
   });
   await desktop.openNote("To buy");

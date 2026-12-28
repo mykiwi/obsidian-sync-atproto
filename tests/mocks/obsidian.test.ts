@@ -102,7 +102,7 @@ describe("a simulated app", () => {
     plugin.registerView("status", (leaf) => new StatusView(leaf));
 
     expect(app.commands.get("atproto:sync-now")?.name).toBe(
-      "AT Protocol: Sync now",
+      "Sync AT Protocol: Sync now",
     );
     expect(app.runCommand("atproto:sync-now")).toBe(true);
     expect(app.runCommand("atproto:unlock")).toBe(false);

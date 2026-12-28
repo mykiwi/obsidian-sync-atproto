@@ -1204,7 +1204,7 @@ export class App implements AppModel {
         : error instanceof RemoteError
           ? `The server refused a request (${error.code}).`
           : `Unexpected error (${error instanceof Error ? error.name : "unknown"}).`;
-    console.error("AT Protocol sync:", this.failure);
+    console.error("Sync AT Protocol:", this.failure);
     this.emit();
   }
 

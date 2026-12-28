@@ -363,7 +363,7 @@ export interface PluginManifest {
  */
 export const TEST_MANIFEST: PluginManifest = {
   id: "atproto",
-  name: "AT Protocol",
+  name: "Sync AT Protocol",
   version: "0.0.0",
   dir: ".obsidian/plugins/atproto",
 };

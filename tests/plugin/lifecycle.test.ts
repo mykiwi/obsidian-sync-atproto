@@ -130,16 +130,17 @@ describe("the start", () => {
         [...app.commands.values()].map(({ id, name }) => [id, name]),
       ),
     ).toEqual({
-      "atproto:set-up": "AT Protocol: Set up sync",
-      "atproto:sync-now": "AT Protocol: Sync now",
-      "atproto:unlock": "AT Protocol: Unlock this device",
-      "atproto:show-status": "AT Protocol: Show sync status",
+      "atproto:set-up": "Sync AT Protocol: Set up sync",
+      "atproto:sync-now": "Sync AT Protocol: Sync now",
+      "atproto:unlock": "Sync AT Protocol: Unlock this device",
+      "atproto:show-status": "Sync AT Protocol: Show sync status",
       "atproto:show-file-history":
-        "AT Protocol: Show history of the current file",
-      "atproto:show-vault-history": "AT Protocol: Show vault history",
-      "atproto:show-conflicts": "AT Protocol: Show conflicts",
-      "atproto:restore-deleted-files": "AT Protocol: Restore deleted files",
-      "atproto:sign-in": "AT Protocol: Sign in again",
+        "Sync AT Protocol: Show history of the current file",
+      "atproto:show-vault-history": "Sync AT Protocol: Show vault history",
+      "atproto:show-conflicts": "Sync AT Protocol: Show conflicts",
+      "atproto:restore-deleted-files":
+        "Sync AT Protocol: Restore deleted files",
+      "atproto:sign-in": "Sync AT Protocol: Sign in again",
     });
     expect([...app.cliCommands.keys()]).toEqual([
       "atproto",
