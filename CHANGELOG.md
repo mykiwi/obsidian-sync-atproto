@@ -9,7 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Three-way merge of texts, which gives the same result on every device.
+- Three-way merge of texts, which gives the same result on every device. A
+  conflict covers only the lines that both devices changed, even inside a list.
 - Encryption of everything that leaves the device, with a key that a
   passphrase or a generated recovery key opens.
 - The format of a vault on the server, described in `docs/format.md` with

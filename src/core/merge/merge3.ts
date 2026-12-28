@@ -292,7 +292,8 @@ export interface Conflict {
 
 export interface MergeResult {
   /**
-   * Never holds conflict markers. In a conflict region it holds the lines of `second`.
+   * Never holds conflict markers. In a conflict region it holds the lines of
+   * `second`, or those of `first` where `takeFirst` says so.
    */
   text: string;
   clean: boolean;
@@ -306,6 +307,11 @@ export interface MergeOptions {
    * If the two sides pass this check and the merged text does not, the whole file is a conflict.
    */
   validate?: (text: string) => boolean;
+
+  /**
+   * Tells the conflicts where the lines of `first` stay. Its `out` is not known yet.
+   */
+  takeFirst?: (conflict: Omit<Conflict, "out">) => boolean;
   budget?: number;
 
   /**
@@ -427,6 +433,44 @@ function mergeTokens(
 }
 
 /**
+ * The words of a line, without the marks of a list, of a box or of a title.
+ */
+const wordsOf = (line: string): string[] =>
+  tokenize(line).filter((token) => /[A-Za-z0-9_\u0080-\uFFFF]/.test(token));
+
+/**
+ * If a line is another wording of the one it replaces, and not another line.
+ */
+function rewords(before: string, after: string, diff: DiffFn): boolean {
+  if (before === after) return true;
+  const old = wordsOf(before);
+  const now = wordsOf(after);
+  const ids = new Interner();
+  let kept = old.length;
+  for (const h of diff(ids.of(old), ids.of(now))) kept -= h.oe - h.os;
+  return kept > 0 && kept * 2 >= Math.min(old.length, now.length);
+}
+
+/**
+ * If both sides only reworded the lines of a region, each at its place: the
+ * lines can then be merged one by one, so that a conflict on one of them does
+ * not take its neighbors, for instance the other boxes of a list.
+ */
+function isLineByLine(
+  o: string[],
+  x: string[],
+  y: string[],
+  diff: DiffFn,
+): boolean {
+  return (
+    o.length > 1 &&
+    x.length === o.length &&
+    y.length === o.length &&
+    o.every((l, i) => rewords(l, x[i]!, diff) && rewords(l, y[i]!, diff))
+  );
+}
+
+/**
  * Top-level keys of a YAML frontmatter block: where it ends, and if a key is there twice.
  */
 function frontmatter(lines: string[]): { end: number; dup: boolean } | null {
@@ -450,7 +494,7 @@ function frontmatter(lines: string[]): { end: number; dup: boolean } | null {
  * Merges `first` and `second`, which both come from `base`. Pure and
  * deterministic, but not symmetric: where both sides insert at the same place
  * the lines of `first` come first, and in a conflict the lines of `second`
- * stay. Use `merge` to get the same result on every device.
+ * stay, unless `takeFirst` says otherwise. Use `merge` to get the same result on every device.
  */
 export function merge3(
   base: string,
@@ -497,6 +541,33 @@ export function merge3(
   const conflicts: Conflict[] = [];
   const baseRange = (s: number, e: number): [number, number] =>
     virtual ? [0, 0] : [s, e];
+  const takesFirst = (c: Omit<Conflict, "out">): boolean =>
+    options.takeFirst?.(c) ?? false;
+  const settle = (c: Omit<Cluster, "who">): void => {
+    const [o, x, y] = [
+      ol.slice(c.os, c.oe),
+      X.lines.slice(c.xs, c.xe),
+      Y.lines.slice(c.ys, c.ye),
+    ];
+    const merged = mergeTokens(o, x, y, diff);
+    if (merged) {
+      for (const l of merged) out.push(l);
+    } else if (isLineByLine(o, x, y, diff)) {
+      for (let k = 0; k < o.length; k++) {
+        const [os, xs, ys] = [c.os + k, c.xs + k, c.ys + k];
+        settle({ os, oe: os + 1, xs, xe: xs + 1, ys, ye: ys + 1 });
+      }
+    } else {
+      const start = out.length;
+      const conflict: Omit<Conflict, "out"> = {
+        base: baseRange(c.os, c.oe),
+        first: [c.xs, c.xe],
+        second: [c.ys, c.ye],
+      };
+      for (const l of takesFirst(conflict) ? x : y) out.push(l);
+      conflicts.push({ ...conflict, out: [start, out.length] });
+    }
+  };
   let at = 0;
   for (const c of clusters(diff(oi, xi), diff(oi, yi))) {
     for (let k = at; k < c.os; k++) out.push(ol[k]!);
@@ -522,19 +593,7 @@ export function merge3(
       for (let k = 0; k < xl.length - s; k++) out.push(xl[k]!);
       for (let k = p; k < yl.length; k++) out.push(yl[k]!);
     } else {
-      const merged = mergeTokens(ol.slice(c.os, c.oe), xl, yl, diff);
-      if (merged) {
-        for (const l of merged) out.push(l);
-      } else {
-        const start = out.length;
-        for (const l of yl) out.push(l);
-        conflicts.push({
-          base: baseRange(c.os, c.oe),
-          first: [c.xs, c.xe],
-          second: [c.ys, c.ye],
-          out: [start, out.length],
-        });
-      }
+      settle(c);
     }
   }
   for (let k = at; k < ol.length; k++) out.push(ol[k]!);
@@ -546,20 +605,20 @@ export function merge3(
     const fy = frontmatter(Y.lines);
     if (fx && fy && !fx.dup && !fy.dup) {
       const fo = frontmatter(ol);
-      out.splice(0, fm.end, ...Y.lines.slice(0, fy.end));
-      const shift = fy.end - fm.end;
+      const conflict: Omit<Conflict, "out"> = {
+        base: baseRange(0, fo ? fo.end : 0),
+        first: [0, fx.end],
+        second: [0, fy.end],
+      };
+      const [lines, end] = takesFirst(conflict)
+        ? [X.lines, fx.end]
+        : [Y.lines, fy.end];
+      out.splice(0, fm.end, ...lines.slice(0, end));
+      const shift = end - fm.end;
       const kept = conflicts.filter((c) => c.out[0] >= fm.end);
       for (const c of kept) c.out = [c.out[0] + shift, c.out[1] + shift];
       conflicts.length = 0;
-      conflicts.push(
-        {
-          base: baseRange(0, fo ? fo.end : 0),
-          first: [0, fx.end],
-          second: [0, fy.end],
-          out: [0, fy.end],
-        },
-        ...kept,
-      );
+      conflicts.push({ ...conflict, out: [0, end] }, ...kept);
     }
   }
 
@@ -570,13 +629,17 @@ export function merge3(
     options.validate(first) &&
     options.validate(second)
   ) {
-    const whole: Conflict = {
+    const whole: Omit<Conflict, "out"> = {
       base: [0, O.lines.length],
       first: [0, X.lines.length],
       second: [0, Y.lines.length],
-      out: [0, Y.lines.length],
     };
-    return { text: second, clean: false, conflicts: [whole] };
+    const isFirst = takesFirst(whole);
+    return {
+      text: isFirst ? first : second,
+      clean: false,
+      conflicts: [{ ...whole, out: isFirst ? whole.first : whole.second }],
+    };
   }
   return { text, clean: conflicts.length === 0, conflicts };
 }

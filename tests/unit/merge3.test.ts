@@ -143,6 +143,71 @@ describe("identities", () => {
   }
 });
 
+describe("lines that both sides reworded next to each other", () => {
+  const base = "- [ ] a cup\n- [ ] b cup\n- [ ] c cup\n";
+  const first = "- [x] a cup\n- [ ] b one\n- [ ] c cup\n";
+  const second = "- [ ] a cup\n- [ ] b two\n- [x] c cup\n";
+
+  it("only the line that both changed is a conflict", () => {
+    const result = merge3(base, first, second);
+    expect(result.text).toBe("- [x] a cup\n- [ ] b two\n- [x] c cup\n");
+    expect(result.conflicts).toEqual([
+      { base: [1, 2], first: [1, 2], second: [1, 2], out: [1, 2] },
+    ]);
+  });
+
+  it("the first side can win it, and nothing else changes", () => {
+    const result = merge3(base, first, second, { takeFirst: () => true });
+    expect(result.text).toBe("- [x] a cup\n- [ ] b one\n- [x] c cup\n");
+  });
+
+  it("other lines at the same places stay together", () => {
+    const text = (...lines: string[]): string => lines.join("\n") + "\n";
+    const result = merge3(
+      text("milk", "plain chocolate"),
+      text("milk", "dark chocolate"),
+      text("white chocolate", "tea"),
+    );
+    expect(result.text).toBe(text("white chocolate", "tea"));
+    expect(result.conflicts).toEqual([
+      { base: [0, 2], first: [0, 2], second: [0, 2], out: [0, 2] },
+    ]);
+  });
+});
+
+describe("the side that wins the conflicts", () => {
+  for (const c of corpus) {
+    it(`${c.id}: changes nothing else`, () => {
+      const options = c.json
+        ? {
+            validate: (text: string): boolean => {
+              try {
+                JSON.parse(text);
+                return true;
+              } catch {
+                return false;
+              }
+            },
+          }
+        : {};
+      const usual = merge3(c.base, c.a, c.b, options);
+      const other = merge3(c.base, c.a, c.b, {
+        ...options,
+        takeFirst: () => true,
+      });
+      expect(other.clean).toBe(usual.clean);
+      const rest = (result: typeof usual): string[] => {
+        const lines = result.text.split(/\r?\n/);
+        for (const { out } of [...result.conflicts].reverse()) {
+          lines.splice(out[0], out[1] - out[0]);
+        }
+        return lines;
+      };
+      expect(rest(other)).toEqual(rest(usual));
+    });
+  }
+});
+
 // --- Random edits
 function rng(seed: number): () => number {
   let s = seed >>> 0;

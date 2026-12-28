@@ -59,7 +59,10 @@ function isJson(text: string): boolean {
  * @param conflict The ranges that both versions changed.
  * @returns Whether every lost line is a date property of the frontmatter.
  */
-function losesOnlyDates(lines: string[], conflict: Conflict): boolean {
+function losesOnlyDates(
+  lines: string[],
+  conflict: Pick<Conflict, "first">,
+): boolean {
   if (lines[0]?.trimEnd() !== "---") {
     return false;
   }
@@ -87,6 +90,8 @@ function losesOnlyDates(lines: string[], conflict: Conflict): boolean {
  * @param base The common version.
  * @param older The version that loses the conflicts.
  * @param newer The version that wins the conflicts.
+ * @param kept The version whose lines the text gets in the conflicts. The
+ *   modification dates stay those of the newer one.
  * @returns The merged text, and whether the older version lost something.
  */
 export function mergeText(
@@ -94,10 +99,15 @@ export function mergeText(
   base: string,
   older: string,
   newer: string,
+  kept: "older" | "newer" = "newer",
 ): { text: string; conflict: boolean } {
-  const options = extensionOf(path) === "canvas" ? { validate: isJson } : {};
-  const result = merge3(base, older, newer, options);
   const lines = older.split("\n");
+  const result = merge3(base, older, newer, {
+    ...(extensionOf(path) === "canvas" ? { validate: isJson } : {}),
+    ...(kept === "older"
+      ? { takeFirst: (conflict) => !losesOnlyDates(lines, conflict) }
+      : {}),
+  });
   return {
     text: result.text,
     conflict: result.conflicts.some(
