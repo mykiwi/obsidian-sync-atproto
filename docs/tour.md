@@ -57,5 +57,5 @@ mise run demo
 ```
 
 It takes a few minutes, and needs Docker, Google Chrome, `sqlite3`, `xxd`, and
-the [sign-in pages](../README.md#development) online.
+the sign-in pages online: see the end of the [README](../README.md).
 The story is in `tools/demo/story.mjs`, with the captions.

@@ -96,7 +96,7 @@ The bundle must load without Node, and on iOS before 15.4. ESLint forbids `struc
 
 ### Changelog and documents
 
-`CHANGELOG.md`, and `README.md` before its `Development` section, are for the people who use the plugin, not for those who write it.
+`CHANGELOG.md`, and `README.md` before its folded `Development` part, are for the people who use the plugin, not for those who write it.
 
 - A change that a user can notice goes in `CHANGELOG.md`, under `Unreleased`, in the same commit. Refactorings, tests, build tools and videos do not.
 - An entry says what the user can do, or what is different for them, starting with a verb: "Compare two versions before you choose", not "Three-way merge with a common ancestor". It names no class, algorithm or internal step.
