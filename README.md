@@ -1,8 +1,7 @@
 # Obsidian sync AT Protocol
 
 An Obsidian plugin that keeps a vault in sync between your devices, through
-your own AT Protocol account. It is made for desktop, iOS and Android, but has
-not been tried on a phone yet.
+your own AT Protocol account. It is made for desktop, iOS and Android.
 
 - **Encrypted.** Everything is encrypted on your device before it leaves:
   contents, names, folders and dates. Your notes stay ordinary files in your

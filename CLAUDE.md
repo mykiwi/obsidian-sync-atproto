@@ -101,7 +101,7 @@ The bundle must load without Node, and on iOS before 15.4. ESLint forbids `struc
 - An entry says what the user can do, or what is different for them, starting with a verb: "Compare two versions before you choose", not "Three-way merge with a common ancestor". It names no class, algorithm or internal step.
 - Put it under the theme that it belongs to (`Sync`, `Encryption`, `History and conflicts`, `Setup and tools`). When an entry already covers the subject, change that entry instead of adding one.
 - `Fixed` is only for bugs of a published version. Before the first release, a fix changes nothing in the changelog.
-- Claim only what was seen working. What was never tried, such as a phone, is said to be so. `docs/manual-testing.md` tells which is which: when a line is checked there, update the documents that said it was not tried.
+- Never write that something works when nobody saw it working. `docs/manual-testing.md` tells what was tried. The README says that the plugin is made for phones, without a note that they were not tried: the user chose so.
 
 ### Names
 
