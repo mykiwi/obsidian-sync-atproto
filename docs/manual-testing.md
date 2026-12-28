@@ -34,19 +34,27 @@ version 0.6.0 of the reference one.
 
 ### In a desktop vault
 
-- [ ] `mise run dev:local`: the plugin loads in the test vault, the sign-in
-      ends, and a second vault receives the notes.
-- [ ] Type without a pause in a note while another device changes it. No
-      character is lost, and the cursor stays in place.
+The checked lines were tried on 2026-12-28 in two containers of
+`mise run obsidian:start`, with Obsidian 1.16.2 and the server of
+`mise run dev:local`.
+
+- [x] The plugin loads in the test vault, the sign-in ends, and a second vault
+      receives the notes.
+- [x] After a restart, the vault is still open. After a cut of the network, the
+      sync goes on by itself.
+- [x] Two devices change the same line. Both versions are there.
+- [x] Type without a pause in a note while another device changes it. No
+      character is lost.
+- [ ] The cursor stays in place meanwhile, in the middle of a long note.
 - [ ] Change files with another program while Obsidian is closed, then open it.
 
 ### In a terminal
 
-- [ ] With the command line interface of Obsidian on, `obsidian help` lists the
-      `atproto` commands, and each one answers with JSON.
+- [x] With the command line interface of Obsidian on, `obsidian help` lists the
+      `atproto` commands, and they answer with JSON.
 - [ ] `obsidian atproto` while Obsidian is closed: it starts, and the answer says
       that the plugin is starting or synced.
-- [ ] A path with spaces and accents works in `atproto:history`.
+- [x] A path with spaces and accents works in `atproto:history`.
 
 ## Stories to follow by hand
 

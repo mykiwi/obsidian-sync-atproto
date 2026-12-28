@@ -38,6 +38,15 @@ description = "Like dev, with a test server, two accounts and the sign-in page"
 depends = ["lexicons", "vault"]
 run = "node tools/dev-local.mjs"
 
+[tasks."obsidian:start"]
+description = "Run a real Obsidian in a container, with the last build. Takes a number, to have several devices"
+depends = ["build"]
+run = "node tools/obsidian.mjs start"
+
+[tasks."obsidian:stop"]
+description = "Stop the Obsidian of a device, and keep its vault"
+run = "node tools/obsidian.mjs stop"
+
 [tasks.build]
 description = "Build the plugin for a release, in dist/"
 depends = ["lexicons"]

@@ -12,9 +12,9 @@ your own AT Protocol account. It works on desktop, iOS and Android.
   touch the same place, both versions are kept and you choose.
 
 > [!WARNING]
-> This plugin is young. It is tested against a local server, and its sign-in
-> and storage worked once on a hosted account. It has not been used yet in a
-> real vault or on a phone. Keep another copy of your notes.
+> This plugin is young. It works in Obsidian on Linux with a local server, and
+> its sign-in and storage worked once on a hosted account. It has not been used
+> yet every day, or on a phone. Keep another copy of your notes.
 
 ## What you need
 
@@ -202,6 +202,20 @@ mise run dev:local  # a test vault and a test server
 mise run format
 mise run test:soak  # the simulation, on many more random stories
 ```
+
+To try the plugin in a real Obsidian without installing it, run one in a
+container, with [Docker](https://docs.docker.com/engine/install/):
+
+```sh
+mise run obsidian:start    # builds the plugin, and says where Obsidian is
+mise run obsidian:start 2  # a second device, to sync with the first one
+mise run obsidian:stop 2   # stops it, and keeps its vault
+```
+
+Open the address in a browser. A click on **Trust author and enable plugins**
+turns the plugin on. The sign-in happens in the browser of the container, so do
+it on that screen. Each device is a folder of `devices/`, with its test vault.
+From another machine, use an HTTPS proxy: the screen stays black over HTTP.
 
 The sign-in needs a few pages on the web, so that phones can come back to
 Obsidian by themselves. They are at `https://obsidian.mk.software`, hosted by
