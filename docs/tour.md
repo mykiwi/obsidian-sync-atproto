@@ -1,8 +1,9 @@
 # See it work
 
 These videos show two real copies of Obsidian, with a test account on a test
-server. Nothing is simulated, but the waits are cut: a change usually takes
-about a minute to reach the other device by itself.
+server, at `localhost`. The sign-in comes back through the hosted pages of the
+plugin, as it does for everyone. Nothing is simulated, but the waits are cut: a
+change usually takes about a minute to reach the other device by itself.
 
 ## Set up the first device
 
@@ -55,5 +56,6 @@ replaces the videos of `docs/media/`:
 mise run demo
 ```
 
-It takes a few minutes, and needs Docker, Google Chrome, `sqlite3` and `xxd`.
+It takes a few minutes, and needs Docker, Google Chrome, `sqlite3`, `xxd`, and
+the [sign-in pages](../README.md#development) online.
 The story is in `tools/demo/story.mjs`, with the captions.

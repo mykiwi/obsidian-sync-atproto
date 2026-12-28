@@ -4,7 +4,8 @@
  * Usage: node tools/demo/main.mjs [folder of the videos]
  *
  * It needs Docker, Google Chrome, sqlite3 and xxd. Everything is local, with a
- * test account, and nothing stays but the videos.
+ * test account, but the sign-in pages: they are the ones of OAUTH_SITE_URL.
+ * Nothing stays but the videos.
  */
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";

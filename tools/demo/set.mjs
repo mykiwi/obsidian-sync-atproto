@@ -103,7 +103,9 @@ async function bridge(device, home, running) {
  */
 export async function prepareSet(running) {
   const { network, accounts, build } = await startServer(running);
-  const building = await watchPlugin(build);
+  // The hosted pages, as a user sees them: the server is the only local part.
+  const site = process.env.OAUTH_SITE_URL ?? "";
+  const building = await watchPlugin({ ...build, BUILD_OAUTH_SITE_URL: site });
   await building.rebuild();
   await building.dispose();
 
