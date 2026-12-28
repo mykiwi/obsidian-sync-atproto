@@ -8,10 +8,10 @@ import {
   test,
   vi,
 } from "vitest";
-import type { App as SyncApp } from "../../src/app/app.js";
-import { listVaults } from "../../src/auth/client.js";
-import AtprotoPlugin from "../../src/main.js";
-import { closeWindows } from "../../src/ui/common.js";
+import type { App as SyncApp } from "../../src/core/app/app.js";
+import { listVaults } from "../../src/core/auth/client.js";
+import AtprotoPlugin from "../../src/obsidian/main.js";
+import { closeWindows } from "../../src/obsidian/ui/common.js";
 import {
   type Account,
   createAccount,

@@ -2,15 +2,15 @@
 import type { App, Plugin as RealPlugin } from "obsidian";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Problem, ProblemCode } from "../../src/core/contracts.js";
-import { closeWindows, formatTime } from "../../src/ui/common.js";
-import { UserError, type Activity } from "../../src/ui/model.js";
+import { closeWindows, formatTime } from "../../src/obsidian/ui/common.js";
+import { UserError, type Activity } from "../../src/core/app/model.js";
 import {
   addStatusIndicators,
   describeStatus,
   mainRow,
   openDeletions,
   openStatus,
-} from "../../src/ui/status.js";
+} from "../../src/obsidian/ui/status.js";
 import { Plugin, type App as FakeApp } from "../mocks/obsidian.js";
 import { FakeModel, settle } from "./fake-model.js";
 import {

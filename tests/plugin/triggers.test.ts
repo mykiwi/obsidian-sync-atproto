@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import type { App as SyncApp } from "../../src/app/app.js";
-import AtprotoPlugin from "../../src/main.js";
+import type { App as SyncApp } from "../../src/core/app/app.js";
+import AtprotoPlugin from "../../src/obsidian/main.js";
 import {
   breathe,
   CREATION,
@@ -17,7 +17,7 @@ import {
 } from "../helpers/plugin.js";
 import { App, type Plugin } from "../mocks/obsidian.js";
 
-vi.mock("../../src/auth/gateway.js", () => import("../helpers/plugin.js"));
+vi.mock("../../src/core/auth/gateway.js", () => import("../helpers/plugin.js"));
 
 /**
  * One second, in milliseconds.

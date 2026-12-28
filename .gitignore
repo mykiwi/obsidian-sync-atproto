@@ -3,7 +3,7 @@
 /dist/
 /dist-dev/
 /dist-site/
-/src/lexicons/
+/src/core/lexicons/
 
 # Test vault
 /vault/

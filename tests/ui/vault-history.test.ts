@@ -5,7 +5,7 @@ import type { VersionInfo } from "../../src/core/contracts.js";
 import {
   VAULT_HISTORY_VIEW,
   VaultHistoryView,
-} from "../../src/ui/vault-history.js";
+} from "../../src/obsidian/ui/vault-history.js";
 import { FakeModel, settle } from "./fake-model.js";
 import {
   button,

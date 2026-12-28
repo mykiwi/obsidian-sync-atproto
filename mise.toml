@@ -17,9 +17,9 @@ outputs = { auto = true }
 [tasks.lexicons]
 description = "Generate the TypeScript of the lexicons in lexicons/"
 depends = ["install"]
-run = "lex build --lexicons ./lexicons --out ./src/lexicons --clear --index-file"
+run = "lex build --lexicons ./lexicons --out ./src/core/lexicons --clear --index-file"
 sources = ["lexicons/**/*.json", "package.json"]
-outputs = ["src/lexicons/index.ts"]
+outputs = ["src/core/lexicons/index.ts"]
 
 [tasks.vault]
 description = "Create the test vault in vault/, with the plugin linked"

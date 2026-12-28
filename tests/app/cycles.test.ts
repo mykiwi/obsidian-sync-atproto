@@ -1,6 +1,6 @@
 import type { App as RealApp, Component as RealComponent } from "obsidian";
 import { describe, expect, test } from "vitest";
-import { App } from "../../src/app/app.js";
+import { App } from "../../src/core/app/app.js";
 import { watchVault } from "../../src/obsidian/events.js";
 import { ObsidianVaultIO } from "../../src/obsidian/vault-io.js";
 import {

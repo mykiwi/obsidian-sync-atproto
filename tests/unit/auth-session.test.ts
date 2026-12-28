@@ -5,10 +5,10 @@ import {
   WebcryptoKey,
 } from "@atproto/oauth-client-browser";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { AUTH_CONFIG } from "../../src/auth/config.js";
-import { Authenticator, readReturn } from "../../src/auth/session.js";
-import { AuthDatabase } from "../../src/auth/stores.js";
-import { StoreError } from "../../src/core/store/indexed-db.js";
+import { AUTH_CONFIG } from "../../src/core/auth/config.js";
+import { Authenticator, readReturn } from "../../src/core/auth/session.js";
+import { AuthDatabase } from "../../src/obsidian/auth-database.js";
+import { StoreError } from "../../src/obsidian/indexed-db.js";
 
 /**
  * The parameters that a server gives back.

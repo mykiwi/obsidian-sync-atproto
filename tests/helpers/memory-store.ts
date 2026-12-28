@@ -4,7 +4,7 @@ import type {
   LocalWrite,
   TableName,
 } from "../../src/core/contracts.js";
-import { StoreError } from "../../src/core/store/indexed-db.js";
+import { StoreError } from "../../src/obsidian/indexed-db.js";
 
 /**
  * Copy a row, so that the copy shares nothing with the original.

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import type { App } from "../../src/app/app.js";
+import type { App } from "../../src/core/app/app.js";
 import { RemoteError } from "../../src/core/remote/errors.js";
 import {
   createVault,

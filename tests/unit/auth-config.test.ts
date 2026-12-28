@@ -8,8 +8,8 @@ import {
   clientMetadata,
   createAuthConfig,
   needsPastedLink,
-} from "../../src/auth/config.js";
-import { AUTH_SCOPE, grantsSpaces } from "../../src/auth/scope.js";
+} from "../../src/core/auth/config.js";
+import { AUTH_SCOPE, grantsSpaces } from "../../src/core/auth/scope.js";
 
 /**
  * A folder that holds the two hosted files.

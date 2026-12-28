@@ -1,5 +1,5 @@
 {
   "printWidth": 80,
   "sortPackageJson": false,
-  "ignorePatterns": [".claude", "src/lexicons", "vault"]
+  "ignorePatterns": [".claude", "src/core/lexicons", "vault"]
 }

@@ -72,12 +72,12 @@ function handOver(action, names) {
 /**
  * Read the settings from the code of the plugin, so that both always agree.
  *
- * @returns {Promise<typeof import("../src/auth/config.js")>} The module.
+ * @returns {Promise<typeof import("../src/core/auth/config.js")>} The module.
  */
 export async function loadConfig() {
   const { outputFiles } = await build({
     entryPoints: [
-      fileURLToPath(new URL("../src/auth/config.ts", import.meta.url)),
+      fileURLToPath(new URL("../src/core/auth/config.ts", import.meta.url)),
     ],
     bundle: true,
     format: "esm",

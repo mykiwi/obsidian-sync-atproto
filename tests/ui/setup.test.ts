@@ -9,9 +9,9 @@ import {
   vi,
   type MockInstance,
 } from "vitest";
-import { closeWindows } from "../../src/ui/common.js";
-import { UserError } from "../../src/ui/model.js";
-import { describeDuration, openSetup } from "../../src/ui/setup.js";
+import { closeWindows } from "../../src/obsidian/ui/common.js";
+import { UserError } from "../../src/core/app/model.js";
+import { describeDuration, openSetup } from "../../src/obsidian/ui/setup.js";
 import { notices, pretendSystem } from "../mocks/obsidian.js";
 import { FakeModel, RECOVERY_KEY, settle } from "./fake-model.js";
 import { buttons, cleanUp, frontModal, startApp } from "./history-kit.js";

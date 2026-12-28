@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 import type { App, Plugin as RealPlugin } from "obsidian";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { closeWindows, formatDate } from "../../src/ui/common.js";
-import { UserError } from "../../src/ui/model.js";
-import { AtprotoSettingTab } from "../../src/ui/settings.js";
+import { closeWindows, formatDate } from "../../src/obsidian/ui/common.js";
+import { UserError } from "../../src/core/app/model.js";
+import { AtprotoSettingTab } from "../../src/obsidian/ui/settings.js";
 import { notices, Plugin } from "../mocks/obsidian.js";
 import { FakeModel, settle } from "./fake-model.js";
 import { button, cleanUp, startApp } from "./history-kit.js";

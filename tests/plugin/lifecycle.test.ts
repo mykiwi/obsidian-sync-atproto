@@ -9,7 +9,7 @@ import {
   test,
   vi,
 } from "vitest";
-import AtprotoPlugin from "../../src/main.js";
+import AtprotoPlugin from "../../src/obsidian/main.js";
 import {
   breathe,
   CREATION,
@@ -33,7 +33,7 @@ import {
 } from "../mocks/obsidian.js";
 import { click, said, title, type } from "../ui/screen-kit.js";
 
-vi.mock("../../src/auth/gateway.js", () => import("../helpers/plugin.js"));
+vi.mock("../../src/core/auth/gateway.js", () => import("../helpers/plugin.js"));
 
 /**
  * The plugins that a test loaded, to end them even when it fails.

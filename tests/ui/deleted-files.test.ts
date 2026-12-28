@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
-import { DeletedFilesModal } from "../../src/ui/deleted-files.js";
-import { UserError } from "../../src/ui/model.js";
+import { DeletedFilesModal } from "../../src/obsidian/ui/deleted-files.js";
+import { UserError } from "../../src/core/app/model.js";
 import { notices } from "../mocks/obsidian.js";
 import { FakeModel, settle } from "./fake-model.js";
 import {

@@ -1,10 +1,10 @@
 import { describe, expect, test } from "vitest";
-import type { App } from "../../src/app/app.js";
-import type { Link } from "../../src/app/device.js";
-import type { Session } from "../../src/app/platform.js";
-import { SignInError } from "../../src/auth/session.js";
+import type { App } from "../../src/core/app/app.js";
+import type { Link } from "../../src/core/app/device.js";
+import type { Session } from "../../src/core/app/platform.js";
+import { SignInError } from "../../src/core/auth/session.js";
 import { RemoteError } from "../../src/core/remote/errors.js";
-import { UserError } from "../../src/ui/model.js";
+import { UserError } from "../../src/core/app/model.js";
 import {
   createVault,
   FakeAccount,

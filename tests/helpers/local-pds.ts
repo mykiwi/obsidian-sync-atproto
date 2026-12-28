@@ -6,7 +6,7 @@ import {
   SpaceRemoteStore,
   type VaultSpace,
 } from "../../src/core/remote/space.js";
-import { dev } from "../../src/lexicons/index.js";
+import { dev } from "../../src/core/lexicons/index.js";
 
 /**
  * An account of the local server.

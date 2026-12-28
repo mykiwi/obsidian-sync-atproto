@@ -12,8 +12,8 @@ import {
   plural,
   redraw,
   TaskModal,
-} from "../../src/ui/common.js";
-import { UserError } from "../../src/ui/model.js";
+} from "../../src/obsidian/ui/common.js";
+import { UserError } from "../../src/core/app/model.js";
 import { notices } from "../mocks/obsidian.js";
 import { FakeModel, settle } from "./fake-model.js";
 import { button, buttons, cleanUp, startApp } from "./history-kit.js";

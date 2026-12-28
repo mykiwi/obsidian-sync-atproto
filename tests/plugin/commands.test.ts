@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import type { App as SyncApp } from "../../src/app/app.js";
-import AtprotoPlugin from "../../src/main.js";
-import { closeWindows } from "../../src/ui/common.js";
+import type { App as SyncApp } from "../../src/core/app/app.js";
+import AtprotoPlugin from "../../src/obsidian/main.js";
+import { closeWindows } from "../../src/obsidian/ui/common.js";
 import {
   breathe,
   enable,
@@ -21,7 +21,7 @@ import {
 import { App, Menu, notices, type Plugin } from "../mocks/obsidian.js";
 import { click, said, title, type } from "../ui/screen-kit.js";
 
-vi.mock("../../src/auth/gateway.js", () => import("../helpers/plugin.js"));
+vi.mock("../../src/core/auth/gateway.js", () => import("../helpers/plugin.js"));
 
 /**
  * The commands, without the prefix of the plugin.

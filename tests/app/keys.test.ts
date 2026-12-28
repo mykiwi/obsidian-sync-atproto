@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { hex, unbase64 } from "../../src/core/crypto/bytes.js";
 import type { TableName } from "../../src/core/contracts.js";
-import { UserError } from "../../src/ui/model.js";
+import { UserError } from "../../src/core/app/model.js";
 import {
   createVault,
   FakeAccount,

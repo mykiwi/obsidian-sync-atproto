@@ -92,14 +92,14 @@ describe("on a platform without the recent functions", () => {
   let polyfills = "";
 
   beforeAll(async () => {
-    polyfills = await bundle(`import "./src/polyfills";`);
+    polyfills = await bundle(`import "./src/obsidian/polyfills";`);
   });
 
   test("the sign-in library only loads after the polyfills", async () => {
     const alone = await bundle(library);
     expect(() => oldPlatform()(alone)).toThrow(/BroadcastChannel/);
     const run = oldPlatform();
-    run(await bundle(`import "./src/polyfills"; ${library}`));
+    run(await bundle(`import "./src/obsidian/polyfills"; ${library}`));
     expect(run("kind")).toBe("function");
   });
 

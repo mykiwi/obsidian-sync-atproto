@@ -1,8 +1,11 @@
 import { oauthClientMetadataSchema } from "@atproto/oauth-client-browser";
 import { Browser } from "happy-dom";
 import { beforeAll, describe, expect, test } from "vitest";
-import { clientMetadata, createAuthConfig } from "../../src/auth/config.js";
-import { readReturn } from "../../src/auth/session.js";
+import {
+  clientMetadata,
+  createAuthConfig,
+} from "../../src/core/auth/config.js";
+import { readReturn } from "../../src/core/auth/session.js";
 import { nodeModule } from "../helpers/node.js";
 
 /**

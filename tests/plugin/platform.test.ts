@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, test, vi } from "vitest";
-import type { Platform } from "../../src/app/platform.js";
+import type { Platform } from "../../src/core/app/platform.js";
 import { createPlatform } from "../../src/obsidian/platform.js";
 import { ObsidianVaultIO } from "../../src/obsidian/vault-io.js";
 import {

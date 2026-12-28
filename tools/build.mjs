@@ -15,14 +15,14 @@ import { build, context } from "esbuild";
  *
  * @param {string} folder The folder to write in.
  * @param {Record<string, string | boolean>} values The values that
- *   `src/auth/config.ts` reads, by name.
+ *   `src/core/auth/config.ts` reads, by name.
  * @returns {import("esbuild").BuildOptions} The options.
  */
 function describeBuild(folder, values) {
   return {
     // The two other files of a plugin are copied, and watched like the code.
     entryPoints: [
-      { in: "src/main.ts", out: "main" },
+      { in: "src/obsidian/main.ts", out: "main" },
       { in: "manifest.json", out: "manifest" },
       { in: "styles.css", out: "styles" },
     ],

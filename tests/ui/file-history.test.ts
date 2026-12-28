@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import {
   FILE_HISTORY_VIEW,
   FileHistoryView,
-} from "../../src/ui/file-history.js";
+} from "../../src/obsidian/ui/file-history.js";
 import type { App } from "../mocks/obsidian.js";
 import { FakeModel, settle } from "./fake-model.js";
 import {

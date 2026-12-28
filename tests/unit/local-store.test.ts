@@ -2,7 +2,7 @@ import "fake-indexeddb/auto";
 import { forceCloseDatabase } from "fake-indexeddb";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import type { LocalWrite } from "../../src/core/contracts.js";
-import { openIndexedDbStore } from "../../src/core/store/indexed-db.js";
+import { openIndexedDbStore } from "../../src/obsidian/indexed-db.js";
 import { MemoryLocalStore } from "../helpers/memory-store.js";
 import { describeLocalStore } from "../helpers/local-contract.js";
 

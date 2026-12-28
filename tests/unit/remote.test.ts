@@ -19,7 +19,7 @@ import {
 } from "../../src/core/remote/errors.js";
 import { RecordSetHash } from "../../src/core/remote/record-set.js";
 import { SpaceRemoteStore } from "../../src/core/remote/space.js";
-import { dev } from "../../src/lexicons/index.js";
+import { dev } from "../../src/core/lexicons/index.js";
 
 /**
  * The time of every test, in milliseconds.

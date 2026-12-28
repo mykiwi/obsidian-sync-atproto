@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import type { App } from "obsidian";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { closeWindows } from "../../src/ui/common.js";
+import { closeWindows } from "../../src/obsidian/ui/common.js";
 import {
   openChangePassphrase,
   openDisconnect,
@@ -11,8 +11,8 @@ import {
   openResync,
   openSignIn,
   openUnlock,
-} from "../../src/ui/keys.js";
-import { UserError } from "../../src/ui/model.js";
+} from "../../src/obsidian/ui/keys.js";
+import { UserError } from "../../src/core/app/model.js";
 import { notices } from "../mocks/obsidian.js";
 import { FakeModel, RECOVERY_KEY, settle } from "./fake-model.js";
 import { buttons, cleanUp, frontModal, startApp } from "./history-kit.js";

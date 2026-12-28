@@ -144,7 +144,7 @@ for (const file of files) {
  */
 const unused = exported.filter(
   ({ file, name }) =>
-    file !== join(source, "main.ts") &&
+    file !== join(source, "obsidian", "main.ts") &&
     !imported.has(`${file}#${name}`) &&
     !imported.has(`${file}#*`),
 );

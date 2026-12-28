@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
-import { App } from "../../src/app/app.js";
+import { App } from "../../src/core/app/app.js";
 import type { Preview } from "../../src/core/contracts.js";
-import { UserError } from "../../src/ui/model.js";
+import { UserError } from "../../src/core/app/model.js";
 import {
   FakeAccount,
   FakePlatform,

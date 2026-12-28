@@ -1,4 +1,4 @@
-import type { Gateway, Session } from "../../src/app/platform.js";
+import type { Gateway, Session } from "../../src/core/app/platform.js";
 import type { RemoteStore } from "../../src/core/contracts.js";
 import {
   App,

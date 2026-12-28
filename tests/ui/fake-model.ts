@@ -19,7 +19,7 @@ import type {
   SetupModel,
   Status,
   WorkOptions,
-} from "../../src/ui/model.js";
+} from "../../src/core/app/model.js";
 
 /**
  * The recovery key that the fake model always generates.

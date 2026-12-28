@@ -2,9 +2,9 @@
 import type { App, Plugin as RealPlugin } from "obsidian";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { OpenConflict, Problem } from "../../src/core/contracts.js";
-import { closeWindows, openOnce } from "../../src/ui/common.js";
-import { ConflictsModal } from "../../src/ui/conflicts.js";
-import { DeletedFilesModal } from "../../src/ui/deleted-files.js";
+import { closeWindows, openOnce } from "../../src/obsidian/ui/common.js";
+import { ConflictsModal } from "../../src/obsidian/ui/conflicts.js";
+import { DeletedFilesModal } from "../../src/obsidian/ui/deleted-files.js";
 import {
   openChangePassphrase,
   openDisconnect,
@@ -14,17 +14,17 @@ import {
   openResync,
   openSignIn,
   openUnlock,
-} from "../../src/ui/keys.js";
-import { UserError } from "../../src/ui/model.js";
-import { AtprotoSettingTab } from "../../src/ui/settings.js";
-import { openSetup } from "../../src/ui/setup.js";
+} from "../../src/obsidian/ui/keys.js";
+import { UserError } from "../../src/core/app/model.js";
+import { AtprotoSettingTab } from "../../src/obsidian/ui/settings.js";
+import { openSetup } from "../../src/obsidian/ui/setup.js";
 import {
   describeStatus,
   mainRow,
   openDeletions,
   openStatus,
-} from "../../src/ui/status.js";
-import { VersionModal } from "../../src/ui/version.js";
+} from "../../src/obsidian/ui/status.js";
+import { VersionModal } from "../../src/obsidian/ui/version.js";
 import { notices, Plugin } from "../mocks/obsidian.js";
 import { FakeModel, RECOVERY_KEY, settle } from "./fake-model.js";
 import {

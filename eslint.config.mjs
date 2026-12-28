@@ -10,7 +10,7 @@ export default defineConfig(
     "dist-dev",
     "dist-site",
     "vault",
-    "src/lexicons",
+    "src/core/lexicons",
     "eslint.config.mjs",
     "package.json",
     "tsconfig.json",

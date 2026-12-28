@@ -2,7 +2,7 @@
 import { Component } from "obsidian";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { MAX_TEXT } from "../../src/core/merge/text.js";
-import { renderContent, renderDiff } from "../../src/ui/diff.js";
+import { renderContent, renderDiff } from "../../src/obsidian/ui/diff.js";
 import { button, buttons, bytes, texts } from "./history-kit.js";
 
 /**

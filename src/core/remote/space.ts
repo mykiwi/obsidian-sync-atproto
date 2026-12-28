@@ -15,7 +15,7 @@ import {
   SpaceRepoVerificationError,
   type SpaceWriteOperationHelper,
 } from "@atproto/lex-space";
-import { dev } from "../../lexicons/index.js";
+import { dev } from "../lexicons/index.js";
 import type {
   Collection,
   OpsPage,

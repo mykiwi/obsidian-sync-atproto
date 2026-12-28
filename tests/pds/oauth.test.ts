@@ -13,19 +13,19 @@ import {
   test,
   vi,
 } from "vitest";
-import { createSpaces, listVaults } from "../../src/auth/client.js";
+import { createSpaces, listVaults } from "../../src/core/auth/client.js";
 import {
   type AuthConfig,
   createAuthConfig,
   LOCAL_RETURN_URL,
-} from "../../src/auth/config.js";
-import { AUTH_SCOPE } from "../../src/auth/scope.js";
-import { Authenticator } from "../../src/auth/session.js";
+} from "../../src/core/auth/config.js";
+import { AUTH_SCOPE } from "../../src/core/auth/scope.js";
+import { Authenticator } from "../../src/core/auth/session.js";
 import { SPACE_NSID } from "../../src/core/format/nsid.js";
 import { toRemoteError } from "../../src/core/remote/errors.js";
 import { COLLECTION_NSIDS } from "../../src/core/remote/record-set.js";
 import { createFetch, type SendRequest } from "../../src/obsidian/fetch.js";
-import { dev } from "../../src/lexicons/index.js";
+import { dev } from "../../src/core/lexicons/index.js";
 import {
   type Account,
   createAccount,

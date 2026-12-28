@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { OpenConflict } from "../../src/core/contracts.js";
-import { ConflictsModal } from "../../src/ui/conflicts.js";
-import { UserError } from "../../src/ui/model.js";
+import { ConflictsModal } from "../../src/obsidian/ui/conflicts.js";
+import { UserError } from "../../src/core/app/model.js";
 import { notices } from "../mocks/obsidian.js";
 import { FakeModel, settle } from "./fake-model.js";
 import {

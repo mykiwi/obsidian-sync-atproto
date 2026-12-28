@@ -1,10 +1,10 @@
 import { apiVersion, type App, Notice, Platform as System } from "obsidian";
-import type { Platform } from "../app/platform.js";
-import { AUTH_CONFIG } from "../auth/config.js";
-import { createGateway } from "../auth/gateway.js";
+import type { Platform } from "../core/app/platform.js";
+import { AUTH_CONFIG } from "../core/auth/config.js";
+import { createGateway } from "../core/auth/gateway.js";
 import type { VaultIO } from "../core/contracts.js";
 import { randomBytes } from "../core/crypto/bytes.js";
-import { openIndexedDbStore } from "../core/store/indexed-db.js";
+import { openIndexedDbStore } from "./indexed-db.js";
 
 /**
  * The time that a notice about files stays on the screen, in milliseconds.

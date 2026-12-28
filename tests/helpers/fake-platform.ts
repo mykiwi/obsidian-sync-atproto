@@ -1,5 +1,9 @@
-import { App } from "../../src/app/app.js";
-import type { Gateway, Platform, Session } from "../../src/app/platform.js";
+import { App } from "../../src/core/app/app.js";
+import type {
+  Gateway,
+  Platform,
+  Session,
+} from "../../src/core/app/platform.js";
 import type { Preview } from "../../src/core/contracts.js";
 import { RemoteError } from "../../src/core/remote/errors.js";
 import { MemoryLocalStore } from "./memory-store.js";

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
-import type { App } from "../../src/app/app.js";
-import { UserError } from "../../src/ui/model.js";
+import type { App } from "../../src/core/app/app.js";
+import { UserError } from "../../src/core/app/model.js";
 import {
   createVault,
   FakeAccount,

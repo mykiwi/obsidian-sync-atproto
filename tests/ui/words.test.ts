@@ -3,13 +3,17 @@ import { readdirSync, readFileSync } from "node:fs";
 import type { App } from "obsidian";
 import ts from "typescript";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { explained } from "../../src/app/errors.js";
-import { SignInError } from "../../src/auth/session.js";
+import { explained } from "../../src/core/app/errors.js";
+import { SignInError } from "../../src/core/auth/session.js";
 import type { HeldDeletion } from "../../src/core/contracts.js";
 import { WrongSecretError } from "../../src/core/crypto/keyring.js";
 import { RemoteError } from "../../src/core/remote/errors.js";
-import { StoreError } from "../../src/core/store/indexed-db.js";
-import { closeWindows, describeError, openOnce } from "../../src/ui/common.js";
+import { StoreError } from "../../src/obsidian/indexed-db.js";
+import {
+  closeWindows,
+  describeError,
+  openOnce,
+} from "../../src/obsidian/ui/common.js";
 import {
   openChangePassphrase,
   openDisconnect,
@@ -19,11 +23,11 @@ import {
   openResync,
   openSignIn,
   openUnlock,
-} from "../../src/ui/keys.js";
-import { UserError } from "../../src/ui/model.js";
-import { openSetup } from "../../src/ui/setup.js";
-import { openDeletions, openStatus } from "../../src/ui/status.js";
-import { VersionModal } from "../../src/ui/version.js";
+} from "../../src/obsidian/ui/keys.js";
+import { UserError } from "../../src/core/app/model.js";
+import { openSetup } from "../../src/obsidian/ui/setup.js";
+import { openDeletions, openStatus } from "../../src/obsidian/ui/status.js";
+import { VersionModal } from "../../src/obsidian/ui/version.js";
 import { FakeModel, RECOVERY_KEY, settle } from "./fake-model.js";
 import {
   bytes,
@@ -38,8 +42,9 @@ import { click, field, front, said, type } from "./screen-kit.js";
  * The files whose texts reach the user.
  */
 const SCREENS = [
-  ...readdirSync("src/ui").map((name) => `src/ui/${name}`),
-  "src/app/errors.ts",
+  ...readdirSync("src/obsidian/ui").map((name) => `src/obsidian/ui/${name}`),
+  "src/core/app/errors.ts",
+  "src/core/app/model.ts",
 ];
 
 /**

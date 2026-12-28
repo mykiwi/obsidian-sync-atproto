@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { App } from "../../src/app/app.js";
-import { defaultSettings, readSettings } from "../../src/app/settings.js";
+import { App } from "../../src/core/app/app.js";
+import { defaultSettings, readSettings } from "../../src/core/app/settings.js";
 import {
   createVault,
   FakeAccount,
