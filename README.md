@@ -16,11 +16,6 @@ your own AT Protocol account. It is made for desktop, iOS and Android.
 More videos: [set up, conflicts, history, deleted files, and what the server
 sees](docs/tour.md).
 
-> [!WARNING]
-> This plugin is young. It works in Obsidian on Linux with a local server, and
-> its sign-in and storage worked once on a hosted account. Nobody has used it
-> every day yet. Keep another copy of your notes.
-
 ## What you need
 
 - Obsidian 1.13 or later.

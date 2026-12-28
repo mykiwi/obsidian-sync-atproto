@@ -102,7 +102,7 @@ The bundle must load without Node, and on iOS before 15.4. ESLint forbids `struc
 - Put it under the theme that it belongs to (`Sync`, `Encryption`, `History and conflicts`, `Setup and tools`). When an entry already covers the subject, change that entry instead of adding one.
 - When no theme fits, do not force the entry into one, and do not create a theme alone: propose it to the user, with its name and why it is worth having, and wait for the answer. Once accepted, add it to the list above.
 - `Fixed` is only for bugs of a published version. Before the first release, a fix changes nothing in the changelog.
-- Never write that something works when nobody saw it working. `docs/manual-testing.md` tells what was tried. The README says that the plugin is made for phones, without a note that they were not tried: the user chose so.
+- Never write that something works when nobody saw it working. `docs/manual-testing.md` tells what was tried. The README has no warning about what was not tried, on phones or elsewhere: the user chose so.
 
 ### Names
 
