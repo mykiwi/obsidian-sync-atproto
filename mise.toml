@@ -47,6 +47,11 @@ run = "node tools/obsidian.mjs start"
 description = "Stop the Obsidian of a device, and keep its vault"
 run = "node tools/obsidian.mjs stop"
 
+[tasks.demo]
+description = "Film the plugin again, for the README and the documentation. Takes a few minutes"
+depends = ["lexicons"]
+run = "node tools/demo/main.mjs"
+
 [tasks.build]
 description = "Build the plugin for a release, in dist/"
 depends = ["lexicons"]

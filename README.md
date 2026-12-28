@@ -11,6 +11,11 @@ your own AT Protocol account. It works on desktop, iOS and Android.
 - **Without lost edits.** Changes made on two devices are merged. When they
   touch the same place, both versions are kept and you choose.
 
+![Two copies of Obsidian sync a note, keep both sides of a conflict, and the server finds none of its words](docs/media/intro.webp)
+
+More videos: [set up, conflicts, history, deleted files, and what the server
+sees](docs/tour.md).
+
 > [!WARNING]
 > This plugin is young. It works in Obsidian on Linux with a local server, and
 > its sign-in and storage worked once on a hosted account. It has not been used

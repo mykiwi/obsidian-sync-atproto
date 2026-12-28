@@ -1,0 +1,59 @@
+# See it work
+
+These videos show two real copies of Obsidian, with a test account on a test
+server. Nothing is simulated, but the waits are cut: a change usually takes
+about a minute to reach the other device by itself.
+
+## Set up the first device
+
+Sign in, create the vault, and save its recovery key. The steps are described in
+the [README](../README.md#set-up-your-first-device).
+
+![The setup, from the sign-in to the first sync](media/setup.webp)
+
+## Add another device
+
+Sign in to the same account, and type the recovery key. The notes arrive.
+
+![A device with an empty vault receives the notes](media/second-device.webp)
+
+## Settle a conflict
+
+Changes to different places of a note are merged without a question. When two
+devices change the same line, both versions are kept, and **Show conflicts**
+compares them. The one that you do not choose stays in the history.
+
+![Two devices change the same line, then the user compares both versions and chooses one](media/conflicts.webp)
+
+## Go back in time
+
+**Show history of the current file** lists its versions, with the device that
+wrote each one. Restoring an old version adds a new one: nothing is erased.
+
+![The user opens the first version of a note, compares it, and restores it](media/history.webp)
+
+## Bring back deleted files
+
+A deletion reaches every device, and **Restore deleted files** undoes it.
+
+![A folder is deleted on a device, then restored from the other one](media/deleted-files.webp)
+
+## Look at it from the server
+
+This is the database of the account, on the disk of the server. The names and
+the words of the notes are nowhere in it. The README lists
+[what the server does see](../README.md#what-others-can-see).
+
+![Commands on the server list the records, show one, and search the notes without finding anything](media/server.webp)
+
+## Film them again
+
+After a change of the screens, this command plays the whole story again and
+replaces the videos of `docs/media/`:
+
+```sh
+mise run demo
+```
+
+It takes a few minutes, and needs Docker, Google Chrome, `sqlite3` and `xxd`.
+The story is in `tools/demo/story.mjs`, with the captions.

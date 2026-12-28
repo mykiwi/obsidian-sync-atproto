@@ -45,14 +45,11 @@ function untilStopped() {
 }
 
 /**
- * Run everything until the developer stops it.
+ * Start the server with its accounts, and the page that ends the sign-in.
  *
- * What was started stops in the reverse order, even when a later step fails.
+ * @param {AsyncDisposableStack} running What stops them, in the reverse order.
  */
-async function run() {
-  const stopped = untilStopped();
-  await using running = new AsyncDisposableStack();
-
+export async function startServer(running) {
   // The server leaves its folders behind, so they are all created in this one.
   const folder = await mkdtemp(join(tmpdir(), "atproto-dev-local-"));
   running.defer(() => rm(folder, { recursive: true, force: true }));
@@ -64,20 +61,38 @@ async function run() {
       pds: { port: PDS_PORT },
     }),
   );
-  const accounts = NAMES.map((name) => ({
-    handle: `${name}.test`,
-    password: `${name}-password`,
-  }));
-  for (const [index, account] of accounts.entries()) {
-    const email = `${NAMES[index]}@example.com`;
-    await network.pds.getAgent().createAccount({ ...account, email });
+  const accounts = [];
+  for (const name of NAMES) {
+    const account = { handle: `${name}.test`, password: `${name}-password` };
+    const email = `${name}@example.com`;
+    const { data } = await network.pds
+      .getAgent()
+      .createAccount({ ...account, email });
+    accounts.push({ ...account, did: data.did });
   }
   running.use(await serveCallback());
-  const watching = await watchPlugin({
-    BUILD_ALLOW_HTTP: true,
-    BUILD_HANDLE_RESOLVER: network.pds.url,
-    BUILD_PLC_DIRECTORY_URL: network.plc.url,
-  });
+  return {
+    network,
+    accounts,
+    // What the plugin needs to know to use this server.
+    build: {
+      BUILD_ALLOW_HTTP: true,
+      BUILD_HANDLE_RESOLVER: network.pds.url,
+      BUILD_PLC_DIRECTORY_URL: network.plc.url,
+    },
+  };
+}
+
+/**
+ * Run everything until the developer stops it.
+ *
+ * What was started stops in the reverse order, even when a later step fails.
+ */
+async function run() {
+  const stopped = untilStopped();
+  await using running = new AsyncDisposableStack();
+  const { network, accounts, build } = await startServer(running);
+  const watching = await watchPlugin(build);
   running.defer(() => watching.dispose());
 
   console.log(`
@@ -92,4 +107,6 @@ earlier run, use "Disconnect this device" in the settings of the plugin first.
   console.log("\nStopping.");
 }
 
-await run();
+if (import.meta.main) {
+  await run();
+}

@@ -26,6 +26,8 @@
     "happy-dom": "^21.0.4",
     "obsidian": "^1.16.0",
     "oxfmt": "^0.84.0",
+    "playwright-core": "^1.66.1",
+    "sharp": "^0.35.6",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "typescript-eslint": "^8.77.0",
     "vitest": "^5.1.2"
