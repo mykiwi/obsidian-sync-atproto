@@ -49,6 +49,13 @@ depends = ["lexicons"]
 # A file of an older version must not go online with the others.
 run = ["rm -rf dist-site", "node tools/oauth-site.mjs dist-site"]
 
+[tasks."oauth:login"]
+description = "Sign in to Cloudflare, with a browser on any machine"
+tools = { "npm:wrangler" = "4" }
+env = { WRANGLER_SEND_METRICS = "false" }
+# Only what the pages need: the default asks for the whole account.
+run = "wrangler login --device --browser=false --scopes account:read user:read pages:write"
+
 [tasks."oauth:setup"]
 description = "Create the Cloudflare Pages project of the sign-in pages. Only once"
 tools = { "npm:wrangler" = "4" }

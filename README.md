@@ -208,22 +208,16 @@ Obsidian by themselves. They are at `https://obsidian.mk.software`, hosted by
 Cloudflare Pages:
 
 ```sh
-mise run oauth:setup    # once: signs in to Cloudflare, and creates the project
+mise run oauth:login    # once: signs in to Cloudflare
+mise run oauth:setup    # once: creates the project
 mise run oauth:deploy   # puts the pages online
 mise run oauth:check    # says if they are online, and up to date
 mise run oauth:preview  # serves them on this machine instead
 ```
 
+The sign-in gives a code to type in a browser, which can be on another machine.
 The first time, add the domain in the dashboard of Cloudflare too: **Workers &
-Pages → obsidian-mk-software → Custom domains**. The first command opens a
-browser on the same machine. Without one, put a token that can edit Cloudflare
-Pages in `mise.local.toml`, which git ignores:
-
-```toml
-[env]
-CLOUDFLARE_ACCOUNT_ID = "…"
-CLOUDFLARE_API_TOKEN = "…"
-```
+Pages → obsidian-mk-software → Custom domains**.
 
 To use another host, set `OAUTH_SITE_URL` to its address, run
 `mise run oauth:site`, and host `dist-site/` there. An empty `OAUTH_SITE_URL`
