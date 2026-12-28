@@ -175,6 +175,7 @@ export default defineConfig(
     rules: {
       // These are for code that runs in the application.
       "no-console": "off",
+      "no-restricted-globals": "off",
       "no-unsanitized/method": "off",
       "obsidianmd/no-nodejs-modules": "off",
       "obsidianmd/prefer-active-doc": "off",

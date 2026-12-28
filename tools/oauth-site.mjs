@@ -1,11 +1,11 @@
 /**
- * Write the two files that a release needs on the web.
+ * Write the site that a release needs on the web.
  *
  * Usage: OAUTH_SITE_URL=https://example.org/folder node tools/oauth-site.mjs [output folder]
  */
 import { createHash } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 
@@ -137,6 +137,41 @@ export async function callbackPage() {
 }
 
 /**
+ * Build a page that only holds a text.
+ *
+ * @param {string} title What the browser shows in its tab, and the page at its top.
+ * @param {string[]} paragraphs The sentences to show, without any markup.
+ * @returns {string} The text of the page, in HTML.
+ */
+function textPage(title, paragraphs) {
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${allow(STYLE)}; base-uri 'none'; form-action 'none'">
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${title}</title>
+<style>${STYLE}</style>
+</head>
+<body>
+<h1>${title}</h1>
+${paragraphs.map((text) => `<p>${text}</p>`).join("\n")}
+</body>
+</html>
+`;
+}
+
+/**
+ * The headers that Cloudflare Pages adds. Other hosts ignore this file.
+ */
+const HEADERS = `/*
+  Referrer-Policy: no-referrer
+  X-Frame-Options: DENY
+  X-Robots-Tag: noindex
+`;
+
+/**
  * Write the files to host at an address.
  *
  * @param {string} siteUrl The address of the folder on the web.
@@ -146,9 +181,23 @@ export async function writeSite(siteUrl, folder) {
   const { clientMetadata, createAuthConfig } = await loadConfig();
   const config = createAuthConfig({ release: true, siteUrl });
   const metadata = `${JSON.stringify(clientMetadata(config), null, 2)}\n`;
-  await mkdir(folder, { recursive: true });
-  await writeFile(join(folder, "client-metadata.json"), metadata);
-  await writeFile(join(folder, "callback.html"), await callbackPage());
+  const files = {
+    "client-metadata.json": metadata,
+    "callback/index.html": await callbackPage(),
+    // The page of the server links to it when it asks for the approval.
+    "index.html": textPage("AT Protocol vault sync", [
+      "This site lets an Obsidian plugin sign in to your AT Protocol account.",
+      "It only holds a description of the plugin, and the page that brings you back to Obsidian. It receives none of your notes, and keeps nothing about you.",
+    ]),
+    // Without it, Cloudflare Pages answers every wrong address with the home page.
+    "404.html": textPage("Nothing here", ["This page does not exist."]),
+    _headers: HEADERS,
+  };
+  for (const [name, content] of Object.entries(files)) {
+    const path = join(folder, name);
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, content);
+  }
 }
 
 if (import.meta.main) {
@@ -161,8 +210,6 @@ if (import.meta.main) {
     process.exit(1);
   }
   await writeSite(siteUrl, folder);
-  console.log(
-    `Host the files of ${folder}/ at ${siteUrl}, without a redirect.`,
-  );
+  console.log(`The files of ${folder}/ are ready to be online at ${siteUrl}.`);
   console.log("Serve client-metadata.json as application/json.");
 }

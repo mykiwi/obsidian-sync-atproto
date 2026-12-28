@@ -60,7 +60,7 @@ async function newSignIn(): Promise<InternalStateData> {
 
 describe("the return of the user", () => {
   test.each([
-    ["the hosted page", `https://vault.example.org/callback.html#${QUERY}`],
+    ["the hosted page", `https://vault.example.org/callback/#${QUERY}`],
     ["the local page", `http://127.0.0.1:43117/callback#${QUERY}`],
     ["a page with a query", `http://127.0.0.1:43117/callback?${QUERY}`],
     ["the link to Obsidian", `obsidian://atproto-oauth?${QUERY}`],

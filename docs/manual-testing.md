@@ -13,6 +13,8 @@ without Obsidian and without the hosted sign-in pages, on a server that runs the
 version 0.6.0 of the reference one.
 
 - [x] The server grants the permission for Spaces, and the sign-in ends well.
+- [ ] `mise run oauth:check`: the sign-in pages are online, and the server
+      accepts them.
 - [ ] A vault can be created, and a note arrives on a second device.
 - [x] Files of 2 MiB and 5 MiB leave, and come back the same.
 - [ ] The passphrase can be changed, and the other device still opens.

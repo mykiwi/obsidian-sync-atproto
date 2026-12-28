@@ -35,6 +35,15 @@ url = "https://nodejs.org/dist/v26.15.1/node-v26.15.1-darwin-x64.tar.gz"
 checksum = "sha256:d2547f11d5f9b9d227c73ae32ce7c47ea9acfdf1fe77421268909c5e0c37de1e"
 url = "https://nodejs.org/dist/v26.15.1/node-v26.15.1-win-x64.zip"
 
+[[tools."npm:wrangler"]]
+version = "4.177.0"
+aube = { path = ".mise/locks/npm-wrangler/4.177.0", digest = "sha256:64801e02a89cb314a59557cb0b49ce34c97570e2af305d1c2afb123914a8f386" }
+backend = "npm:wrangler"
+specifiers = ["4"]
+
+[tools."npm:wrangler".provenance]
+repository = "github.com/cloudflare/workers-sdk"
+
 [[tools.pnpm]]
 version = "12.31.0"
 backend = "aqua:pnpm/pnpm"

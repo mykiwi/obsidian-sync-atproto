@@ -47,7 +47,7 @@ describe("a release", () => {
       const config = createAuthConfig({ release: true, siteUrl });
       expect(config).toEqual({
         clientId: `${SITE}/client-metadata.json`,
-        redirectUri: `${SITE}/callback.html`,
+        redirectUri: `${SITE}/callback/`,
         handleResolver: "https://bsky.social",
       });
       expect(needsPastedLink(config)).toBe(false);
@@ -107,7 +107,7 @@ describe("the description of the client", () => {
       client_id: `${SITE}/client-metadata.json`,
       // A server refuses an address that is not above the one of the client.
       client_uri: `${SITE}/`,
-      redirect_uris: [`${SITE}/callback.html`],
+      redirect_uris: [`${SITE}/callback/`],
       application_type: "web",
       scope: AUTH_SCOPE,
     });

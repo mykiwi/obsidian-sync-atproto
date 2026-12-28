@@ -180,7 +180,8 @@ export function createAuthConfig(build: AuthBuild): AuthConfig {
       const site = siteAddress(build.siteUrl);
       return {
         clientId: `${site}/client-metadata.json`,
-        redirectUri: `${site}/callback.html`,
+        // A folder: some hosts redirect the addresses that end with .html.
+        redirectUri: `${site}/callback/`,
         handleResolver,
       };
     }

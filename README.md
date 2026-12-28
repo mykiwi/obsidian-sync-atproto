@@ -203,14 +203,31 @@ mise run format
 mise run test:soak  # the simulation, on many more random stories
 ```
 
-The sign-in needs two files on the web, so that phones can come back to
-Obsidian by themselves. Without them, the user pastes an address by hand.
+The sign-in needs a few pages on the web, so that phones can come back to
+Obsidian by themselves. They are at `https://obsidian.mk.software`, hosted by
+Cloudflare Pages:
 
 ```sh
-export OAUTH_SITE_URL=https://example.org/folder
-mise run oauth:site  # writes dist-site/, to host at this address
-mise run build
+mise run oauth:setup    # once: signs in to Cloudflare, and creates the project
+mise run oauth:deploy   # puts the pages online
+mise run oauth:check    # says if they are online, and up to date
+mise run oauth:preview  # serves them on this machine instead
 ```
+
+The first time, add the domain in the dashboard of Cloudflare too: **Workers &
+Pages → obsidian-mk-software → Custom domains**. The first command opens a
+browser on the same machine. Without one, put a token that can edit Cloudflare
+Pages in `mise.local.toml`, which git ignores:
+
+```toml
+[env]
+CLOUDFLARE_ACCOUNT_ID = "…"
+CLOUDFLARE_API_TOKEN = "…"
+```
+
+To use another host, set `OAUTH_SITE_URL` to its address, run
+`mise run oauth:site`, and host `dist-site/` there. An empty `OAUTH_SITE_URL`
+builds a plugin without these pages: the user then pastes an address by hand.
 
 - `docs/format.md`: the records and the encryption, precise enough to write
   another program that reads a vault.

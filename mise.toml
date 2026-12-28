@@ -7,6 +7,9 @@ lockfile = true
 
 [env]
 _.path = ["{{config_root}}/node_modules/.bin"]
+# The folder of the web that holds the sign-in pages. Without it, the user pastes
+# the address of the last page by hand.
+OAUTH_SITE_URL = "{{ get_env(name='OAUTH_SITE_URL', default='https://obsidian.mk.software') }}"
 
 [tasks.install]
 description = "Install the npm packages"
@@ -35,17 +38,41 @@ description = "Like dev, with a test server, two accounts and the sign-in page"
 depends = ["lexicons", "vault"]
 run = "node tools/dev-local.mjs"
 
-# OAUTH_SITE_URL is the folder of the web that holds the two sign-in files.
-# Without it, the user pastes the address of the last page by hand.
 [tasks.build]
 description = "Build the plugin for a release, in dist/"
 depends = ["lexicons"]
 run = "node tools/build.mjs release"
 
 [tasks."oauth:site"]
-description = "Write the two sign-in files to host at OAUTH_SITE_URL, in dist-site/"
+description = "Write the sign-in pages to host at OAUTH_SITE_URL, in dist-site/"
 depends = ["lexicons"]
-run = "node tools/oauth-site.mjs dist-site"
+# A file of an older version must not go online with the others.
+run = ["rm -rf dist-site", "node tools/oauth-site.mjs dist-site"]
+
+[tasks."oauth:setup"]
+description = "Create the Cloudflare Pages project of the sign-in pages. Only once"
+tools = { "npm:wrangler" = "4" }
+env = { WRANGLER_SEND_METRICS = "false" }
+run = "wrangler pages project create obsidian-mk-software --production-branch main"
+
+[tasks."oauth:deploy"]
+description = "Put the sign-in pages online, with Cloudflare Pages"
+depends = ["oauth:site"]
+tools = { "npm:wrangler" = "4" }
+env = { WRANGLER_SEND_METRICS = "false" }
+run = "wrangler pages deploy dist-site --project-name obsidian-mk-software --branch main --commit-message 'Sign-in pages' --commit-dirty=true"
+
+[tasks."oauth:preview"]
+description = "Serve the sign-in pages on this machine, as Cloudflare Pages does"
+depends = ["oauth:site"]
+tools = { "npm:wrangler" = "4" }
+env = { WRANGLER_SEND_METRICS = "false" }
+run = "wrangler pages dev dist-site --port 8788"
+
+[tasks."oauth:check"]
+description = "Check that the sign-in pages are online, and up to date"
+depends = ["oauth:site"]
+run = "node tools/oauth-check.mjs dist-site"
 
 [tasks."oauth:serve"]
 description = "Serve the page that ends the sign-in of a development build"
