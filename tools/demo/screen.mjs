@@ -17,6 +17,17 @@ export const SCREEN = { width: 1280, height: 800 };
 const ZOOM = 1.4;
 
 /**
+ * When the film starts, for the program and for who watches it: at 13:37.
+ */
+const START = { real: Date.now(), shown: new Date().setUTCHours(13, 37, 0, 0) };
+
+/**
+ * How many times slower the clock of the videos is: it stays on its minute,
+ * and what happens keeps its order.
+ */
+const SLOWNESS = 10;
+
+/**
  * Draw the mouse in a page, with a mark at each click.
  *
  * It runs in the page: a browser without a window shows no mouse.
@@ -195,6 +206,9 @@ export class Device extends Screen {
     const device = new Device(page, container);
     await device.button("Trust author");
     await sleep(3500);
+    // Only the clock of the plugin: the sign-in needs the real time.
+    await device.ask(`app.plugins.plugins.atproto.sync.platform.now =
+() => ${START.shown} + Math.floor((Date.now() - ${START.real}) / ${SLOWNESS});`);
     for (let time = 0; time < 2; time++) {
       await device.ask(`app.setting.close();
 for(const id of ["sync","backlink","word-count","editor-status"])app.internalPlugins.getPluginById(id)?.disable();

@@ -143,9 +143,15 @@ export function stopDevice(device) {
  * @param {number} device The number of the device.
  * @param {string} [folder] The folder that holds the devices.
  * @param {string} [build] The folder that holds the plugin.
+ * @param {Record<string, string>} [more] The variables of the container to add or to replace.
  * @returns {Promise<{ url: string; password: string; home: string }>} How to see it, and where its files are.
  */
-export async function startDevice(device, folder = DEVICES, build = "dist") {
+export async function startDevice(
+  device,
+  folder = DEVICES,
+  build = "dist",
+  more = {},
+) {
   const home = resolve(folder, String(device));
   const password = await readPassword(folder);
   for (const [path, content] of Object.entries(NEW_DEVICE)) {
@@ -174,6 +180,7 @@ export async function startDevice(device, folder = DEVICES, build = "dist") {
     PASSWORD: password,
     DISABLE_SUDO: "true",
     DISABLE_TERMINALS: "true",
+    ...more,
   };
   docker(
     [

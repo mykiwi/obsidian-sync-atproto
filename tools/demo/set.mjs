@@ -22,6 +22,12 @@ const NUMBERS = [11, 12];
 const PORTS = [2582, 2583, 43117];
 
 /**
+ * How the devices write a time: in English, from 0 to 24 h. The names of the
+ * conflicts are in UTC, so the devices are too: both show the same hour.
+ */
+const FORMAT = { LC_ALL: "en_GB.UTF-8", TZ: "UTC" };
+
+/**
  * The notes of the first device. The second one starts empty.
  */
 const NOTES = {
@@ -116,7 +122,7 @@ export async function prepareSet(running) {
     running.defer(() => {
       stopDevice(number);
     });
-    const device = await startDevice(number, folder, "dist-dev");
+    const device = await startDevice(number, folder, "dist-dev", FORMAT);
     await rm(join(device.home, "vault/Welcome.md"));
     devices.push({ ...device, container: containerName(number) });
     // The container gives its user another number while it starts.
