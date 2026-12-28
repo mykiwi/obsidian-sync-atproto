@@ -25,10 +25,11 @@ const PORTS = [2582, 2583, 43117];
  * The notes of the first device. The second one starts empty.
  */
 const NOTES = {
-  "Groceries.md": "# Groceries\n\n- bread\n- coffee\n",
-  "Recipes/Pancakes.md": "# Pancakes\n\nFlour, eggs, milk.\n",
-  "Recipes/Soup.md": "# Soup\n\nLeeks and potatoes.\n",
-  "Travel/Portugal.md": "# Portugal\n\n- Lisbon\n- Porto\n- Sintra\n",
+  "To buy.md": "# To buy\n\n- [ ] bread\n- [ ] coffee\n",
+  "Recipes/Pancakes.md": "# Pancakes\n\n- [ ] flour\n- [ ] eggs\n- [ ] milk\n",
+  "Recipes/Soup.md": "# Soup\n\n- [ ] tomatoes\n- [ ] potatoes\n",
+  "Travel/Portugal.md":
+    "# Portugal\n\n- [ ] Lisbon\n- [ ] Porto\n- [ ] Sintra\n",
 };
 
 /**

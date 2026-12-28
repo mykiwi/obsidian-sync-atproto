@@ -12,6 +12,11 @@ import { setTimeout as sleep } from "node:timers/promises";
 export const SCREEN = { width: 1280, height: 800 };
 
 /**
+ * How much larger than usual Obsidian is: a page often shows the videos small.
+ */
+const ZOOM = 1.4;
+
+/**
  * Draw the mouse in a page, with a mark at each click.
  *
  * It runs in the page: a browser without a window shows no mouse.
@@ -192,9 +197,11 @@ export class Device extends Screen {
     await sleep(3500);
     for (let time = 0; time < 2; time++) {
       await device.ask(`app.setting.close();
-app.internalPlugins.getPluginById("sync").disable();
+for(const id of ["sync","backlink","word-count","editor-status"])app.internalPlugins.getPluginById(id)?.disable();
 app.vault.setConfig("showInlineTitle", false);
-app.vault.setConfig("spellcheck", false);`);
+app.vault.setConfig("spellcheck", false);
+require("electron").webFrame.setZoomFactor(${ZOOM});
+app.workspace.leftSplit.setSize(200);`);
       await sleep(1500);
     }
     return device;
@@ -273,8 +280,9 @@ app.vault.setConfig("spellcheck", false);`);
       const answer = await this.ask(`
 const found=[...document.querySelectorAll(".menu"),top_].flatMap(e=>[...e.querySelectorAll(${JSON.stringify(selector)})]).find(e=>!e.disabled&&e.getBoundingClientRect().width&&(e.innerText??"").trim().startsWith(${JSON.stringify(text)}));
 if(!found)return "";
-const box=found.getBoundingClientRect();
-return (box.x+box.width/2)+" "+(box.y+box.height/2)`);
+found.scrollIntoView({block:"nearest"});
+const box=found.getBoundingClientRect(),zoom=require("electron").webFrame.getZoomFactor();
+return (box.x+box.width/2)*zoom+" "+(box.y+box.height/2)*zoom`);
       const [x, y] = answer.split(" ").map(Number);
       if (x && y) {
         return [x, y];
@@ -360,6 +368,14 @@ return (box.x+box.width/2)+" "+(box.y+box.height/2)`);
   async goToEnd() {
     await this.click([560, 600]);
     await this.press("Control+End");
+  }
+
+  /**
+   * Put the cursor on the empty line under the title of the note. Obsidian
+   * shows the characters of a box, instead of the box, next to the cursor.
+   */
+  async leaveList() {
+    await this.ask("app.workspace.activeEditor.editor.setCursor(1,0)");
   }
 
   /**

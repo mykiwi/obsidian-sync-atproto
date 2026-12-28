@@ -115,7 +115,7 @@ export async function playStory(set, folder) {
   scene("A vault, with the AT Protocol plugin", ["desktop"], {
     intro: { caption: "Your notes, in Obsidian", speed: 1 },
   });
-  await desktop.openNote("Groceries");
+  await desktop.openNote("To buy");
   await sleep(1500);
   scene("Run the command “Set up sync”", ["desktop"], {
     intro: { caption: "Set up sync", speed: 1.6 },
@@ -181,22 +181,33 @@ export async function playStory(set, folder) {
   await laptop.waitForSync();
   await sleep(1000);
   scene("The notes are here", ["laptop"]);
-  await laptop.openNote("Groceries");
+  await laptop.openNote("To buy");
   await sleep(2800);
 
   video = "";
   await resizeBoth(false);
-  await laptop.goToEnd();
+  await laptop.leaveList();
   scene("", both, { intro: { caption: "Write on one device…", speed: 1 } });
   await desktop.goToEnd();
-  await desktop.type("- chocolate\nstrawberries", 75);
+  await desktop.type("- [ ] chocolate\napples", 75);
   await sleep(900);
   await desktop.sync();
   scene("", both, {
     intro: { caption: "… and find it on the others", speed: 1 },
   });
   await laptop.sync();
-  await sleep(2800);
+  await sleep(2000);
+  const tick = { caption: "Tick a box on one, it is ticked on all", speed: 1 };
+  scene("", both, { intro: tick });
+  await laptop.click(await laptop.find(".task-list-item-checkbox"));
+  await sleep(900);
+  // Obsidian writes a change on the disk after about two seconds.
+  scene("");
+  await sleep(2000);
+  scene("", both, { intro: tick });
+  await laptop.sync();
+  await desktop.sync();
+  await sleep(2000);
 
   video = "conflicts";
   scene("Two devices change the same line at the same time", both, {
@@ -225,7 +236,7 @@ export async function playStory(set, folder) {
   video = "history";
   await resizeBoth(true);
   scene("Run “Show history of the current file”", ["desktop"]);
-  await desktop.openNote("Groceries");
+  await desktop.openNote("To buy");
   await desktop.command("Show hist");
   const history = { caption: "Every version stays in the history", speed: 1.4 };
   scene("Every version is there, with its device", ["desktop"], {
@@ -237,7 +248,7 @@ export async function playStory(set, folder) {
   await sleep(2400);
   scene("See what changed since", ["desktop"], { intro: history });
   await desktop.button("Changes to the current file");
-  await desktop.waitFor("Current file (2 lines)");
+  await desktop.waitFor("Current file (3 lines)");
   await sleep(3500);
   scene("Bring an old version back", ["desktop"]);
   await desktop.button("Restore this version");
@@ -250,6 +261,7 @@ export async function playStory(set, folder) {
   await desktop.ask("app.workspace.rightSplit.collapse()");
   await syncBoth();
   await resizeBoth(false);
+  await Promise.all([desktop.leaveList(), laptop.leaveList()]);
   scene("A folder is deleted on one device", both);
   await sleep(900);
   const recipes = await laptop.find(".nav-folder-title", "Recipes");
@@ -310,7 +322,7 @@ export async function playStory(set, folder) {
   );
   await server.clear();
   const found = await server.run(
-    "grep -aicE 'chocolate|bread|groceries|recipes|portugal' store.sqlite",
+    "grep -aicE 'chocolate|bread|to buy|recipes|portugal' store.sqlite",
   );
   await sleep(3800);
   if (found.trim() !== "0") {
