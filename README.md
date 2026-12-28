@@ -1,4 +1,4 @@
-# AT Protocol vault sync
+# Obsidian sync AT Protocol
 
 An Obsidian plugin that keeps a vault in sync between your devices, through
 your own AT Protocol account. It works on desktop, iOS and Android.

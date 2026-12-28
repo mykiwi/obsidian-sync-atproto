@@ -117,7 +117,7 @@ async function readPassword(folder) {
  * @returns {string} The name that Docker knows.
  */
 export function containerName(device) {
-  return `atproto-obsidian-${device}`;
+  return `obsidian-sync-atproto-${device}`;
 }
 
 /**

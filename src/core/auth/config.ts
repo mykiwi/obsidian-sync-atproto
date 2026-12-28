@@ -227,7 +227,7 @@ export function clientMetadata(config: AuthConfig): OAuthClientMetadataInput {
   const local = needsPastedLink(config);
   return {
     client_id: config.clientId,
-    client_name: "AT Protocol vault sync",
+    client_name: "Obsidian sync AT Protocol",
     ...(local ? {} : { client_uri: new URL(".", config.clientId).href }),
     redirect_uris: [config.redirectUri],
     scope: AUTH_SCOPE,

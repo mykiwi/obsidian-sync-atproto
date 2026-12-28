@@ -185,7 +185,7 @@ export async function writeSite(siteUrl, folder) {
     "client-metadata.json": metadata,
     "callback/index.html": await callbackPage(),
     // The page of the server links to it when it asks for the approval.
-    "index.html": textPage("AT Protocol vault sync", [
+    "index.html": textPage("Obsidian sync AT Protocol", [
       "This site lets an Obsidian plugin sign in to your AT Protocol account.",
       "It only holds a description of the plugin, and the page that brings you back to Obsidian. It receives none of your notes, and keeps nothing about you.",
     ]),
