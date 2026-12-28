@@ -247,7 +247,9 @@ builds a plugin without these pages: the user then pastes an address by hand.
   test that guards against each.
 - `docs/manual-testing.md`: what no automatic test can prove.
 
-## Other plugins
+## License
+
+[MIT](LICENSE)
 
 <!-- comparison -->
 
@@ -284,7 +286,3 @@ newer version may do more: tell us when a line is wrong.
 </details>
 
 <!-- /comparison -->
-
-## License
-
-[MIT](LICENSE)
