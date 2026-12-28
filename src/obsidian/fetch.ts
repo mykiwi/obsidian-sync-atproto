@@ -1,4 +1,5 @@
 import type { RequestUrlParam, RequestUrlResponse } from "obsidian";
+import { RequestError } from "../core/errors.js";
 
 /**
  * The time to wait for an answer, in milliseconds.
@@ -34,39 +35,6 @@ const EMPTY_STATUSES = [204, 205, 304];
 export type SendRequest = (
   request: RequestUrlParam,
 ) => Promise<RequestUrlResponse>;
-
-/**
- * The failure of a request that got no usable answer.
- *
- * The sign-in library deletes the session on a `TypeError`, which is what the
- * native `fetch` throws offline: ours only throws this class.
- */
-export class RequestError extends Error {
-  /**
-   * The nature of the failure: no network, no answer in time, a request that
-   * the caller gave up, or one that cannot be sent at all.
-   */
-  readonly kind: "network" | "timeout" | "aborted" | "invalid";
-
-  /**
-   * The underlying error, when there is one.
-   */
-  readonly cause: unknown;
-
-  /**
-   * Create a new request error instance.
-   *
-   * @param kind The nature of the failure.
-   * @param message The technical message.
-   * @param cause The underlying error.
-   */
-  constructor(kind: RequestError["kind"], message: string, cause?: unknown) {
-    super(message);
-    this.name = "RequestError";
-    this.kind = kind;
-    this.cause = cause;
-  }
-}
 
 /**
  * Determine if a request spends a code or a refresh token.

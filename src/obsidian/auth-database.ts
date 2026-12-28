@@ -6,7 +6,8 @@ import {
   type StateStore,
   WebcryptoKey,
 } from "@atproto/oauth-client-browser";
-import { StoreError } from "./indexed-db.js";
+import type { AuthDatabase } from "../core/auth/database.js";
+import { StoreError } from "../core/errors.js";
 
 /**
  * The version of the database layout.
@@ -69,7 +70,7 @@ interface AuthRow {
  * Each operation opens the database, because the system closes the connections
  * of an application that stays in the background.
  */
-export class AuthDatabase {
+export class IndexedDbAuthDatabase implements AuthDatabase {
   /**
    * The sign-ins that wait for the return of the user.
    */
@@ -83,7 +84,7 @@ export class AuthDatabase {
   /**
    * The name of the database, unique for this vault on this device.
    */
-  readonly #name: string;
+  readonly name: string;
 
   /**
    * The clock, in milliseconds.
@@ -102,7 +103,7 @@ export class AuthDatabase {
    * @param now The clock, in milliseconds.
    */
   constructor(name: string, now: () => number = Date.now) {
-    this.#name = name;
+    this.name = name;
     this.#now = now;
     this.sessions = this.#storeOf<Session>("session");
     const states = this.#storeOf<InternalStateData>("state");
@@ -163,7 +164,7 @@ export class AuthDatabase {
    */
   async destroy(): Promise<void> {
     this.#life = "deleted";
-    await settled(() => indexedDB.deleteDatabase(this.#name));
+    await settled(() => indexedDB.deleteDatabase(this.name));
   }
 
   /**
@@ -269,7 +270,7 @@ export class AuthDatabase {
     work: (store: IDBObjectStore) => IDBRequest<T>,
   ): Promise<T> {
     const database = await settled(() => {
-      const request = indexedDB.open(this.#name, LAYOUT_VERSION);
+      const request = indexedDB.open(this.name, LAYOUT_VERSION);
       request.onupgradeneeded = () => {
         for (const name of ["state", "session"] satisfies AuthTable[]) {
           request.result.createObjectStore(name);

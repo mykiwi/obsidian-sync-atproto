@@ -11,7 +11,7 @@ import {
   WeakPassphraseError,
 } from "../keyring/service.js";
 import { RemoteError, type RemoteErrorKind } from "../remote/errors.js";
-import { StoreError } from "../../obsidian/indexed-db.js";
+import { StoreError } from "../errors.js";
 import { CycleEnd } from "../sync/stop.js";
 import { UserError, type UserErrorCode } from "./model.js";
 

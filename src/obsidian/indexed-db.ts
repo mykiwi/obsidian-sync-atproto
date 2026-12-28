@@ -4,6 +4,7 @@ import type {
   LocalWrite,
   TableName,
 } from "../core/contracts.js";
+import { StoreError } from "../core/errors.js";
 
 /**
  * The version of the database layout.
@@ -27,36 +28,6 @@ const TABLES: Record<TableName, true> = {
   hashes: true,
   meta: true,
 };
-
-/**
- * The failure of a local store.
- */
-export class StoreError extends Error {
-  /**
-   * The nature of the failure: the database cannot be opened, its connection
-   * is closed, or an operation failed without any effect.
-   */
-  readonly kind: "unavailable" | "closed" | "failed";
-
-  /**
-   * The underlying error, when there is one.
-   */
-  readonly cause: unknown;
-
-  /**
-   * Create a new store error instance.
-   *
-   * @param kind The nature of the failure.
-   * @param message The technical message.
-   * @param cause The underlying error.
-   */
-  constructor(kind: StoreError["kind"], message: string, cause?: unknown) {
-    super(message);
-    this.name = "StoreError";
-    this.kind = kind;
-    this.cause = cause;
-  }
-}
 
 /**
  * The local store kept in an IndexedDB database.

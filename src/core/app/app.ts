@@ -35,7 +35,7 @@ import {
   type VerifiedKeyring,
 } from "../keyring/service.js";
 import { RemoteError } from "../remote/errors.js";
-import { StoreError } from "../../obsidian/indexed-db.js";
+import { StoreError } from "../errors.js";
 import { Cadence } from "../sync/cadence.js";
 import { type NewRequest, SyncEngine } from "../sync/engine.js";
 import { setMeta, SyncState } from "../sync/state.js";

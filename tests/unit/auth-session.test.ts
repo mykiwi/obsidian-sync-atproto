@@ -7,8 +7,8 @@ import {
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { AUTH_CONFIG } from "../../src/core/auth/config.js";
 import { Authenticator, readReturn } from "../../src/core/auth/session.js";
-import { AuthDatabase } from "../../src/obsidian/auth-database.js";
-import { StoreError } from "../../src/obsidian/indexed-db.js";
+import { IndexedDbAuthDatabase } from "../../src/obsidian/auth-database.js";
+import { StoreError } from "../../src/core/errors.js";
 
 /**
  * The parameters that a server gives back.
@@ -92,7 +92,7 @@ describe("the return of the user", () => {
   test("is refused when it is not one", async () => {
     const auth = new Authenticator({
       config: AUTH_CONFIG,
-      databaseName: "wrong-links",
+      database: new IndexedDbAuthDatabase("wrong-links"),
       fetch: () => Promise.reject(new Error("No request is needed.")),
     });
     for (const input of ["", "hello", "https://example.org/", {}]) {
@@ -125,8 +125,8 @@ describe("the database of the sign-in", () => {
       },
     };
     const { sub } = session.tokenSet;
-    await new AuthDatabase("keys").sessions.set(sub, session);
-    const again = new AuthDatabase("keys");
+    await new IndexedDbAuthDatabase("keys").sessions.set(sub, session);
+    const again = new IndexedDbAuthDatabase("keys");
     const read = await again.sessions.get(sub);
     expect(read?.tokenSet).toEqual(session.tokenSet);
     expect(read?.dpopKey.bareJwk).toEqual(session.dpopKey.bareJwk);
@@ -145,12 +145,14 @@ describe("the database of the sign-in", () => {
     ).toBe(true);
     expect(await again.accounts()).toEqual([sub]);
     await again.sessions.del(sub);
-    expect(await new AuthDatabase("keys").sessions.get(sub)).toBeUndefined();
+    expect(
+      await new IndexedDbAuthDatabase("keys").sessions.get(sub),
+    ).toBeUndefined();
   });
 
   test("tells a sign-in that came too late from one that it never saw", async () => {
     let now = 1_000_000 * HOUR;
-    const database = new AuthDatabase("late", () => now);
+    const database = new IndexedDbAuthDatabase("late", () => now);
     await database.states.set("s", await newSignIn());
     now += HOUR - 1;
     expect(await database.statusOf("s")).toBe("pending");
@@ -161,9 +163,8 @@ describe("the database of the sign-in", () => {
     expect(await database.statusOf("other")).toBe("unknown");
     const auth = new Authenticator({
       config: AUTH_CONFIG,
-      databaseName: "late",
+      database,
       fetch: () => Promise.reject(new Error("No request is needed.")),
-      now: () => now,
     });
     await expect(auth.finish("?state=s&code=c", null)).rejects.toMatchObject({
       kind: "expired",
@@ -172,7 +173,7 @@ describe("the database of the sign-in", () => {
 
   test("forgets the sign-ins of the day before when a new one starts", async () => {
     let now = 1_000_000 * HOUR;
-    const database = new AuthDatabase("old", () => now);
+    const database = new IndexedDbAuthDatabase("old", () => now);
     await database.states.set("first", await newSignIn());
     now += 23 * HOUR;
     await database.states.set("second", await newSignIn());
@@ -187,7 +188,7 @@ describe("the database of the sign-in", () => {
   test("does not come back once it was deleted", async () => {
     const names = async () =>
       (await indexedDB.databases()).map(({ name }) => name);
-    const database = new AuthDatabase("gone");
+    const database = new IndexedDbAuthDatabase("gone");
     await database.states.set("s", await newSignIn());
     database.end();
     await expect(
@@ -206,7 +207,7 @@ describe("the database of the sign-in", () => {
   });
 
   test("fails with its own error, that never costs a session", async () => {
-    const database = new AuthDatabase("broken");
+    const database = new IndexedDbAuthDatabase("broken");
     vi.stubGlobal("indexedDB", {
       open: () => {
         throw new TypeError("The database is not available.");

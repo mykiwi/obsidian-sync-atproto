@@ -1,10 +1,7 @@
 import type { RequestUrlParam, RequestUrlResponse } from "obsidian";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import {
-  createFetch,
-  RequestError,
-  type SendRequest,
-} from "../../src/obsidian/fetch.js";
+import { RequestError } from "../../src/core/errors.js";
+import { createFetch, type SendRequest } from "../../src/obsidian/fetch.js";
 
 /**
  * The address of a server that does not exist.

@@ -6,6 +6,7 @@ import { SpaceRemoteStore, type VaultSpace } from "../remote/space.js";
 import { dev } from "../lexicons/index.js";
 import { createSpaces, listVaults } from "./client.js";
 import type { AuthConfig } from "./config.js";
+import type { AuthDatabase } from "./database.js";
 import { Authenticator } from "./session.js";
 
 /**
@@ -35,18 +36,18 @@ function openSpace(
  * Create the way in and out of an account, with OAuth.
  *
  * @param config The settings of the sign-in.
- * @param databaseName The place of the sessions, unique for this vault.
+ * @param database The place of the sessions of this vault.
  * @param send The way to send requests, which never throws a `TypeError`.
  * @returns What signs in, and finds the session again later.
  */
 export function createGateway(
   config: AuthConfig,
-  databaseName: string,
+  database: AuthDatabase,
   send: typeof fetch,
 ): Gateway {
   const authenticator = new Authenticator({
     config,
-    databaseName,
+    database,
     fetch: send,
   });
   const spaces = createSpaces(config, send);

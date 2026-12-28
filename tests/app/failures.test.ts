@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import type { App } from "../../src/core/app/app.js";
 import type { LocalWrite, TableName } from "../../src/core/contracts.js";
 import { RemoteError } from "../../src/core/remote/errors.js";
-import { StoreError } from "../../src/obsidian/indexed-db.js";
+import { StoreError } from "../../src/core/errors.js";
 import type { MemoryLocalStore } from "../helpers/memory-store.js";
 import { UserError } from "../../src/core/app/model.js";
 import {

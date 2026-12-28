@@ -6,11 +6,11 @@ import {
   OAuthResponseError,
   type OAuthSession,
 } from "@atproto/oauth-client-browser";
-import { RequestError } from "../../obsidian/fetch.js";
+import { RequestError } from "../errors.js";
 import { createOAuthClient } from "./client.js";
 import { type AuthConfig, RETURN_PARAMETERS } from "./config.js";
 import { grantsSpaces } from "./scope.js";
-import { AuthDatabase } from "../../obsidian/auth-database.js";
+import type { AuthDatabase } from "./database.js";
 
 /**
  * The number of nested causes to look at, so that a cycle cannot trap us.
@@ -89,19 +89,14 @@ export interface AuthenticatorOptions {
   config: AuthConfig;
 
   /**
-   * The name of the database, unique for this vault on this device.
+   * The place of the sign-ins and sessions of this vault.
    */
-  databaseName: string;
+  database: AuthDatabase;
 
   /**
    * The way to send requests, which never throws a `TypeError`.
    */
   fetch: typeof fetch;
-
-  /**
-   * The clock, in milliseconds.
-   */
-  now?: () => number;
 }
 
 /**
@@ -217,7 +212,7 @@ export class Authenticator {
    */
   constructor(options: AuthenticatorOptions) {
     this.#config = options.config;
-    this.#database = new AuthDatabase(options.databaseName, options.now);
+    this.#database = options.database;
     this.#client = createOAuthClient(
       options.config,
       this.#database,

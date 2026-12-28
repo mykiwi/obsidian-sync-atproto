@@ -384,10 +384,14 @@ function watched(store: RemoteStore): RemoteStore {
  * It replaces the one of the plugin: a test gives it to `vi.mock`.
  *
  * @param _config The settings of the sign-in, which nothing needs here.
- * @param name The place of the sessions, which survives a restart.
+ * @param database The place of the sessions, whose name survives a restart.
+ * @param database.name The name of this place.
  * @returns What signs in without any page.
  */
-export function createGateway(_config: unknown, name: string): Gateway {
+export function createGateway(
+  _config: unknown,
+  { name }: { name: string },
+): Gateway {
   const { account, gateways } = server;
   const gateway = gateways.get(name) ?? new FakeGateway(account);
   gateways.set(name, gateway);

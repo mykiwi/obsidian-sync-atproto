@@ -255,4 +255,37 @@ export default defineConfig(
       ],
     },
   },
+  ...[
+    // The core and the commands run anywhere: Obsidian gives them the disk,
+    // the databases and the screens.
+    ["core", "obsidian|cli"],
+    ["cli", "obsidian"],
+  ].map(([folder, others]) => ({
+    files: [`src/${folder}/**/*.ts`],
+    rules: {
+      // The other rule of this name belongs to the plugins of Obsidian.
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: ["obsidian"],
+          patterns: [
+            {
+              regex: `^\\.\\.?/.*(${others})/`,
+              message: `src/${folder}/ must not depend on this folder.`,
+            },
+          ],
+        },
+      ],
+      "no-restricted-globals": [
+        "error",
+        "app",
+        "document",
+        "fetch",
+        "indexedDB",
+        "localStorage",
+        "navigator",
+        "window",
+      ],
+    },
+  })),
 );

@@ -4,6 +4,7 @@ import { AUTH_CONFIG } from "../core/auth/config.js";
 import { createGateway } from "../core/auth/gateway.js";
 import type { VaultIO } from "../core/contracts.js";
 import { randomBytes } from "../core/crypto/bytes.js";
+import { IndexedDbAuthDatabase } from "./auth-database.js";
 import { openIndexedDbStore } from "./indexed-db.js";
 
 /**
@@ -82,7 +83,12 @@ export function createPlatform(options: PlatformOptions): Platform {
     },
     saveSettings,
     openStore: openIndexedDbStore,
-    openGateway: (name) => createGateway(AUTH_CONFIG, name, options.fetch),
+    openGateway: (name) =>
+      createGateway(
+        AUTH_CONFIG,
+        new IndexedDbAuthDatabase(name),
+        options.fetch,
+      ),
     notify: (message) => {
       new Notice(message, NOTICE_TIME);
     },

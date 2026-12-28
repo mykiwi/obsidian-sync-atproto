@@ -8,7 +8,7 @@ import { SignInError } from "../../src/core/auth/session.js";
 import type { HeldDeletion } from "../../src/core/contracts.js";
 import { WrongSecretError } from "../../src/core/crypto/keyring.js";
 import { RemoteError } from "../../src/core/remote/errors.js";
-import { StoreError } from "../../src/obsidian/indexed-db.js";
+import { StoreError } from "../../src/core/errors.js";
 import {
   closeWindows,
   describeError,

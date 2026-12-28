@@ -10,7 +10,7 @@ import {
 import { hex } from "../crypto/bytes.js";
 import { SPACE_NSID } from "../format/nsid.js";
 import { type AuthConfig, clientMetadata } from "./config.js";
-import type { AuthDatabase } from "../../obsidian/auth-database.js";
+import type { AuthDatabase } from "./database.js";
 
 /**
  * The cryptography that the sign-in needs.

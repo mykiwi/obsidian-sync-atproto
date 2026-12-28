@@ -21,6 +21,7 @@ import {
 } from "../../src/core/auth/config.js";
 import { AUTH_SCOPE } from "../../src/core/auth/scope.js";
 import { Authenticator } from "../../src/core/auth/session.js";
+import { IndexedDbAuthDatabase } from "../../src/obsidian/auth-database.js";
 import { SPACE_NSID } from "../../src/core/format/nsid.js";
 import { toRemoteError } from "../../src/core/remote/errors.js";
 import { COLLECTION_NSIDS } from "../../src/core/remote/record-set.js";
@@ -108,7 +109,8 @@ const send = createFetch((request) =>
  * @returns A new instance of the sign-in, and the database that it uses.
  */
 function start(databaseName = `vault-${(count += 1)}`) {
-  const auth = new Authenticator({ config, databaseName, fetch: send });
+  const database = new IndexedDbAuthDatabase(databaseName);
+  const auth = new Authenticator({ config, database, fetch: send });
   return { auth, databaseName };
 }
 
