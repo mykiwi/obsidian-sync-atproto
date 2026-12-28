@@ -91,6 +91,7 @@ The bundle must load without Node, and on iOS before 15.4. ESLint forbids `struc
 - `src/core/merge/merge3.ts` and its tests are ported verbatim, and exempt from the comment rules.
 - `check:unused` fails on an export of `src/` that only the tests use.
 - `check:docs` fails when `README.md`, `CHANGELOG.md`, `CLAUDE.md` or `docs/` name a file, a mise task or a quoted test title that does not exist. Renaming a test can therefore break it.
+- A table in Markdown has one space around each cell, and `<!-- oxfmt-ignore -->` on the line above it. Without this comment, the formatter aligns the columns, and one long cell changes every row in the diff.
 - Commits follow `<gitmoji> <type>(<scope>): <subject>`, in English, as in `git log`. They are small, one for each logical step.
 
 ### Changelog and documents

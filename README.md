@@ -67,16 +67,17 @@ note that you are writing. The other devices receive them within minutes, or at
 once with **Sync now**. On a phone, the synchronization only runs while
 Obsidian is open.
 
-| Command                          | What it does                                         |
-| -------------------------------- | ---------------------------------------------------- |
-| Sync now                         | Send and receive at once                             |
-| Show sync status                 | Say what is going on, and which files have a problem |
-| Show history of the current file | List its versions, compare them, restore one         |
-| Show vault history               | List what changed in the vault, by device            |
-| Show conflicts                   | Choose between two versions                          |
-| Restore deleted files            | Bring files back                                     |
-| Unlock this device               | Enter the passphrase or the key again                |
-| Sign in again                    | Renew the session, which servers end now and then    |
+<!-- oxfmt-ignore -->
+| Command | What it does |
+| --- | --- |
+| Sync now | Send and receive at once |
+| Show sync status | Say what is going on, and which files have a problem |
+| Show history of the current file | List its versions, compare them, restore one |
+| Show vault history | List what changed in the vault, by device |
+| Show conflicts | Choose between two versions |
+| Restore deleted files | Bring files back |
+| Unlock this device | Enter the passphrase or the key again |
+| Sign in again | Renew the session, which servers end now and then |
 
 ### Conflicts
 
@@ -114,15 +115,16 @@ obsidian atproto:history path="Folder/Note.md"
 obsidian vault="My vault" atproto:restore path="Folder/Note.md"
 ```
 
-| Command             | What it does                                      | Parameters                                       |
-| ------------------- | ------------------------------------------------- | ------------------------------------------------ |
-| `atproto`           | Say if all is synced, and what waits for you      | `limit=`                                         |
-| `atproto:sync`      | Send and receive now                              | `timeout=`                                       |
-| `atproto:history`   | List the versions of a file, or the vault changes | `path=`, `limit=`, `before=`                     |
-| `atproto:conflicts` | List the conflicts                                | `limit=`                                         |
-| `atproto:deleted`   | List the deleted files                            | `limit=`                                         |
-| `atproto:restore`   | Bring back a deleted file, or an old version      | `path=`, `version=`, `timeout=`                  |
-| `atproto:resolve`   | Settle a conflict                                 | `path=`, `keep=original\|copy\|both`, `timeout=` |
+<!-- oxfmt-ignore -->
+| Command | What it does | Parameters |
+| --- | --- | --- |
+| `atproto` | Say if all is synced, and what waits for you | `limit=` |
+| `atproto:sync` | Send and receive now | `timeout=` |
+| `atproto:history` | List the versions of a file, or the vault changes | `path=`, `limit=`, `before=` |
+| `atproto:conflicts` | List the conflicts | `limit=` |
+| `atproto:deleted` | List the deleted files | `limit=` |
+| `atproto:restore` | Bring back a deleted file, or an old version | `path=`, `version=`, `timeout=` |
+| `atproto:resolve` | Settle a conflict | `path=`, `keep=original\|copy\|both`, `timeout=` |
 
 `atproto:status` is the same as `atproto`. Every answer is JSON, with `"ok": true`,
 or `"ok": false` and an `error` that has a `code` and a `message`. A command
@@ -247,9 +249,7 @@ builds a plugin without these pages: the user then pastes an address by hand.
   test that guards against each.
 - `docs/manual-testing.md`: what no automatic test can prove.
 
-## License
-
-[MIT](LICENSE)
+---
 
 <!-- comparison -->
 
@@ -261,27 +261,28 @@ newer version may do more: tell us when a line is wrong.
 
 ✅ yes · ⚠️ in part · ❌ no
 
-|                                               | This plugin               | [PDS Sync](https://github.com/moshyfawn/obsidian-pds-sync) | [ATProto Sync](https://github.com/thats-it-dev/atproto-sync) | [ATProto Spaces Sync](https://github.com/nozamdavid/obsidian-atproto-space-sync) |
-| --------------------------------------------- | ------------------------- | ---------------------------------------------------------- | ------------------------------------------------------------ | -------------------------------------------------------------------------------- |
-| Version compared                              | 0.1.0, not published yet  | 2.0.1, 2026-12-04                                          | 0.1.15, 2026-12-21                                           | 0.1.8, 2026-12-14                                                                |
-| Where the notes are kept                      | Private Space             | Private Space                                              | Public repository, encrypted                                 | Private Space                                                                    |
-| End-to-end encryption                         | ✅ always                 | ✅ on by default                                           | ✅ always, except the published notes                        | ✅ optional, off by default                                                      |
-| Names hidden from the server                  | ✅                        | ✅ with the encryption                                     | ✅ except the name of the vault                              | ✅ with the encryption                                                           |
-| Recovery key                                  | ✅                        | ✅                                                         | ❌                                                           | ❌                                                                               |
-| Change the passphrase                         | ✅                        | ✅                                                         | ❌                                                           | ⚠️ by decrypting everything first                                                |
-| See and restore old versions                  | ✅                        | ❌                                                         | ❌                                                           | ❌                                                                               |
-| Restore deleted files                         | ✅                        | ❌                                                         | ❌                                                           | ⚠️ until the deletion is sent                                                    |
-| Merge the changes of two devices              | ✅ text files up to 2 MiB | ✅ Markdown                                                | ✅ Markdown                                                  | ✅ text files up to 64 KiB                                                       |
-| Same line changed on two devices              | Both kept, one in a copy  | Both kept, one in a copy                                   | Both kept, one in a copy on one device                       | Both kept, one in a copy, or the side you set                                    |
-| Compare the versions of a conflict            | ✅                        | ❌                                                         | ❌                                                           | ❌                                                                               |
-| Ask before many deletions                     | ✅                        | ❌                                                         | ❌                                                           | ⚠️ only when you send by hand                                                    |
-| Send edits made while Obsidian was closed     | ✅                        | ✅                                                         | ✅                                                           | ❌ only after another edit                                                       |
-| Send deletions made while Obsidian was closed | ✅                        | ✅                                                         | ✅                                                           | ⚠️ off by default                                                                |
-| Exclude files or folders                      | ✅                        | ✅                                                         | ✅                                                           | ✅                                                                               |
-| Sync the settings of Obsidian                 | ❌                        | ❌                                                         | ❌                                                           | ⚠️ optional, only recent changes                                                 |
-| Download large files on demand                | ❌                        | ❌                                                         | ❌                                                           | ✅                                                                               |
-| Publish notes                                 | ❌                        | ✅                                                         | ✅                                                           | ❌                                                                               |
-| Use from a terminal                           | ✅ while Obsidian runs    | ❌                                                         | ✅ without Obsidian                                          | ❌                                                                               |
+<!-- oxfmt-ignore -->
+|  | This plugin | [PDS Sync](https://github.com/moshyfawn/obsidian-pds-sync) | [ATProto Sync](https://github.com/thats-it-dev/atproto-sync) | [ATProto Spaces Sync](https://github.com/nozamdavid/obsidian-atproto-space-sync) |
+| --- | --- | --- | --- | --- |
+| Version compared | 0.1.0, not published yet | 2.0.1, 2026-12-04 | 0.1.15, 2026-12-21 | 0.1.8, 2026-12-14 |
+| Where the notes are kept | Private Space | Private Space | Public repository, encrypted | Private Space |
+| End-to-end encryption | ✅ always | ✅ on by default | ✅ always, except the published notes | ✅ optional, off by default |
+| Names hidden from the server | ✅ | ✅ with the encryption | ✅ except the name of the vault | ✅ with the encryption |
+| Recovery key | ✅ | ✅ | ❌ | ❌ |
+| Change the passphrase | ✅ | ✅ | ❌ | ⚠️ by decrypting everything first |
+| See and restore old versions | ✅ | ❌ | ❌ | ❌ |
+| Restore deleted files | ✅ | ❌ | ❌ | ⚠️ until the deletion is sent |
+| Merge the changes of two devices | ✅ text files up to 2 MiB | ✅ Markdown | ✅ Markdown | ✅ text files up to 64 KiB |
+| Same line changed on two devices | Both kept, one in a copy | Both kept, one in a copy | Both kept, one in a copy on one device | Both kept, one in a copy, or the side you set |
+| Compare the versions of a conflict | ✅ | ❌ | ❌ | ❌ |
+| Ask before many deletions | ✅ | ❌ | ❌ | ⚠️ only when you send by hand |
+| Send edits made while Obsidian was closed | ✅ | ✅ | ✅ | ❌ only after another edit |
+| Send deletions made while Obsidian was closed | ✅ | ✅ | ✅ | ⚠️ off by default |
+| Exclude files or folders | ✅ | ✅ | ✅ | ✅ |
+| Sync the settings of Obsidian | ❌ | ❌ | ❌ | ⚠️ optional, only recent changes |
+| Download large files on demand | ❌ | ❌ | ❌ | ✅ |
+| Publish notes | ❌ | ✅ | ✅ | ❌ |
+| Use from a terminal | ✅ while Obsidian runs | ❌ | ✅ without Obsidian | ❌ |
 
 </details>
 

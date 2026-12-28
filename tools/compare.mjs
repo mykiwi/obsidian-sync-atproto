@@ -122,6 +122,8 @@ newer version may do more: tell us when a line is wrong.
 
 ✅ yes · ⚠️ in part · ❌ no
 
+<!-- oxfmt-ignore -->
+
 ${lines.map((cells) => `| ${cells.join(" | ")} |`).join("\n")}
 
 </details>`;

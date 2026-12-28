@@ -20,12 +20,13 @@ modified nor deleted. A commit holds new versions of some files. The contents
 are in **packs**, which the commits point into. One **keyring** holds the
 master key of the vault, wrapped by a passphrase or by a generated key.
 
-| Type                           | Role                               | Record key                            | Fields                        |
-| ------------------------------ | ---------------------------------- | ------------------------------------- | ----------------------------- |
-| `software.mk.obsidian.space`   | The type of the Space              | `tid`, chosen by the server           |                               |
-| `software.mk.obsidian.keyring` | The wrapped master key             | `self`, and `gen-<n>` for the markers | `v`, `keyId`, `slots`, `info` |
-| `software.mk.obsidian.commit`  | A batch of changes                 | The commit key                        | `v`, `body`, `blobs`          |
-| `software.mk.obsidian.pack`    | Contents small enough for a record | The pack identifier                   | `v`, `data`                   |
+<!-- oxfmt-ignore -->
+| Type | Role | Record key | Fields |
+| --- | --- | --- | --- |
+| `software.mk.obsidian.space` | The type of the Space | `tid`, chosen by the server | |
+| `software.mk.obsidian.keyring` | The wrapped master key | `self`, and `gen-<n>` for the markers | `v`, `keyId`, `slots`, `info` |
+| `software.mk.obsidian.commit` | A batch of changes | The commit key | `v`, `body`, `blobs` |
+| `software.mk.obsidian.pack` | Contents small enough for a record | The pack identifier | `v`, `data` |
 
 The server does not know these lexicons, so clients must check every record
 that they read. The field `v` of a record is `1` and only informs: readers
@@ -36,13 +37,14 @@ the server could recognise a known file.
 
 ## Identifiers
 
-| Identifier    | Form                                                                                    |
-| ------------- | --------------------------------------------------------------------------------------- |
-| Commit key    | 28 hex: the time on 12, then 16 random                                                  |
-| Pack          | 32 random hex                                                                           |
-| File          | 32 random hex, chosen when the file appears, and kept when it is renamed                |
-| Conflict copy | A file identifier that is computed, see [Conflict copies](#conflict-copies)             |
-| Device        | 16 random hex, next to a name chosen by the user. Readers accept any text as identifier |
+<!-- oxfmt-ignore -->
+| Identifier | Form |
+| --- | --- |
+| Commit key | 28 hex: the time on 12, then 16 random |
+| Pack | 32 random hex |
+| File | 32 random hex, chosen when the file appears, and kept when it is renamed |
+| Conflict copy | A file identifier that is computed, see [Conflict copies](#conflict-copies) |
+| Device | 16 random hex, next to a name chosen by the user. Readers accept any text as identifier |
 
 The time of a commit is the largest of: the clock, the time of its most recent
 parent plus one, and the time of the last commit of this device plus one. A
@@ -79,11 +81,12 @@ Everything that is encrypted with `K_meta` or `K_content` has this form:
 The associated data binds an envelope to its place. The collection is the full
 type name:
 
-| Envelope            | Key         | Associated data                                          |
-| ------------------- | ----------- | -------------------------------------------------------- |
-| Commit body, `info` | `K_meta`    | `0x01 \|\| 0x02 \|\| lp(collection) \|\| lp(record key)` |
-| Pack in a record    | `K_content` | `0x01 \|\| 0x03 \|\| lp(collection) \|\| lp(record key)` |
-| Pack in a blob      | `K_content` | `0x01 \|\| 0x04 \|\| lp(pack identifier)`                |
+<!-- oxfmt-ignore -->
+| Envelope | Key | Associated data |
+| --- | --- | --- |
+| Commit body, `info` | `K_meta` | `0x01 \|\| 0x02 \|\| lp(collection) \|\| lp(record key)` |
+| Pack in a record | `K_content` | `0x01 \|\| 0x03 \|\| lp(collection) \|\| lp(record key)` |
+| Pack in a blob | `K_content` | `0x01 \|\| 0x04 \|\| lp(pack identifier)` |
 
 **Padding.** The plaintexts sealed with `K_meta`, and only them, are padded:
 `plaintext || 0x80 || 0x00…` up to the next multiple of 256 bytes. There is
@@ -175,16 +178,17 @@ cannot write it say so.
 
 ### Reading a commit
 
-| Case                                                                                                                     | Effect                                                          |
-| ------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------- |
-| The envelope does not open, the padding or the JSON is not valid, `v` is not a positive integer                          | The commit is set aside and reported, never applied             |
-| `body.v` is greater than 1                                                                                               | The client stops, and asks for an update. This is checked first |
-| The key is not a commit key, `at` is not its time, `device` or `changes` is not valid, the body or the list is too large | The commit is set aside and reported, never applied             |
-| A change without a valid `file`                                                                                          | The change is ignored                                           |
-| Any other wrong field that a version needs, a wrong path, two changes for one file (both of them)                        | The change is refused, the others are applied                   |
-| A wrong `mtime`, `conflicts`, `counterpart` or entry of `blobPacks`                                                      | This field, or this entry, is ignored                           |
-| An unknown `origin`                                                                                                      | It counts as `edit`                                             |
-| An unknown field                                                                                                         | It is ignored                                                   |
+<!-- oxfmt-ignore -->
+| Case | Effect |
+| --- | --- |
+| The envelope does not open, the padding or the JSON is not valid, `v` is not a positive integer | The commit is set aside and reported, never applied |
+| `body.v` is greater than 1 | The client stops, and asks for an update. This is checked first |
+| The key is not a commit key, `at` is not its time, `device` or `changes` is not valid, the body or the list is too large | The commit is set aside and reported, never applied |
+| A change without a valid `file` | The change is ignored |
+| Any other wrong field that a version needs, a wrong path, two changes for one file (both of them) | The change is refused, the others are applied |
+| A wrong `mtime`, `conflicts`, `counterpart` or entry of `blobPacks` | This field, or this entry, is ignored |
+| An unknown `origin` | It counts as `edit` |
+| An unknown field | It is ignored |
 
 A refused change stays in the history of its file, with those of its parents
 that are valid. The client then leaves this file alone on its disk, since it
@@ -197,9 +201,10 @@ The content of a pack is made of chunks, one after the other. The offsets and
 lengths in a commit count the bytes of this content, before compression. The
 plaintext of the envelope is a codec byte, then the stored content:
 
-| Codec  | Stored content                                     |
-| ------ | -------------------------------------------------- |
-| `0x00` | The content as is                                  |
+<!-- oxfmt-ignore -->
+| Codec | Stored content |
+| --- | --- |
+| `0x00` | The content as is |
 | `0x01` | The content compressed with raw deflate (RFC 1951) |
 
 An authenticated pack with another codec needs a newer client. Only the files
@@ -375,13 +380,14 @@ interface KeyringInfo {
 covers the fields that a client does not know: keep them all when reading. Each
 value is a tag byte, then a length as `u32be`, then:
 
-| Tag | Value                 | Length            | Followed by                                                                                              |
-| --- | --------------------- | ----------------- | -------------------------------------------------------------------------------------------------------- |
-| `0` | Number, boolean, null | Bytes of its text | Its text: an integer in decimal, `true`, `false` or `null`                                               |
-| `1` | Text                  | Bytes in UTF-8    | The text                                                                                                 |
-| `2` | Bytes                 | Number of bytes   | The bytes                                                                                                |
-| `3` | List                  | Number of items   | The canonical form of each item                                                                          |
-| `4` | Object                | Number of fields  | For each field, by increasing name: the canonical form of the name, as a text, then the one of the value |
+<!-- oxfmt-ignore -->
+| Tag | Value | Length | Followed by |
+| --- | --- | --- | --- |
+| `0` | Number, boolean, null | Bytes of its text | Its text: an integer in decimal, `true`, `false` or `null` |
+| `1` | Text | Bytes in UTF-8 | The text |
+| `2` | Bytes | Number of bytes | The bytes |
+| `3` | List | Number of items | The canonical form of each item |
+| `4` | Object | Number of fields | For each field, by increasing name: the canonical form of the name, as a text, then the one of the value |
 
 Names are compared by UTF-16 unit, which is the order of the bytes for ASCII
 names. For example, the slot `{ kdf: { name: "x" }, wrapped: <the byte 09> }`,
@@ -436,14 +442,15 @@ them.
 
 ### Keys
 
-| Value                                                                                           | Hex                                                                |
-| ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| `keyId`                                                                                         | `b9897a56726989972df686998384c0b3`                                 |
-| `K_meta`                                                                                        | `6285a7f3f7ba09a5947de0e0dca688e1fe3fdc16ec70ecf396700cab1be928ef` |
-| `K_content`                                                                                     | `514106583461713ea294ec54559bce0076fc23765444795d561c68c2c7d45f14` |
-| `K_ident`                                                                                       | `a69482b464120f804c65e6d7214fb1df8c74f19d0f652fc60ae6cf305dcf518e` |
-| Hidden identifier of `path` and `Projets/Idées.md`                                              | `901fa59b897f82585d24fc6546fb1caf`                                 |
-| Hidden identifier of `copy` and `e0e1e2e3e4e5e6e7e8e9eaebecedeeef:01a2b7ea5f00c0c1c2c3c4c5c6c7` | `b4335aa74fb78e0262737e5c59e9825c`                                 |
+<!-- oxfmt-ignore -->
+| Value | Hex |
+| --- | --- |
+| `keyId` | `b9897a56726989972df686998384c0b3` |
+| `K_meta` | `6285a7f3f7ba09a5947de0e0dca688e1fe3fdc16ec70ecf396700cab1be928ef` |
+| `K_content` | `514106583461713ea294ec54559bce0076fc23765444795d561c68c2c7d45f14` |
+| `K_ident` | `a69482b464120f804c65e6d7214fb1df8c74f19d0f652fc60ae6cf305dcf518e` |
+| Hidden identifier of `path` and `Projets/Idées.md` | `901fa59b897f82585d24fc6546fb1caf` |
+| Hidden identifier of `copy` and `e0e1e2e3e4e5e6e7e8e9eaebecedeeef:01a2b7ea5f00c0c1c2c3c4c5c6c7` | `b4335aa74fb78e0262737e5c59e9825c` |
 
 ### Keyring slots
 
