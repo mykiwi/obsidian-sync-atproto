@@ -141,6 +141,16 @@ describe("the start", () => {
       "atproto:restore-deleted-files": "AT Protocol: Restore deleted files",
       "atproto:sign-in": "AT Protocol: Sign in again",
     });
+    expect([...app.cliCommands.keys()]).toEqual([
+      "atproto",
+      "atproto:status",
+      "atproto:sync",
+      "atproto:history",
+      "atproto:conflicts",
+      "atproto:deleted",
+      "atproto:restore",
+      "atproto:resolve",
+    ]);
     expect(app.ribbon).toHaveLength(1);
     expect(app.statusBar).toHaveLength(1);
     expect(app.settingTabs).toHaveLength(1);

@@ -29,3 +29,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Screens for the setup, the status, the history, the conflicts, the deleted
   files and the settings.
 - The plugin itself: commands, status bar, settings and automatic sync.
+- Commands for a terminal or an AI, through the command line interface of
+  Obsidian: status, sync, history, conflicts, deleted files, restoration and
+  answer to a conflict, all in JSON.

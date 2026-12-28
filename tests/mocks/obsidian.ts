@@ -204,6 +204,11 @@ export class App {
   >();
 
   /**
+   * The commands of the terminal, by complete identifier.
+   */
+  readonly cliCommands = new Map<string, CliCommand>();
+
+  /**
    * The pages of settings.
    */
   settingTabs: PluginSettingTab[] = [];
@@ -293,6 +298,28 @@ export class App {
     }
     void command?.callback?.();
     return command !== undefined;
+  }
+
+  /**
+   * Run a command of the terminal, as `obsidian <id> name=value` does.
+   *
+   * @param id The complete identifier.
+   * @param parameters What follows it.
+   * @returns What the terminal shows.
+   *
+   * @throws {Error} When the command does not exist, or misses a parameter.
+   */
+  async runCli(id: string, parameters: CliData = {}): Promise<string> {
+    const command = this.cliCommands.get(id);
+    if (!command) {
+      throw new Error(`Command "${id}" not found.`);
+    }
+    for (const [name, flag] of Object.entries(command.flags ?? {})) {
+      if (flag.required && parameters[name] === undefined) {
+        throw new Error(`Missing required parameter: ${name}`);
+      }
+    }
+    return command.handler(parameters);
   }
 
   /**
@@ -488,6 +515,67 @@ export abstract class Plugin extends Component {
     this.app.protocolHandlers.set(action, handler);
     this.register(() => this.app.protocolHandlers.delete(action));
   }
+
+  /**
+   * Add a command to the terminal.
+   *
+   * @param id The complete identifier.
+   * @param description The explanation that the help shows.
+   * @param flags The parameters, by name.
+   * @param handler What to run, which gives the text to show.
+   *
+   * @throws {Error} When something already has the identifier.
+   */
+  registerCliHandler(
+    id: string,
+    description: string,
+    flags: CliFlags | null,
+    handler: CliHandler,
+  ): void {
+    if (this.app.cliCommands.has(id)) {
+      throw new Error(`Command "${id}" is already registered as a handler.`);
+    }
+    this.app.cliCommands.set(id, { description, flags, handler });
+    this.register(() => this.app.cliCommands.delete(id));
+  }
+}
+
+/**
+ * The parameters of a command of the terminal.
+ */
+export type CliData = Record<string, string>;
+
+/**
+ * The description of these parameters, by name.
+ */
+export type CliFlags = Record<
+  string,
+  { value?: string; description: string; required?: boolean }
+>;
+
+/**
+ * What a command of the terminal runs.
+ */
+export type CliHandler = (parameters: CliData) => string | Promise<string>;
+
+/**
+ * A command of the terminal.
+ */
+export interface CliCommand {
+  /**
+   * The explanation that the help shows.
+   */
+  description: string;
+
+  /**
+   * The parameters, by name.
+   */
+  flags: CliFlags | null;
+
+  /**
+   * What gives the text to show.
+   */
+  handler: CliHandler;
 }
 
 /**

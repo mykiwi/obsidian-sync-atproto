@@ -99,6 +99,42 @@ Large files are not synced either: by default, the ones over 50 MB on a
 computer and over 20 MB on a phone. **Show sync status** lists them, and
 **Maximum file size** in the settings changes the limit of each device.
 
+## Use it from a terminal, or with an AI
+
+On a computer, the plugin adds commands to the
+[command line interface of Obsidian](https://obsidian.md/help/cli). Turn it on
+in **Settings → General → Command line interface**. Obsidian has to be running.
+
+```sh
+obsidian atproto
+obsidian atproto:history path="Folder/Note.md"
+obsidian vault="My vault" atproto:restore path="Folder/Note.md"
+```
+
+| Command             | What it does                                      | Parameters                                       |
+| ------------------- | ------------------------------------------------- | ------------------------------------------------ |
+| `atproto`           | Say if all is synced, and what waits for you      | `limit=`                                         |
+| `atproto:sync`      | Send and receive now                              | `timeout=`                                       |
+| `atproto:history`   | List the versions of a file, or the vault changes | `path=`, `limit=`, `before=`                     |
+| `atproto:conflicts` | List the conflicts                                | `limit=`                                         |
+| `atproto:deleted`   | List the deleted files                            | `limit=`                                         |
+| `atproto:restore`   | Bring back a deleted file, or an old version      | `path=`, `version=`, `timeout=`                  |
+| `atproto:resolve`   | Settle a conflict                                 | `path=`, `keep=original\|copy\|both`, `timeout=` |
+
+`atproto:status` is the same as `atproto`. Every answer is JSON, with `"ok": true`,
+or `"ok": false` and an `error` that has a `code` and a `message`. A command
+waits 60 seconds for the sync, unless you give another `timeout`. After that it
+answers `"done": false`, and the sync goes on.
+
+To let an AI use it, tell it to run `obsidian atproto` first, and to read
+`message`: when something needs you, it says what to do in Obsidian.
+
+These commands never confirm a large deletion, set up or disconnect a device,
+unlock the vault, or show a key. You do that in Obsidian. **This protects from a
+mistake, not from a hostile program**: the command line of Obsidian can also run
+any code in the app, with `obsidian eval`, and read your notes and your key. Only
+give it to a tool that you trust with your vault.
+
 ## Limits to know
 
 - **Nothing is ever erased from the server.** The history only grows. The

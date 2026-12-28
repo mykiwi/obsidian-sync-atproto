@@ -1,6 +1,8 @@
 import "./polyfills.js";
-import { Notice, Plugin, requestUrl, TFile } from "obsidian";
+import { Notice, Platform, Plugin, requestUrl, TFile } from "obsidian";
+import { createCommands } from "../cli/commands.js";
 import { App as SyncApp } from "../core/app/app.js";
+import type { Platform as SyncPlatform } from "../core/app/platform.js";
 import { RETURN_ACTION } from "../core/auth/config.js";
 import { watchVault } from "./events.js";
 import { createFetch } from "./fetch.js";
@@ -59,6 +61,10 @@ export default class AtprotoPlugin extends Plugin {
       this.showConflicts();
     });
     this.addCommands();
+    // Only a computer has a terminal.
+    if (Platform.isDesktopApp) {
+      this.addCliCommands(platform.later);
+    }
     this.registerEvent(
       app.workspace.on("file-menu", (menu, file) => {
         if (file instanceof TFile && this.sync.vaultName() !== null) {
@@ -177,6 +183,29 @@ export default class AtprotoPlugin extends Plugin {
     add("sign-in", "Sign in again", () => {
       openSignIn(app, sync);
     });
+  }
+
+  /**
+   * Register the commands of the terminal, which programs can run.
+   *
+   * @param later The timer that ends their wait.
+   */
+  private addCliCommands(later: SyncPlatform["later"]): void {
+    const { id } = this.manifest;
+    for (const command of createCommands(this.sync, later)) {
+      const names = [`${id}:${command.name}`];
+      if (command.name === "status") {
+        names.unshift(id);
+      }
+      for (const name of names) {
+        this.registerCliHandler(
+          name,
+          command.description,
+          command.flags,
+          (parameters) => command.run(parameters),
+        );
+      }
+    }
   }
 
   /**

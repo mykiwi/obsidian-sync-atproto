@@ -34,6 +34,14 @@ prove. Nothing here has been checked yet.
       character is lost, and the cursor stays in place.
 - [ ] Change files with another program while Obsidian is closed, then open it.
 
+### In a terminal
+
+- [ ] With the command line interface of Obsidian on, `obsidian help` lists the
+      `atproto` commands, and each one answers with JSON.
+- [ ] `obsidian atproto` while Obsidian is closed: it starts, and the answer says
+      that the plugin is starting or synced.
+- [ ] A path with spaces and accents works in `atproto:history`.
+
 ## Stories to follow by hand
 
 1. Create a vault with a recovery key, join from another device, change both
