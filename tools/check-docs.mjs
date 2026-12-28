@@ -28,6 +28,7 @@ function read(name) {
 const docs = [
   "README.md",
   "CHANGELOG.md",
+  "CLAUDE.md",
   ...readdirSync(join(root, "docs"))
     .filter((name) => name.endsWith(".md"))
     .map((name) => `docs/${name}`),
