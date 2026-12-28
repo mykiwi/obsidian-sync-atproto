@@ -26,7 +26,7 @@ import { SPACE_NSID } from "../../src/core/format/nsid.js";
 import { toRemoteError } from "../../src/core/remote/errors.js";
 import { COLLECTION_NSIDS } from "../../src/core/remote/record-set.js";
 import { createFetch, type SendRequest } from "../../src/obsidian/fetch.js";
-import { dev } from "../../src/core/lexicons/index.js";
+import { software } from "../../src/core/lexicons/index.js";
 import {
   type Account,
   createAccount,
@@ -629,7 +629,7 @@ describe("the rights", () => {
     const keyId = new Uint8Array(16);
     await store.createKeyring({ v: 1, keyId, slots: [], info: body });
     const head = await store.getHead();
-    const { commit, keyring, pack, space: vault } = dev.mykiwi.vault;
+    const { commit, keyring, pack, space: vault } = software.mk.obsidian;
     const space = spaces.openSpace(vault.main, uri, { agent: client.agent });
     const manager = new SpaceManager(session, uri);
     const attempts: Record<string, () => Promise<unknown>> = {
@@ -694,7 +694,7 @@ async function open(): Promise<RemoteDevices> {
   const { uri } = await createVault(phone, `contract-${(count += 1)}`);
   // The rights of the plugin are not enough for what the owner does.
   const other = await signIn(network, alice);
-  const space = other.spaces.openSpace(dev.mykiwi.vault.space.main, uri, {
+  const space = other.spaces.openSpace(software.mk.obsidian.space.main, uri, {
     agent: other.client.agent,
   });
   const files = network.pds.ctx.blobstore(phone.did);

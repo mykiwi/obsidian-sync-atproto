@@ -19,7 +19,7 @@ import {
 } from "../../src/core/remote/errors.js";
 import { RecordSetHash } from "../../src/core/remote/record-set.js";
 import { SpaceRemoteStore } from "../../src/core/remote/space.js";
-import { dev } from "../../src/core/lexicons/index.js";
+import { software } from "../../src/core/lexicons/index.js";
 
 /**
  * The time of every test, in milliseconds.
@@ -361,7 +361,7 @@ describe("RecordSetHash", () => {
     hash.add("pack", "p1", cid);
     const sums = new DataView(new ArrayBuffer(2048));
     for (const path of ["commit/k1", "pack/p1"]) {
-      const lanes = blake3(utf8(`dev.mykiwi.vault.${path}/${cid}`), {
+      const lanes = blake3(utf8(`software.mk.obsidian.${path}/${cid}`), {
         dkLen: 2048,
       });
       const view = new DataView(lanes.buffer, lanes.byteOffset);
@@ -438,8 +438,8 @@ function storeOn(answer: (name: string, body: string) => Response) {
   // The address of the account is public: it must not be looked up either.
   const noNetwork = () => Promise.reject(new Error("No network."));
   const space = SpaceClient.openSpace(
-    dev.mykiwi.vault.space.main,
-    `at:space/${DID}/dev.mykiwi.vault.space/3jzfcijpj2z2a`,
+    software.mk.obsidian.space.main,
+    `at:space/${DID}/software.mk.obsidian.space/3jzfcijpj2z2a`,
     { agent, fetch: noNetwork, safeFetch: noNetwork },
   );
   const store = new SpaceRemoteStore({
@@ -495,7 +495,7 @@ describe("SpaceRemoteStore and the budgets of the server", () => {
         results: [
           {
             $type: "com.atproto.space.applyWrites#createResult",
-            uri: `at://${DID}/dev.mykiwi.vault.pack/p`,
+            uri: `at://${DID}/software.mk.obsidian.pack/p`,
             cid: "bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku",
           },
         ],
@@ -604,14 +604,18 @@ describe("SpaceRemoteStore and what it cannot trust", () => {
    */
   const record = (value: object): Response =>
     Response.json({
-      uri: `at://${DID}/dev.mykiwi.vault.commit/k`,
+      uri: `at://${DID}/software.mk.obsidian.commit/k`,
       cid: "bafyreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku",
       value,
     });
 
   test("gives a malformed commit as an empty one, not as an absence", async () => {
     const { store } = storeOn(() =>
-      record({ $type: "dev.mykiwi.vault.commit", body: 1, blobs: [{ a: 1 }] }),
+      record({
+        $type: "software.mk.obsidian.commit",
+        body: 1,
+        blobs: [{ a: 1 }],
+      }),
     );
     expect(await store.getCommit("k")).toEqual({
       key: "k",
@@ -625,7 +629,7 @@ describe("SpaceRemoteStore and what it cannot trust", () => {
     const salt = { $bytes: "AAAA" };
     const { store } = storeOn(() =>
       record({
-        $type: "dev.mykiwi.vault.keyring",
+        $type: "software.mk.obsidian.keyring",
         v: 1,
         later: "x",
         keyId: "oops",
@@ -697,7 +701,7 @@ describe("SpaceRemoteStore and what it cannot trust", () => {
     const body = { $bytes: "AQ" };
     const read = (blobs: unknown) =>
       storeOn(() =>
-        record({ $type: "dev.mykiwi.vault.commit", body, blobs }),
+        record({ $type: "software.mk.obsidian.commit", body, blobs }),
       ).store.getCommit("k");
     expect(await read([blob])).toMatchObject({
       body: new Uint8Array([1]),
@@ -813,11 +817,14 @@ describe("SpaceRemoteStore and what it sends", () => {
       ]),
     );
     expect(writes.map(({ rkey, value }) => [rkey, value])).toEqual([
-      ["p", { $type: "dev.mykiwi.vault.pack", v: 1, data: { $bytes: "AQ" } }],
+      [
+        "p",
+        { $type: "software.mk.obsidian.pack", v: 1, data: { $bytes: "AQ" } },
+      ],
       [
         "c",
         {
-          $type: "dev.mykiwi.vault.commit",
+          $type: "software.mk.obsidian.commit",
           v: 1,
           body: { $bytes: "Ag" },
           blobs: [

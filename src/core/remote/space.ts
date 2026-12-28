@@ -15,7 +15,7 @@ import {
   SpaceRepoVerificationError,
   type SpaceWriteOperationHelper,
 } from "@atproto/lex-space";
-import { dev } from "../lexicons/index.js";
+import { software } from "../lexicons/index.js";
 import type {
   Collection,
   OpsPage,
@@ -37,7 +37,7 @@ import { COLLECTION_NSIDS, RecordSetHash } from "./record-set.js";
 /**
  * The type of the vault Space.
  */
-export type VaultSpace = typeof dev.mykiwi.vault.space.main;
+export type VaultSpace = typeof software.mk.obsidian.space.main;
 
 /**
  * What a remote store needs to reach a vault.
@@ -284,7 +284,7 @@ function markerOf(
   leaving: number,
 ): Operation {
   return op.create(
-    dev.mykiwi.vault.keyring.$build({
+    software.mk.obsidian.keyring.$build({
       v: record.v,
       keyId: record.keyId,
       slots: [],
@@ -561,12 +561,12 @@ export class SpaceRemoteStore implements RemoteStore {
         const options = { rkey: write.key };
         if (write.collection === "pack") {
           return op.create(
-            dev.mykiwi.vault.pack.$build({ v: 1, data: write.data }),
+            software.mk.obsidian.pack.$build({ v: 1, data: write.data }),
             options,
           );
         }
         return op.create(
-          dev.mykiwi.vault.commit.$build({
+          software.mk.obsidian.commit.$build({
             v: 1,
             body: write.body,
             // The server keeps a blob for as long as a record cites it.
@@ -610,7 +610,7 @@ export class SpaceRemoteStore implements RemoteStore {
     const marked = leaving !== undefined;
     await this.#write(marked ? 2 * CREATE_COST : CREATE_COST, (op) => [
       ...(marked ? [markerOf(op, record, leaving)] : []),
-      op.create(dev.mykiwi.vault.keyring.$build({ ...record }), {
+      op.create(software.mk.obsidian.keyring.$build({ ...record }), {
         rkey: KEYRING_KEY,
       }),
     ]);
@@ -628,7 +628,7 @@ export class SpaceRemoteStore implements RemoteStore {
   async replaceKeyring(record: KeyringRecord, leaving: number): Promise<void> {
     await this.#write(CREATE_COST + UPDATE_COST, (op) => [
       markerOf(op, record, leaving),
-      op.update(dev.mykiwi.vault.keyring.$build({ ...record }), {
+      op.update(software.mk.obsidian.keyring.$build({ ...record }), {
         rkey: KEYRING_KEY,
       }),
     ]);

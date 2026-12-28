@@ -6,7 +6,7 @@ import {
   SpaceRemoteStore,
   type VaultSpace,
 } from "../../src/core/remote/space.js";
-import { dev } from "../../src/core/lexicons/index.js";
+import { software } from "../../src/core/lexicons/index.js";
 
 /**
  * An account of the local server.
@@ -129,7 +129,7 @@ export function createVault(
 ): Promise<SpaceClient<VaultSpace>> {
   return device.spaces.createSpace(
     device.client.agent,
-    dev.mykiwi.vault.space.main,
+    software.mk.obsidian.space.main,
     { skey: key, policy: personalspace.policy.$build({}) },
   );
 }
@@ -171,7 +171,7 @@ export function openVault(
   uri: SpaceClient<VaultSpace>["uri"],
 ): SpaceRemoteStore {
   const { client, did } = device;
-  const space = device.spaces.openSpace(dev.mykiwi.vault.space.main, uri, {
+  const space = device.spaces.openSpace(software.mk.obsidian.space.main, uri, {
     agent: client.agent,
   });
   return new SpaceRemoteStore({ space, client, did });

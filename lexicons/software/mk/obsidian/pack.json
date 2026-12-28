@@ -1,6 +1,6 @@
 {
   "lexicon": 1,
-  "id": "dev.mykiwi.vault.pack",
+  "id": "software.mk.obsidian.pack",
   "defs": {
     "main": {
       "type": "record",
@@ -8,10 +8,7 @@
       "description": "Sealed file contents, small enough for a record.",
       "record": {
         "type": "object",
-        "required": [
-          "v",
-          "data"
-        ],
+        "required": ["v", "data"],
         "properties": {
           "v": {
             "type": "integer",

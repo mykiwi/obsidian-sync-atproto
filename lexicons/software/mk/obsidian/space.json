@@ -1,6 +1,6 @@
 {
   "lexicon": 1,
-  "id": "dev.mykiwi.vault.space",
+  "id": "software.mk.obsidian.space",
   "defs": {
     "main": {
       "type": "space",
@@ -8,9 +8,9 @@
       "title": "Encrypted vault",
       "description": "The files of one vault and their history, encrypted by the client.",
       "collections": [
-        "dev.mykiwi.vault.keyring",
-        "dev.mykiwi.vault.commit",
-        "dev.mykiwi.vault.pack"
+        "software.mk.obsidian.keyring",
+        "software.mk.obsidian.commit",
+        "software.mk.obsidian.pack"
       ]
     }
   }

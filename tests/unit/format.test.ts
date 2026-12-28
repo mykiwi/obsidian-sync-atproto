@@ -129,7 +129,7 @@ const VECTOR_BODY: CommitBody = {
  * The fixed commit, sealed.
  */
 const VECTOR_COMMIT = unhex(
-  "01707172737475767778797a7b7c7d7e7f8081828384858687478ebaf869abdf13b907262184151ef99f2e6aed78aabe0122a5152f5a49080b60677f3266ef785774703d920e4866a8be3c4560080f0cadd1b60bc396060ea875d3aca0d9c5b52ce97689da8177428e511b0734dd3639b320c43222461bfc14827f525e38c409d3f794a26ad70b29d2ef0ecbd1b4e5114d7995c6325316c44058a0e92040c9241ff10e6a14f0aa93f037ac2e8213e5cf2757cdbed45512b2ca0767828f68439c9c72002cc4b3d05c4e311b278e3e1a70346cee9e0fe65bec35014dca65adeb7cf1c13092bb7412448baa3e6a6ad9af87ab273fb5722ac8a59e61a27c163c21fa75024aed4c7f972eb87a03fe2807a140c5e9ae9be0fbe238803c054832976d6638e80c7dd939369b41c64f459ac7ba831caf60bf5e2a4970f4fb65dc83c60017c12dc9adb96e80718a3dfeace63e4098d115a50fed69d43e02de40a53a2176996582f675d7de664176e4d19660967c71528d37075f1479fbdd849d2c1d15df87819de6148da0a3e18d1d17eb0b9495e3d4b95f02df9fc101e2cff0395068ed6aeebedd05e017bec8ddf26970135635829d83b4557bde73eb023ff30a4f8ae44fd52a05308a3dbbc965e1e4dacad905feed5c9145c17535c3d4fa129d925d7107355140b42ee6bdb71b962c400b77ce9cc662bf92c4fff1199421ac30c20c9c7dff74f6800a6c080a7f3d916a62e3993aaea8648a377e453e76a333c83c73646f7fbd4de40ff41ff679230c81d70ace27c8d8d26b5b8c5a801583a1e476d1b3cc7d54db39afb8f4db7fb5f36e70cb987ad6d69dff2b30ce73d1b974b2fe02f27ce659ce32a10fa5acaf80b1761aae7d39c4db19428dfe818350d92aef2b759ec4db87553ea52b33137bb19d1491d4a870a1c8467c17f8c4624f7ea7f343d41288bb93faf8e723fce5fa8031b642d9b6353ab18d317c9ba915d5ad05593a0816045c1f80f72b4f7d620e95534b48d404ae97fe5b0b6783260bc4a9686ccc9de1150edaf9d3b9073734825cc8e3d5e9db49722eba7054ea17ab921e5b09db91a21d9a8d54ec5dc9dbce5eccd7f376f5ea285ee5f1966a39fefb4fb170b0f776b3313a61ceb324d1c378cb",
+  "01707172737475767778797a7b7c7d7e7f8081828384858687478ebaf869abdf13b907262184151ef99f2e6aed78aabe0122a5152f5a49080b60677f3266ef785774703d920e4866a8be3c4560080f0cadd1b60bc396060ea875d3aca0d9c5b52ce97689da8177428e511b0734dd3639b320c43222461bfc14827f525e38c409d3f794a26ad70b29d2ef0ecbd1b4e5114d7995c6325316c44058a0e92040c9241ff10e6a14f0aa93f037ac2e8213e5cf2757cdbed45512b2ca0767828f68439c9c72002cc4b3d05c4e311b278e3e1a70346cee9e0fe65bec35014dca65adeb7cf1c13092bb7412448baa3e6a6ad9af87ab273fb5722ac8a59e61a27c163c21fa75024aed4c7f972eb87a03fe2807a140c5e9ae9be0fbe238803c054832976d6638e80c7dd939369b41c64f459ac7ba831caf60bf5e2a4970f4fb65dc83c60017c12dc9adb96e80718a3dfeace63e4098d115a50fed69d43e02de40a53a2176996582f675d7de664176e4d19660967c71528d37075f1479fbdd849d2c1d15df87819de6148da0a3e18d1d17eb0b9495e3d4b95f02df9fc101e2cff0395068ed6aeebedd05e017bec8ddf26970135635829d83b4557bde73eb023ff30a4f8ae44fd52a05308a3dbbc965e1e4dacad905feed5c9145c17535c3d4fa129d925d7107355140b42ee6bdb71b962c400b77ce9cc662bf92c4fff1199421ac30c20c9c7dff74f6800a6c080a7f3d916a62e3993aaea8648a377e453e76a333c83c73646f7fbd4de40ff41ff679230c81d70ace27c8d8d26b5b8c5a801583a1e476d1b3cc7d54db39afb8f4db7fb5f36e70cb987ad6d69dff2b30ce73d1b974b2fe02f27ce659ce32a10fa5acaf80b1761aae7d39c4db19428dfe818350d92aef2b759ec4db87553ea52b33137bb19d1491d4a870a1c8467c17f8c4624f7ea7f343d41288bb93faf8e723fce5fa8031b642d9b6353ab18d317c9ba915d5ad05593a0816045c1f80f72b4f7d620e95534b48d404ae97fe5b0b6783260bc4a9686ccc9de1150edaf9d3b9073734825cc8e3d5e9db49722eba7054ea17ab921e5b09db91a21d9a8d54ec5dc9dbce5eccd7f376f5ea285ee5f1966a39fefb4f3d2507c2983592163d8b3cac89e0bad4",
 );
 
 /**
@@ -170,7 +170,7 @@ const VECTOR_SLOTS_HASH =
  * The information of the fixed keyring, sealed.
  */
 const VECTOR_INFO = unhex(
-  "0188898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f3dad2ef13337a508e2423cb4cb81ec237fcde5baae92863003257e18dcf949406b9c1f4a456c081dd4c901d5482e49197e4c2b67c205e17f9bced967338e5b05415c88a25627d59bf8383815e307eff2bd5f4618a5d7f9518326906d15ed0a205250cdedaf264dd4659c3c4560e1f34f3733144b4b4845eeb5c917ec1550d80ffdf867400acd7498f7432a762320350621f8bb34278c4c1bd44fd4186ee0f348dadbc51bd706c32576fe973e4d707a4ea34eca1638f7ea0641730e18ba1d648eb4d38e3ab8855d2683db4bf5163cade2fcf9c6b51bd78411cc7151925ada6b5ebed16a5a5210a95a32d96e5df0cec8038ff9c02221df5b118c17c74f1510f4c66a5ec3751ec8da2cfa9a15ef70378aff",
+  "0188898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f3dad2ef13337a508e2423cb4cb81ec237fcde5baae92863003257e18dcf949406b9c1f4a456c081dd4c901d5482e49197e4c2b67c205e17f9bced967338e5b05415c88a25627d59bf8383815e307eff2bd5f4618a5d7f9518326906d15ed0a205250cdedaf264dd4659c3c4560e1f34f3733144b4b4845eeb5c917ec1550d80ffdf867400acd7498f7432a762320350621f8bb34278c4c1bd44fd4186ee0f348dadbc51bd706c32576fe973e4d707a4ea34eca1638f7ea0641730e18ba1d648eb4d38e3ab8855d2683db4bf5163cade2fcf9c6b51bd78411cc7151925ada6b5ebed16a5a5210a95a32d96e5df0cec8038ff9c02221df5b118c17c74f1510f4c63257882fa2bff4b3dfbb059ba8da65ea",
 );
 
 /**
@@ -221,7 +221,7 @@ function bodyWith(
 async function forge(plain: Uint8Array, key = KEY): Promise<Uint8Array> {
   return seal(
     KEYS.metaBits,
-    metadataAad("dev.mykiwi.vault.commit", key),
+    metadataAad("software.mk.obsidian.commit", key),
     pad(plain),
   );
 }
@@ -457,7 +457,7 @@ describe("reading a commit", () => {
   test("a body without a valid padding is unreadable", async () => {
     const sealed = await seal(
       KEYS.metaBits,
-      metadataAad("dev.mykiwi.vault.commit", KEY),
+      metadataAad("software.mk.obsidian.commit", KEY),
       new Uint8Array(256).fill(0x20),
     );
     expect((await readCommit(KEYS.metaBits, KEY, sealed)).kind).toBe(
@@ -753,7 +753,7 @@ describe("sealing a commit", () => {
     expect(sealed).toHaveLength(VECTOR_COMMIT.length);
     const plain = await open(
       KEYS.metaBits,
-      metadataAad("dev.mykiwi.vault.commit", KEY),
+      metadataAad("software.mk.obsidian.commit", KEY),
       sealed,
     );
     expect(plain.length % 256).toBe(0);
@@ -1013,7 +1013,7 @@ describe("packs", () => {
   const forgePack = async (...parts: Uint8Array[]): Promise<Uint8Array> =>
     seal(
       KEYS.contentBits,
-      recordAad("dev.mykiwi.vault.pack", PACK),
+      recordAad("software.mk.obsidian.pack", PACK),
       concat(...parts),
     );
 
@@ -1046,14 +1046,14 @@ describe("packs", () => {
       PACK,
       "record",
       RAW_CONTENT,
-      "01101112131415161718191a1b1c1d1e1f20212223242526279c404589eb81c9b8eb67524ca504198b077c2da04ccadc2de87973995efa21",
+      "01101112131415161718191a1b1c1d1e1f20212223242526279c404589eb81c9b8eb67524ca504199aaa9c4cc0a6569ccd7ffc2b0be95ec3",
     ],
     [
       "record, compressed",
       PACK_2,
       "record",
       TEXT_CONTENT,
-      "0128292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f434b827173fc85bb6e7c4985a2289497986da9e28bab9300653735101be829d6150e1337996f73413f29735a05",
+      "0128292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f434b827173fc85bb6e7c4985a2289497986da9e28bab9300653735101bf6e6eabd963b66fd06bfd7b58062b3a6",
     ],
     [
       "blob, as is",
@@ -1087,7 +1087,7 @@ describe("packs", () => {
     );
     const plain = await open(
       KEYS.contentBits,
-      recordAad("dev.mykiwi.vault.pack", PACK),
+      recordAad("software.mk.obsidian.pack", PACK),
       sealed,
     );
     expect(hex(plain)).toBe(`00${hex(RAW_CONTENT)}`);
@@ -1537,7 +1537,7 @@ describe("keyring", () => {
       ...record,
       info: await seal(
         KEYS.metaBits,
-        metadataAad("dev.mykiwi.vault.keyring", "self"),
+        metadataAad("software.mk.obsidian.keyring", "self"),
         pad(utf8(JSON.stringify(value))),
       ),
     });

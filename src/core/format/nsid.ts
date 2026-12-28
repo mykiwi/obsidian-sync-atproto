@@ -1,7 +1,7 @@
 /**
  * The namespace prefix of every record type.
  */
-export const NS = "dev.mykiwi.vault";
+export const NS = "software.mk.obsidian";
 
 /**
  * The NSID of the vault Space type.

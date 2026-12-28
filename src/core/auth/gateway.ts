@@ -3,7 +3,7 @@ import { personalspace, type Spaces } from "@atproto/lex-space";
 import type { OAuthSession } from "@atproto/oauth-client-browser";
 import type { Gateway, Session } from "../app/platform.js";
 import { SpaceRemoteStore, type VaultSpace } from "../remote/space.js";
-import { dev } from "../lexicons/index.js";
+import { software } from "../lexicons/index.js";
 import { createSpaces, listVaults } from "./client.js";
 import type { AuthConfig } from "./config.js";
 import type { AuthDatabase } from "./database.js";
@@ -27,7 +27,7 @@ function openSpace(
   client: Client,
   uri: Awaited<ReturnType<typeof listVaults>>[number],
 ) {
-  return spaces.openSpace(dev.mykiwi.vault.space.main, uri, {
+  return spaces.openSpace(software.mk.obsidian.space.main, uri, {
     agent: client.agent,
   });
 }
@@ -62,7 +62,7 @@ export function createGateway(
       createVault: async (key) => {
         const space = await spaces.createSpace<VaultSpace>(
           client.agent,
-          dev.mykiwi.vault.space.main,
+          software.mk.obsidian.space.main,
           // Nobody else can read the vault nor write in it.
           { skey: key, policy: personalspace.policy.$build({}) },
         );

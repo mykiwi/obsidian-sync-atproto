@@ -1,6 +1,6 @@
 {
   "lexicon": 1,
-  "id": "dev.mykiwi.vault.commit",
+  "id": "software.mk.obsidian.commit",
   "defs": {
     "main": {
       "type": "record",
@@ -8,10 +8,7 @@
       "description": "A batch of file changes. A commit is never modified.",
       "record": {
         "type": "object",
-        "required": [
-          "v",
-          "body"
-        ],
+        "required": ["v", "body"],
         "properties": {
           "v": {
             "type": "integer",

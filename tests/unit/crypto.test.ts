@@ -316,8 +316,8 @@ describe("hidden identifiers", () => {
 
 describe("envelope", () => {
   test("the associated data names the purpose and the place", () => {
-    expect(hex(metadataAad("dev.mykiwi.vault.file", "3lzkvqe2abc2x"))).toBe(
-      "010200156465762e6d796b6977692e7661756c742e66696c65000d336c7a6b767165326162633278",
+    expect(hex(metadataAad("software.mk.obsidian.file", "3lzkvqe2abc2x"))).toBe(
+      "01020019736f6674776172652e6d6b2e6f6273696469616e2e66696c65000d336c7a6b767165326162633278",
     );
     expect(hex(recordAad("ab", "c"))).toBe("010300026162000163");
     expect(hex(blobAad("abc"))).toBe("01040003616263");
@@ -325,11 +325,11 @@ describe("envelope", () => {
 
   test("sealing gives the bytes of the fixed vector", async () => {
     const { metaBits } = await openVaultKeys(MASTER_KEY);
-    const aad = metadataAad("dev.mykiwi.vault.file", "3lzkvqe2abc2x");
+    const aad = metadataAad("software.mk.obsidian.file", "3lzkvqe2abc2x");
     const plain = '{"path":"Projets/Idées.md","size":1234}';
     const envelope = await seal(metaBits, aad, pad(utf8(plain)), seq(24, 0x60));
     expect(hex(envelope)).toBe(
-      "01606162636465666768696a6b6c6d6e6f7071727374757677b2f3e853bf16761dc89e60c31865a3ab0863d71d4e183423971ab331962cdd2eae9d5a90e9c58bbd529b6f0f0c9083fdda200ba8b082b10914f2aab69b176d36e848e2dd0dd80fd0a24af7adf2eda06e315d0300ca35f70540806c5adaae86d9120077adf9c91c2cb60700ada1205dee7a6d61b4f4b534d9d7526fec09aaf09275a2fe35c4eaec0546ed2095b2889efa30efd1d8e6b481b81f0c667f751434cf52737de940cc0587b9b4371f55a7ce08d8f027189096a4f8a0b6f826faf487325e0feca2545a2f6e55c6e694dd5c95eb62ba83460d1e1071448036f443f5e96b0083f8fb12f5f7d23c4d6279108ab7762cb1392d33c021cc8671b1deabe9791c12b9323cad4d1e6d21f3c303d275f484",
+      "01606162636465666768696a6b6c6d6e6f7071727374757677b2f3e853bf16761dc89e60c31865a3ab0863d71d4e183423971ab331962cdd2eae9d5a90e9c58bbd529b6f0f0c9083fdda200ba8b082b10914f2aab69b176d36e848e2dd0dd80fd0a24af7adf2eda06e315d0300ca35f70540806c5adaae86d9120077adf9c91c2cb60700ada1205dee7a6d61b4f4b534d9d7526fec09aaf09275a2fe35c4eaec0546ed2095b2889efa30efd1d8e6b481b81f0c667f751434cf52737de940cc0587b9b4371f55a7ce08d8f027189096a4f8a0b6f826faf487325e0feca2545a2f6e55c6e694dd5c95eb62ba83460d1e1071448036f443f5e96b0083f8fb12f5f7d23c4d6279108ab7762cb1392d33c021cc8671b1deabe9791caf1a21094b096ac8f9da446ec2f17637",
     );
     expect(text(unpad(await open(metaBits, aad, envelope)))).toBe(plain);
   });

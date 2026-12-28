@@ -717,7 +717,7 @@ describe("the server", () => {
   test("keeps nothing in clear, in no record and no blob", async () => {
     const files = readServer();
     // The search works: what the server has to know is found.
-    expect(leaks(["dev.mykiwi.vault.commit"], files)).not.toEqual([]);
+    expect(leaks(["software.mk.obsidian.commit"], files)).not.toEqual([]);
     expect(leaks([alice.handle], files)).not.toEqual([]);
     expect(
       [...files.values()].some(

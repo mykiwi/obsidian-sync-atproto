@@ -24,7 +24,7 @@ const bundle = readFileSync(file, "utf8");
 const PARTS = {
   "key derivation": "atproto-obsidian-e2ee-v1",
   "blob packs": "The pack is too large.",
-  "commit records": "dev.mykiwi.vault.commit",
+  "commit records": "software.mk.obsidian.commit",
   "remote reading": "com.atproto.space.listRepoOps",
   "atomic writes": "com.atproto.space.applyWrites",
   "conflict copies": "conflict-copy",

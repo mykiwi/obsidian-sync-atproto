@@ -1,6 +1,6 @@
 {
   "lexicon": 1,
-  "id": "dev.mykiwi.vault.keyring",
+  "id": "software.mk.obsidian.keyring",
   "defs": {
     "main": {
       "type": "record",
@@ -8,9 +8,7 @@
       "description": "The wrapped master key of the vault, under the key `self`. The keys `gen-<n>` are markers, one for each generation that was replaced; a marker only needs `v`.",
       "record": {
         "type": "object",
-        "required": [
-          "v"
-        ],
+        "required": ["v"],
         "properties": {
           "v": {
             "type": "integer",
@@ -38,10 +36,7 @@
     },
     "slot": {
       "type": "object",
-      "required": [
-        "kdf",
-        "wrapped"
-      ],
+      "required": ["kdf", "wrapped"],
       "properties": {
         "kdf": {
           "type": "ref",
@@ -56,16 +51,11 @@
     "kdf": {
       "type": "object",
       "description": "How to derive the wrapping key from a secret.",
-      "required": [
-        "name"
-      ],
+      "required": ["name"],
       "properties": {
         "name": {
           "type": "string",
-          "knownValues": [
-            "argon2id",
-            "hkdf-sha256"
-          ]
+          "knownValues": ["argon2id", "hkdf-sha256"]
         },
         "version": {
           "type": "integer"

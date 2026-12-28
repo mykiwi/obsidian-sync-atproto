@@ -20,12 +20,12 @@ modified nor deleted. A commit holds new versions of some files. The contents
 are in **packs**, which the commits point into. One **keyring** holds the
 master key of the vault, wrapped by a passphrase or by a generated key.
 
-| Type                       | Role                               | Record key                            | Fields                        |
-| -------------------------- | ---------------------------------- | ------------------------------------- | ----------------------------- |
-| `dev.mykiwi.vault.space`   | The type of the Space              | `tid`, chosen by the server           |                               |
-| `dev.mykiwi.vault.keyring` | The wrapped master key             | `self`, and `gen-<n>` for the markers | `v`, `keyId`, `slots`, `info` |
-| `dev.mykiwi.vault.commit`  | A batch of changes                 | The commit key                        | `v`, `body`, `blobs`          |
-| `dev.mykiwi.vault.pack`    | Contents small enough for a record | The pack identifier                   | `v`, `data`                   |
+| Type                           | Role                               | Record key                            | Fields                        |
+| ------------------------------ | ---------------------------------- | ------------------------------------- | ----------------------------- |
+| `software.mk.obsidian.space`   | The type of the Space              | `tid`, chosen by the server           |                               |
+| `software.mk.obsidian.keyring` | The wrapped master key             | `self`, and `gen-<n>` for the markers | `v`, `keyId`, `slots`, `info` |
+| `software.mk.obsidian.commit`  | A batch of changes                 | The commit key                        | `v`, `body`, `blobs`          |
+| `software.mk.obsidian.pack`    | Contents small enough for a record | The pack identifier                   | `v`, `data`                   |
 
 The server does not know these lexicons, so clients must check every record
 that they read. The field `v` of a record is `1` and only informs: readers
@@ -213,7 +213,7 @@ hash.
 A pack is stored in one of two ways:
 
 - **In a record**, when the envelope is 512 KiB at most: the record
-  `dev.mykiwi.vault.pack/<pack identifier>`, whose field `data` is the envelope.
+  `software.mk.obsidian.pack/<pack identifier>`, whose field `data` is the envelope.
 - **In a blob** of type `application/octet-stream`: the 8 bytes
   `41 4f 50 41 43 4b 00 01` (`AOPACK`, zero, one), then the envelope.
 
@@ -300,7 +300,7 @@ identifier, and the date and device of its first version.
 
 ## Keyring
 
-The record `dev.mykiwi.vault.keyring/self`:
+The record `software.mk.obsidian.keyring/self`:
 
 ```ts
 interface Keyring {
@@ -493,20 +493,20 @@ d4659c3c4560e1f34f3733144b4b4845eeb5c917ec1550d80ffdf867400acd74
 98f7432a762320350621f8bb34278c4c1bd44fd4186ee0f348dadbc51bd706c3
 2576fe973e4d707a4ea34eca1638f7ea0641730e18ba1d648eb4d38e3ab8855d
 2683db4bf5163cade2fcf9c6b51bd78411cc7151925ada6b5ebed16a5a5210a9
-5a32d96e5df0cec8038ff9c02221df5b118c17c74f1510f4c66a5ec3751ec8da
-2cfa9a15ef70378aff
+5a32d96e5df0cec8038ff9c02221df5b118c17c74f1510f4c63257882fa2bff4
+b3dfbb059ba8da65ea
 ```
 
 ### Metadata envelope
 
 The text `{"path":"Projets/Idées.md","size":1234}`, padded, in the collection
-`dev.mykiwi.vault.file` under the key `3lzkvqe2abc2x`, nonce `60` to `77`. This
+`software.mk.obsidian.file` under the key `3lzkvqe2abc2x`, nonce `60` to `77`. This
 collection does not exist: the vector only checks the envelope. The associated
 data is:
 
 ```
-010200156465762e6d796b6977692e7661756c742e66696c65000d336c7a6b76
-7165326162633278
+01020019736f6674776172652e6d6b2e6f6273696469616e2e66696c65000d33
+6c7a6b767165326162633278
 ```
 
 The envelope is:
@@ -520,8 +520,8 @@ d0a24af7adf2eda06e315d0300ca35f70540806c5adaae86d9120077adf9c91c
 0546ed2095b2889efa30efd1d8e6b481b81f0c667f751434cf52737de940cc05
 87b9b4371f55a7ce08d8f027189096a4f8a0b6f826faf487325e0feca2545a2f
 6e55c6e694dd5c95eb62ba83460d1e1071448036f443f5e96b0083f8fb12f5f7
-d23c4d6279108ab7762cb1392d33c021cc8671b1deabe9791c12b9323cad4d1e
-6d21f3c303d275f484
+d23c4d6279108ab7762cb1392d33c021cc8671b1deabe9791caf1a21094b096a
+c8f9da446ec2f17637
 ```
 
 ### Packs
@@ -535,15 +535,15 @@ In the record `a0a1a2a3a4a5a6a7a8a9aaabacadaeaf`, as is:
 
 ```
 01101112131415161718191a1b1c1d1e1f20212223242526279c404589eb81c9
-b8eb67524ca504198b077c2da04ccadc2de87973995efa21
+b8eb67524ca504199aaa9c4cc0a6569ccd7ffc2b0be95ec3
 ```
 
 In the record `b0b1b2b3b4b5b6b7b8b9babbbcbdbebf`, compressed:
 
 ```
 0128292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f434b827173fc85
-bb6e7c4985a2289497986da9e28bab9300653735101be829d6150e1337996f73
-413f29735a05
+bb6e7c4985a2289497986da9e28bab9300653735101bf6e6eabd963b66fd06bf
+d7b58062b3a6
 ```
 
 In a blob, `a0a1a2a3a4a5a6a7a8a9aaabacadaeaf`, as is:
@@ -624,6 +624,6 @@ db87553ea52b33137bb19d1491d4a870a1c8467c17f8c4624f7ea7f343d41288
 bb93faf8e723fce5fa8031b642d9b6353ab18d317c9ba915d5ad05593a081604
 5c1f80f72b4f7d620e95534b48d404ae97fe5b0b6783260bc4a9686ccc9de115
 0edaf9d3b9073734825cc8e3d5e9db49722eba7054ea17ab921e5b09db91a21d
-9a8d54ec5dc9dbce5eccd7f376f5ea285ee5f1966a39fefb4fb170b0f776b331
-3a61ceb324d1c378cb
+9a8d54ec5dc9dbce5eccd7f376f5ea285ee5f1966a39fefb4f3d2507c2983592
+163d8b3cac89e0bad4
 ```
