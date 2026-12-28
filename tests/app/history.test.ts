@@ -447,6 +447,29 @@ describe("the conflicts through two devices", () => {
     });
   }
 
+  test("the other version is shown as the file will be, then written so", async () => {
+    const devices = await pair({ "a.md": "[ ] tea\n\nline\n" });
+    const { laptop, phone, one, two, timers } = devices;
+    laptop.vault.put("a.md", "[ ] tea\n\nfrom the laptop\n");
+    timers.pass(1_000);
+    phone.vault.put("a.md", "[x] tea\n\nfrom the phone\n");
+    await exchange(devices);
+    const [open] = two.conflicts();
+    const wanted = phone.vault.text("a.md")!.includes("laptop")
+      ? "[x] tea\n\nfrom the phone\n"
+      : "[x] tea\n\nfrom the laptop\n";
+    for (const app of [one, two]) {
+      const other = await app.otherVersion(open!);
+      expect(other!.isExact).toBe(true);
+      expect(text(other!.bytes)).toBe(wanted);
+    }
+    await two.resolve([open!.copy], "take-other");
+    await exchange(devices);
+    expect(laptop.vault.text("a.md")).toBe(wanted);
+    expect(phone.vault.text("a.md")).toBe(wanted);
+    await finish(devices);
+  });
+
   test("an answer about a copy that changed since is not announced as done", async () => {
     const devices = await conflict();
     const { phone, two } = devices;

@@ -14,6 +14,7 @@ import type {
   Activity,
   AppModel,
   KeyInfo,
+  OtherVersion,
   Outcome,
   RemoteVault,
   SetupModel,
@@ -180,6 +181,16 @@ export class FakeModel implements AppModel {
    * The conflicts that are open.
    */
   open: OpenConflict[] = [];
+
+  /**
+   * What a file takes from the other version, when it is not the whole copy.
+   */
+  settled: Uint8Array | null = null;
+
+  /**
+   * Indicates if the common version of the conflicts can be read.
+   */
+  isExact = true;
 
   /**
    * The deletions that wait for a decision.
@@ -596,6 +607,22 @@ export class FakeModel implements AppModel {
    */
   conflicts(): OpenConflict[] {
     return [...this.open];
+  }
+
+  /**
+   * Find the content of the copy, wherever the test put it.
+   */
+  async otherVersion({
+    commit,
+    copy,
+    copyPath,
+  }: OpenConflict): Promise<OtherVersion | null> {
+    const version = this.version(copy, commit);
+    const bytes =
+      this.settled ??
+      (await this.readDisk(copyPath)) ??
+      (version && (await this.read(version)));
+    return bytes && { bytes, isExact: this.isExact };
   }
 
   /**

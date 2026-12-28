@@ -135,7 +135,7 @@ export class ConflictsModal extends TaskModal {
     this.summaryEl.setText(
       conflicts.length === 0
         ? "There is no conflict to settle."
-        : "These files changed on two devices, and both versions could not be merged. Whatever you choose, the history keeps every version.",
+        : "These files changed on two devices, and some changes could not be merged. Choose which ones to keep: the rest of a note does not change. Whatever you choose, the history keeps every version.",
     );
     this.update();
   }
@@ -262,12 +262,11 @@ export class ConflictsModal extends TaskModal {
         `The other version is too large to be compared (${formatSize(version.size)}).`,
       );
     }
-    const bytes =
-      (await this.model.readDisk(copyPath)) ??
-      (version && (await this.model.read(version)));
-    if (!bytes) {
+    const read = await this.model.otherVersion(conflict);
+    if (!read) {
       return note("The other version cannot be read on this device.");
     }
+    const { bytes, isExact } = read;
     const other: DiffSide = { label: "Other version", path: copyPath, bytes };
     const current =
       originalPath === null ? null : await this.model.readDisk(originalPath);
@@ -279,13 +278,19 @@ export class ConflictsModal extends TaskModal {
         renderContent(targetEl, other, owner);
       };
     }
-    return () =>
+    return () => {
+      if (!isExact) {
+        note(
+          "The common version cannot be read now, so this shows every difference. Only the lines that could not be merged will change.",
+        )();
+      }
       renderDiff(
         targetEl,
         { label: "Current version", path: originalPath, bytes: current },
         other,
         owner,
       );
+    };
   }
 
   /**

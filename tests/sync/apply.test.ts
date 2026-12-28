@@ -1063,7 +1063,7 @@ describe("what reaches the server before the disk changes", () => {
     const copyPath = phone.paths().find((path) => path !== "a.md")!;
     const other = phone.vault.text(copyPath)!;
     const { file: copy } = (await entryAt(phone, copyPath))!;
-    phone.vault.put("a.md", "typed just before");
+    phone.vault.put("a.md", "typed just before\n");
     await phone.engine.request({ kind: "resolve", copy, action: "take-other" });
     await settle([phone, laptop]);
     expect(phone.paths()).toEqual(["a.md"]);
@@ -1074,7 +1074,7 @@ describe("what reaches the server before the disk changes", () => {
       const bytes = hash && (await laptop.engine.content(hash));
       found.push(bytes ? new TextDecoder().decode(bytes) : "");
     }
-    expect(found).toContain("typed just before");
+    expect(found).toContain("typed just before\n");
     await expectAgreement();
   });
 

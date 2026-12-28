@@ -93,7 +93,7 @@ type Head = [node: VersionNode, ...equal: VersionNode[]];
  * @returns The text, `null` when it is not one, or `undefined` when the
  *   content is not loaded.
  */
-function textOf(
+export function textOf(
   state: MergedState,
   path: string,
   contents: Contents,
@@ -189,7 +189,7 @@ export function mergeStates(
  *
  * @throws {NeedsContent} When a content has to be loaded first.
  */
-function commonState(
+export function commonState(
   graph: FileGraph,
   left: Set<string>,
   right: Set<string>,

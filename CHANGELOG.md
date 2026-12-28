@@ -33,4 +33,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Commands for a terminal or an AI, through the command line interface of
   Obsidian: status, sync, history, conflicts, deleted files, restoration and
   answer to a conflict, all in JSON.
+- A choice between two versions that only changes the lines in conflict, and a
+  comparison that shows exactly what it will do.
 - The MIT license.

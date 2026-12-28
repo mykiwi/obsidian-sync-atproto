@@ -1,3 +1,4 @@
+import { sha256 } from "@noble/hashes/sha2.js";
 import type {
   ConflictAction,
   CycleOutcome,
@@ -10,13 +11,15 @@ import type {
   Settings,
   VersionInfo,
 } from "../contracts.js";
-import { base64, hex, unbase64, unhex } from "../crypto/bytes.js";
+import { base64, hex, unbase64, unhex, utf8 } from "../crypto/bytes.js";
 import { openVaultKeys } from "../crypto/keys.js";
 import {
   type PassphraseProblem,
   passphraseProblem,
 } from "../crypto/passphrase.js";
 import { restoredPath } from "../format/paths.js";
+import { takeOther } from "../history/answer.js";
+import { NeedsContent } from "../history/merge.js";
 import {
   type CommitInfo,
   deletedFiles,
@@ -44,6 +47,7 @@ import {
   type Activity,
   type AppModel,
   type KeyInfo,
+  type OtherVersion,
   type Outcome,
   type Status,
   UserError,
@@ -941,6 +945,64 @@ export class App implements AppModel {
       ...conflict,
       answer: answers.get(conflict.copy) ?? null,
     }));
+  }
+
+  /**
+   * Read what the file of a conflict becomes if the user takes the other
+   * version.
+   *
+   * @param conflict The conflict to settle.
+   * @returns The content, or `null` when the copy cannot be read.
+   *
+   * @throws {UserError} When the copy cannot be read now.
+   */
+  async otherVersion(conflict: OpenConflict): Promise<OtherVersion | null> {
+    const { commit, copy, copyPath, original, originalPath } = conflict;
+    const version = this.version(copy, commit);
+    const bytes =
+      (await this.readDisk(copyPath)) ??
+      (version && (await this.read(version)));
+    const current =
+      originalPath === null ? null : await this.readDisk(originalPath);
+    const graph = this.readable()?.journal.graph(original);
+    if (!bytes || !current || !graph) {
+      return bytes && { bytes, isExact: true };
+    }
+    const hashOf = (content: Uint8Array): string => hex(sha256(content));
+    const [now, other] = [hashOf(current), hashOf(bytes)];
+    const contents = new Map<string, Uint8Array | null>([
+      [now, current],
+      [other, bytes],
+    ]);
+    for (;;) {
+      try {
+        const { hash, text } = takeOther(
+          graph,
+          copy,
+          originalPath!,
+          now,
+          other,
+          contents,
+        );
+        return {
+          bytes: text === undefined ? contents.get(hash)! : utf8(text),
+          isExact: true,
+        };
+      } catch (error) {
+        if (!(error instanceof NeedsContent)) {
+          throw error;
+        }
+        try {
+          const { vault } = this.unlocked();
+          for (const hash of error.hashes) {
+            contents.set(hash, await this.openEngine(vault).content(hash));
+          }
+        } catch {
+          // Without the network, the whole copy is still worth a look.
+          return { bytes, isExact: false };
+        }
+      }
+    }
   }
 
   /**

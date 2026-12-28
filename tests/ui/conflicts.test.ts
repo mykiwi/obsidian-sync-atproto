@@ -204,6 +204,30 @@ describe("conflicts", () => {
     expect(buttons(item(0))).toEqual(ONE);
   });
 
+  test("compares with what the file would become, not with the whole copy", async () => {
+    model.disk.set("A.md", bytes("[x] bread\nwhite\n"));
+    model.disk.set("A (conflict).md", bytes("[ ] bread\ndark\n"));
+    model.settled = bytes("[x] bread\ndark\n");
+    await open();
+    button(item(0), "Compare").click();
+    await settle();
+    expect(texts(item(0), ".atproto-diff-line")).toEqual([
+      "[x] bread",
+      "\u2212white",
+      "+dark",
+    ]);
+    expect(item(0).textContent).not.toContain("every difference");
+  });
+
+  test("says when the comparison shows more than what will change", async () => {
+    model.isExact = false;
+    await open();
+    button(item(0), "Compare").click();
+    await settle();
+    expect(item(0).textContent).toContain("so this shows every difference");
+    expect(texts(item(0), ".atproto-diff-line")).toHaveLength(2);
+  });
+
   test("settling a conflict leaves the comparison of another open", async () => {
     await open();
     button(item(0), "Compare").click();

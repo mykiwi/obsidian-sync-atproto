@@ -661,6 +661,9 @@ export interface Intent {
 
 /**
  * What to keep of a conflict.
+ *
+ * `take-other` takes the lines of the copy where the versions could not be
+ * merged, and the whole copy when the file is not a text.
  */
 export type ConflictAction = "keep-current" | "take-other" | "keep-both";
 

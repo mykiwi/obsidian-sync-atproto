@@ -33,6 +33,22 @@ export type Activity =
   | { kind: "keyring-damaged" };
 
 /**
+ * What a file becomes if the user takes the other version of a conflict.
+ */
+export interface OtherVersion {
+  /**
+   * The content.
+   */
+  bytes: Uint8Array;
+
+  /**
+   * Indicates if the content is the one that the file will have. Otherwise it
+   * is the whole copy, for lack of the versions to merge.
+   */
+  isExact: boolean;
+}
+
+/**
  * The state of the plugin, for every screen.
  */
 export interface Status {
@@ -459,6 +475,17 @@ export interface AppModel {
    * @returns The conflicts, by path.
    */
   conflicts(): OpenConflict[];
+
+  /**
+   * Read what the file of a conflict becomes if the user takes the other
+   * version.
+   *
+   * @param conflict The conflict to settle.
+   * @returns The content, or `null` when the copy cannot be read.
+   *
+   * @throws {UserError} When the copy cannot be read now.
+   */
+  otherVersion(conflict: OpenConflict): Promise<OtherVersion | null>;
 
   /**
    * Get a version of a file.

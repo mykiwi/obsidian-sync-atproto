@@ -355,6 +355,206 @@ describe("a copy that both devices made", () => {
   });
 });
 
+describe("a choice between two versions of a list", () => {
+  /**
+   * Write a list where some boxes are ticked.
+   *
+   * @param lines What each box says, with an `x` in front of the ticked ones.
+   * @returns The note.
+   */
+  const list = (...lines: string[]): string =>
+    [
+      "# To buy",
+      "",
+      ...lines.map((line) =>
+        line.startsWith("x ") ? `- [x] ${line.slice(2)}` : `- [ ] ${line}`,
+      ),
+      "",
+    ].join("\n");
+
+  const BASE = list("bread", "coffee", "chocolate", "apples");
+
+  /**
+   * Create a conflict on the list. The version of the phone stays.
+   *
+   * @param fromLaptop What the laptop writes.
+   * @param fromPhone What the phone writes.
+   * @returns The copy, and its path.
+   */
+  async function clash(
+    fromLaptop: string,
+    fromPhone: string,
+  ): Promise<{ copy: string; path: string }> {
+    await diverge("a.md", [BASE, fromLaptop, fromPhone]);
+    await settle([laptop, phone]);
+    const path = phone.paths().find((name) => name !== "a.md")!;
+    return { copy: fileAt(phone, path), path };
+  }
+
+  /**
+   * Answer on the phone, and check that both devices agree.
+   *
+   * @param copy The file identifier of the copy.
+   * @param action What to keep of the conflict.
+   * @returns The note.
+   */
+  async function answer(
+    copy: string,
+    action: "keep-current" | "take-other",
+  ): Promise<string> {
+    await phone.engine.request({ kind: "resolve", copy, action });
+    await settle([phone, laptop]);
+    expect(phone.paths()).toEqual(["a.md"]);
+    expect(textsOf(laptop)).toEqual(textsOf(phone));
+    return phone.vault.text("a.md")!;
+  }
+
+  test("keeps a box that only the current version ticked", async () => {
+    const { copy } = await clash(
+      list("bread", "coffee", "chocolate (dark)", "apples"),
+      list("x bread", "coffee", "chocolate (white)", "apples"),
+    );
+    expect(await answer(copy, "take-other")).toBe(
+      list("x bread", "coffee", "chocolate (dark)", "apples"),
+    );
+  });
+
+  test.each([
+    ["keep-current", "chocolate (white)"],
+    ["take-other", "chocolate (dark)"],
+  ] as const)(
+    "%s keeps the boxes that both devices ticked next to the line",
+    async (action, chocolate) => {
+      const { copy } = await clash(
+        list("bread", "x coffee", "chocolate (dark)", "apples"),
+        list("bread", "coffee", "chocolate (white)", "x apples"),
+      );
+      expect(await answer(copy, action)).toBe(
+        list("bread", "x coffee", chocolate, "x apples"),
+      );
+    },
+  );
+
+  test("keeps what was written in the note since, even before it was sent", async () => {
+    const { copy } = await clash(
+      list("bread", "coffee", "chocolate (dark)", "apples"),
+      list("bread", "coffee", "chocolate (white)", "apples"),
+    );
+    laptop.vault.put(
+      "a.md",
+      list("bread", "coffee", "chocolate (white)", "apples", "tea"),
+    );
+    await settle([laptop, phone]);
+    phone.vault.put(
+      "a.md",
+      list("x bread", "coffee", "chocolate (white)", "apples", "tea"),
+    );
+    expect(await answer(copy, "take-other")).toBe(
+      list("x bread", "coffee", "chocolate (dark)", "apples", "tea"),
+    );
+  });
+
+  test("takes what was written in the copy since", async () => {
+    const { copy, path } = await clash(
+      list("bread", "coffee", "chocolate (dark)", "apples"),
+      list("x bread", "coffee", "chocolate (white)", "apples"),
+    );
+    phone.vault.put(
+      path,
+      list("bread", "coffee", "chocolate (very dark)", "apples", "tea"),
+    );
+    expect(await answer(copy, "take-other")).toBe(
+      list("x bread", "coffee", "chocolate (very dark)", "apples", "tea"),
+    );
+  });
+
+  test("changes nothing when the note says the same already", async () => {
+    const { copy } = await clash(
+      list("bread", "coffee", "chocolate (dark)", "apples"),
+      list("x bread", "coffee", "chocolate (white)", "apples"),
+    );
+    const settled = list("x bread", "coffee", "chocolate (dark)", "apples");
+    phone.vault.put("a.md", settled);
+    await phone.sync();
+    const file = fileAt(phone, "a.md");
+    const before = changesOf(phone, file).length;
+    expect(await answer(copy, "take-other")).toBe(settled);
+    expect(changesOf(phone, file)).toHaveLength(before);
+  });
+
+  test("settles each copy on its own when three devices disagree", async () => {
+    const tablet = await Device.start(server, clock, {
+      name: "Tablet",
+      seed: 3,
+    });
+    phone.vault.put("a.md", BASE);
+    await settle([phone, laptop, tablet]);
+    laptop.vault.put(
+      "a.md",
+      list("bread", "coffee", "chocolate (dark)", "x apples"),
+    );
+    phone.vault.put(
+      "a.md",
+      list("bread", "coffee", "chocolate (white)", "apples"),
+    );
+    tablet.vault.put(
+      "a.md",
+      list("x bread", "coffee", "chocolate (milk)", "apples"),
+    );
+    laptop.hook = async ({ method, when }) => {
+      if (method === "applyWrites" && when === "before") {
+        laptop.hook = undefined;
+        await race(phone, tablet);
+      }
+    };
+    await laptop.cycle();
+    await settle([laptop, phone, tablet]);
+    const texts = (): Record<string, string | null> => textsOf(phone);
+    const current = texts()["a.md"]!;
+    expect(current).toContain("- [x] bread");
+    expect(current).toContain("- [x] apples");
+    const copies = phone.paths().filter((name) => name !== "a.md");
+    expect(copies.length).toBeGreaterThan(0);
+    for (const path of copies) {
+      const [flavor] = /chocolate \(\w+\)/.exec(texts()[path]!)!;
+      await phone.engine.request({
+        kind: "resolve",
+        copy: fileAt(phone, path),
+        action: "take-other",
+      });
+      await settle([phone, laptop, tablet]);
+      expect(texts()["a.md"]).toBe(
+        list("x bread", "coffee", flavor, "x apples"),
+      );
+    }
+    expect(textsOf(tablet)).toEqual({ "a.md": texts()["a.md"] });
+    expect(textsOf(laptop)).toEqual(textsOf(tablet));
+  });
+
+  test("waits for the network to read the common version", async () => {
+    const wanted = list("x bread", "coffee", "chocolate (dark)", "apples");
+    const { copy } = await clash(
+      list("bread", "coffee", "chocolate (dark)", "apples"),
+      list("x bread", "coffee", "chocolate (white)", "apples"),
+    );
+    phone.engine.forget();
+    await phone.engine.request({ kind: "resolve", copy, action: "take-other" });
+    let isDown = true;
+    phone.hook = async ({ method, when }) => {
+      if (isDown && when === "before" && method === "getPack") {
+        throw new RemoteError("offline", "No network.");
+      }
+    };
+    await phone.cycle();
+    expect(await storedRequests(phone)).toBe(1);
+    expect(phone.paths()).toHaveLength(2);
+    isDown = false;
+    await settle([phone, laptop]);
+    expect(textsOf(phone)).toEqual({ "a.md": wanted });
+    expect(textsOf(laptop)).toEqual({ "a.md": wanted });
+  });
+});
+
 describe("a conflict that the user resolves", () => {
   test("by keeping the current version loses its copy everywhere", async () => {
     const { copy } = await conflict();

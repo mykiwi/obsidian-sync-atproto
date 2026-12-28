@@ -85,9 +85,12 @@ Obsidian is open.
 
 ### Conflicts
 
-When two devices change the same place of a note, the note keeps the version of
+When two devices change the same line of a note, the note keeps the version of
 one device, and the other one is saved next to it, in a file named
 `Note (conflict <date> <device> …).md`. Nothing is lost while you decide.
+
+Your choice only changes the lines in conflict: everything else in the note is
+merged already, and stays. An image or a PDF is taken as a whole.
 
 ### Deletions
 

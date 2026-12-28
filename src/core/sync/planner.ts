@@ -1,11 +1,13 @@
 import type { IndexEntry, LocalWrite, UserRequest } from "../contracts.js";
 import { hiddenId } from "../crypto/envelope.js";
-import { hex } from "../crypto/bytes.js";
+import { hex, utf8 } from "../crypto/bytes.js";
 import { commitKey, commitTime, nextCommitTime } from "../format/commit.js";
 import { conflictPath, pathProblem, restoredPath } from "../format/paths.js";
+import { takeOther } from "../history/answer.js";
 import {
   compare,
   FileGraph,
+  type FileState,
   lastOf,
   sameState,
   type VersionNode,
@@ -1025,30 +1027,49 @@ export class Planner {
         }
         return drafts;
       } catch (error) {
-        if (!(error instanceof NeedsContent)) {
-          throw error;
-        }
-        for (const hash of error.hashes) {
-          const local = unit?.local.find(
-            ({ content }) =>
-              content?.hash === hash && content.source.kind === "disk",
-          );
-          if (local?.content?.source.kind === "disk") {
-            const read = await readDisk(
-              this.context,
-              local.content.source.localPath,
-            );
-            if (read?.file.hash !== hash) {
-              // The user is typing: the merge waits for the next cycle.
-              return null;
-            }
-            contents.set(hash, read.bytes);
-          } else {
-            contents.set(hash, await this.reader.find(hash));
-          }
+        if (!(await this.load(error, contents, unit?.local ?? []))) {
+          return null;
         }
       }
     }
+  }
+
+  /**
+   * Load the contents that a merge asks for.
+   *
+   * @param error What the merge threw.
+   * @param contents The loaded contents, to complete.
+   * @param local The versions of the disk, which nothing else holds yet.
+   * @returns Whether the merge can go on. When the user is typing, it waits
+   *   for the next cycle.
+   *
+   * @throws {RemoteError} When the server cannot be reached.
+   * @throws {Error} When the merge failed for another reason.
+   */
+  private async load(
+    error: unknown,
+    contents: Map<string, Uint8Array | null>,
+    local: Draft[],
+  ): Promise<boolean> {
+    if (!(error instanceof NeedsContent)) {
+      throw error;
+    }
+    for (const hash of error.hashes) {
+      const source = local.find(
+        ({ content }) =>
+          content?.hash === hash && content.source.kind === "disk",
+      )?.content?.source;
+      if (source?.kind === "disk") {
+        const read = await readDisk(this.context, source.localPath);
+        if (read?.file.hash !== hash) {
+          return false;
+        }
+        contents.set(hash, read.bytes);
+      } else {
+        contents.set(hash, await this.reader.find(hash));
+      }
+    }
+    return true;
   }
 
   /**
@@ -1114,7 +1135,16 @@ export class Planner {
     const { state } = this.context;
     const useless: LocalWrite[] = [];
     for (const request of state.requests.values()) {
-      const drafts = this.carryOut(request, graphs, keys);
+      let drafts: Draft[] | "useless";
+      try {
+        drafts = await this.carryOut(request, units, graphs, keys);
+      } catch (error) {
+        if (!isPassing(error)) {
+          throw error;
+        }
+        // The contents to merge cannot be read now: the request waits.
+        continue;
+      }
       if (drafts === "useless") {
         useless.push({ table: "requests", key: request.id, value: undefined });
         continue;
@@ -1165,15 +1195,20 @@ export class Planner {
    * Build the versions that carry out a request.
    *
    * @param request The request of the user.
+   * @param units The versions planned so far.
    * @param graphs The histories with the planned versions.
    * @param keys The commit keys of the batch.
-   * @returns The versions, or `useless` when there is nothing left to do.
+   * @returns The versions, none when the request has to wait, or `useless`
+   *   when there is nothing left to do.
+   *
+   * @throws {RemoteError} When the server cannot be reached.
    */
-  private carryOut(
+  private async carryOut(
     request: UserRequest,
+    units: Map<string, Unit>,
     graphs: Map<string, FileGraph>,
     keys: ReservedKeys,
-  ): Draft[] | "useless" {
+  ): Promise<Draft[] | "useless"> {
     const { journal } = this.context.state;
     const graphOf = (file: string): FileGraph | undefined =>
       graphs.get(file) ?? journal.graph(file);
@@ -1226,7 +1261,7 @@ export class Planner {
       const graph = graphOf(request.file);
       return graph ? this.remove(request.file, graph) : "useless";
     }
-    return this.resolve(request, graphOf);
+    return this.resolve(request, units, graphOf);
   }
 
   /**
@@ -1266,13 +1301,18 @@ export class Planner {
    * content or its name changed since, the copy stays: someone works in it.
    *
    * @param request The choice of the user.
+   * @param units The versions planned so far.
    * @param graphOf The histories with the planned versions.
-   * @returns The versions, or `useless` when the conflict is closed.
+   * @returns The versions, none when the user is typing in one of the files,
+   *   or `useless` when the conflict is closed.
+   *
+   * @throws {RemoteError} When the server cannot be reached.
    */
-  private resolve(
+  private async resolve(
     request: Extract<UserRequest, { kind: "resolve" }>,
+    units: Map<string, Unit>,
     graphOf: (file: string) => FileGraph | undefined,
-  ): Draft[] | "useless" {
+  ): Promise<Draft[] | "useless"> {
     const received = this.context.state.journal.graph(request.copy);
     const copy = graphOf(request.copy);
     const seen = received?.node(request.seen);
@@ -1322,15 +1362,78 @@ export class Planner {
         return "useless";
       }
       const groups = original.groups();
-      drafts.unshift({
-        file,
-        parents: parentsOf(original.heads()),
-        path: groups[groups.length - 1]!.state.path,
-        content: contentOf(last),
-        origin: "edit",
-      });
+      const now = groups[groups.length - 1]!.state;
+      const content = await this.taken(
+        original,
+        request.copy,
+        now,
+        last,
+        [file, request.copy].flatMap((one) => units.get(one)?.local ?? []),
+      );
+      if (content === "typing") {
+        return [];
+      }
+      if (content) {
+        drafts.unshift({
+          file,
+          parents: parentsOf(original.heads()),
+          path: now.path,
+          content,
+          origin: "edit",
+        });
+      }
     }
     return drafts;
+  }
+
+  /**
+   * Get the content that a file takes from its conflict copy.
+   *
+   * @param original The history of the file.
+   * @param copy The file identifier of the copy.
+   * @param now The state of the file.
+   * @param other The last version of the copy.
+   * @param local The versions of the disk for both.
+   * @returns The content, `null` when the file has it already, or `typing`
+   *   when one of them changes at this moment.
+   *
+   * @throws {RemoteError} When the server cannot be reached.
+   */
+  private async taken(
+    original: FileGraph,
+    copy: string,
+    now: FileState,
+    other: VersionNode,
+    local: Draft[],
+  ): Promise<Draft["content"] | "typing"> {
+    if (now.hash === null) {
+      return contentOf(other);
+    }
+    const contents = new Map<string, Uint8Array | null>();
+    for (;;) {
+      try {
+        const { hash, text } = takeOther(
+          original,
+          copy,
+          now.path,
+          now.hash,
+          other.state.hash!,
+          contents,
+        );
+        if (text !== undefined) {
+          return {
+            hash,
+            size: utf8(text).length,
+            source: { kind: "text", text },
+          };
+        }
+        return hash === now.hash ? null : contentOf(other);
+      } catch (error) {
+        if (!(await this.load(error, contents, local))) {
+          return "typing";
+        }
+      }
+    }
   }
 
   /**
