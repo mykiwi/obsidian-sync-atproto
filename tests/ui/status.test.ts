@@ -349,7 +349,7 @@ describe("status window", () => {
     openStatus(app, model, showConflicts);
     expect(reasons()).toEqual([
       ["a.m4a", "72.6 MB, larger than the maximum size of your settings."],
-      ["b.mkv", "2.5 GB. The plugin cannot synchronize a file over 1.8 GB."],
+      ["b.mkv", "2.5 GB, larger than the maximum size of your settings."],
       ["c.zip", "30 MB, too large for your server."],
       ["d.m4a", "40 MB. Waiting to be synchronized."],
     ]);
@@ -361,7 +361,6 @@ describe("status window", () => {
     model.trouble = [
       tooLarge("a.m4a", 50.41 * MB),
       tooLarge("b.m4a", 50.6 * MB),
-      tooLarge("c.mkv", 1801 * MB),
     ];
     openStatus(app, model, showConflicts);
     expect(said()).toContain("Maximum file size of this device: 50.4 MB");
@@ -371,18 +370,13 @@ describe("status window", () => {
         "A little over 50.4 MB, larger than the maximum size of your settings.",
       ],
       ["b.m4a", "50.6 MB, larger than the maximum size of your settings."],
-      [
-        "c.mkv",
-        "A little over 1.8 GB. The plugin cannot synchronize a file over 1.8 GB.",
-      ],
     ]);
   });
 
-  test("raises the limit to the largest file it can take, then syncs", async () => {
+  test("raises the limit to the largest file, then syncs", async () => {
     model.trouble = [
       tooLarge("a.m4a", 76_178_164),
       tooLarge("b.m4a", 85_200_307),
-      tooLarge("c.mkv", 2560 * MB),
       tooLarge("d.zip", 900 * MB, "too-large-for-server"),
     ];
     openStatus(app, model, showConflicts);
@@ -442,18 +436,19 @@ describe("status window", () => {
     expect(buttons(front())).toEqual(["Sync now", "Raise it to 60 MB"]);
   });
 
-  test("offers no limit that the settings cannot have", () => {
-    model.trouble = [
-      tooLarge("a.mkv", 1800 * MB + 1),
-      tooLarge("b.zip", 60 * MB, "too-large-for-server"),
-    ];
+  test("offers no higher limit when it would change nothing", () => {
+    model.trouble = [tooLarge("b.zip", 60 * MB, "too-large-for-server")];
     openStatus(app, model, showConflicts);
     expect(buttons(front())).toEqual(["Sync now"]);
-    model.trouble = [tooLarge("a.mkv", 1800 * MB)];
+    model.trouble = [tooLarge("a.mkv", 5000 * MB)];
     model.show({ problems: 1 });
-    expect(buttons(front())).toEqual(["Sync now", "Raise it to 1.8 GB"]);
+    expect(buttons(front())).toEqual(["Sync now", "Raise it to 4.9 GB"]);
+    // The limit was removed since the last cycle.
+    model.preferences.maxSize = 0;
+    model.show({ problems: 1 });
+    expect(buttons(front())).toEqual(["Sync now"]);
     expect(reasons()).toEqual([
-      ["a.mkv", "1.8 GB, larger than the maximum size of your settings."],
+      ["a.mkv", "4.9 GB. Waiting to be synchronized."],
     ]);
   });
 

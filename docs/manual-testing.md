@@ -29,8 +29,7 @@ version 0.6.0 of the reference one.
 - [ ] The passphrase opens the vault. Note how long it takes, and whether the
       system closes Obsidian.
 - [ ] A photo of 5 MB leaves and arrives.
-- [ ] Raise the limit, then send a video of 300 MB from the phone, and receive
-      another one. Note whether the system closes Obsidian.
+- [ ] Send a video of 300 MB from the phone, and receive another one. Note whether the system closes Obsidian.
 - [ ] Do the same with a file that is neither a sound nor a video, such as a
       `.zip`: an iPhone reads it through a copy.
 - [ ] Close Obsidian in the middle of both, then open it again: the sync goes on
@@ -45,7 +44,7 @@ version 0.6.0 of the reference one.
 
 The checked lines were tried on 2026-12-28 in two containers of
 `mise run obsidian:start`, with Obsidian 1.16.2 and the server of
-`mise run dev:local`. The ones about large files were tried there on 2026-12-29.
+`mise run dev:local`.
 
 - [x] The plugin loads in the test vault, the sign-in ends, and a second vault
       receives the notes.
@@ -56,12 +55,12 @@ The checked lines were tried on 2026-12-28 in two containers of
       character is lost.
 - [x] The page **Storage** of the settings opens, works with the arrow keys and
       the mouse, and follows a new file (2026-12-29).
-- [x] A video of 1,000 MB leaves and arrives, the same on both sides, while a
+- [ ] A video of 3,000 MB leaves and arrives, the same on both sides, while a
       note is written every 10 seconds. Each note leaves within 75 seconds, and
       Obsidian never takes more than 400 MB of memory.
-- [x] Obsidian restarts in the middle of the reception of this video: it goes on
-      with the missing pieces.
-- [x] A recording of 90 MB replaces another one on the other device.
+- [ ] Obsidian restarts in the middle of the sending of this video, then of its
+      reception: it goes on with the missing pieces.
+- [ ] A recording of 90 MB replaces another one on the other device.
 - [ ] Two devices change the same large file: both versions are there.
 - [ ] The cursor stays in place meanwhile, in the middle of a long note.
 - [ ] Change files with another program while Obsidian is closed, then open it.

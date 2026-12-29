@@ -1169,7 +1169,7 @@ export interface SyncSettings {
   exclusions: string[];
 
   /**
-   * The largest file to send or receive, in bytes.
+   * The largest file to send or receive, in bytes, or `0` for no limit.
    */
   maxSize: number;
 

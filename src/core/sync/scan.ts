@@ -118,6 +118,17 @@ export function ignoredPath(
 }
 
 /**
+ * Check whether the settings hold a file back because of its size.
+ *
+ * @param size The size of the file, in bytes.
+ * @param maxSize The largest size that this device takes, or `0` for no limit.
+ * @returns Whether the file stays where it is.
+ */
+export function isTooLarge(size: number, maxSize: number): boolean {
+  return maxSize > 0 && size > maxSize;
+}
+
+/**
  * Get the date to remember for a content.
  *
  * @param context The context of the cycle.

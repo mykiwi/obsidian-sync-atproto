@@ -25,7 +25,6 @@ import {
   openUnlock,
 } from "./keys.js";
 import type { AppModel, KeyInfo } from "../../core/app/model.js";
-import { LARGEST_FILE } from "../../core/app/settings.js";
 import type { Progress } from "../../core/contracts.js";
 import { openSetup } from "./setup.js";
 import { describeStatus } from "./status.js";
@@ -88,7 +87,10 @@ export class AtprotoSettingTab extends PluginSettingTab {
       case "delay":
         return settings.delayMs / 1000;
       case "maxSize":
-        return Math.round((settings.maxSize / MEGABYTE) * 10) / 10;
+        // Rounded to zero, a small limit would read like no limit.
+        return settings.maxSize === 0
+          ? 0
+          : Math.max(0.1, Math.round((settings.maxSize / MEGABYTE) * 10) / 10);
       case "confirmMassDeletions":
         return settings.confirmMassDeletions;
     }
@@ -265,12 +267,11 @@ export class AtprotoSettingTab extends PluginSettingTab {
           this.exclusionsRow(),
           {
             name: "Maximum file size",
-            desc: `In megabytes, ${LARGEST_FILE / MEGABYTE} at most. Larger files stay where they are, on every device.`,
+            desc: "In megabytes, 0 for no limit. Larger files stay where they are, on every device.",
             control: {
               type: "number",
               key: "maxSize",
-              min: 1,
-              max: LARGEST_FILE / MEGABYTE,
+              min: 0,
               step: "any",
             },
           },

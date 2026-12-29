@@ -150,7 +150,7 @@ export class Device {
     this.random = new Random(options.seed ?? options.name.length);
     this.settings = {
       exclusions: [],
-      maxSize: 50 * 1024 * 1024,
+      maxSize: 0,
       confirmMassDeletions: true,
       ...options.settings,
     };

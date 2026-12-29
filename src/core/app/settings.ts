@@ -1,19 +1,6 @@
 import type { Settings } from "../contracts.js";
 
 /**
- * The size of a mebibyte.
- */
-const MIB = 1024 * 1024;
-
-/**
- * The largest file that the settings can allow, in bytes.
- *
- * One commit has to name every pack of two versions of the file, when it settles
- * their conflict. It has room for about 2,400 packs, of 2 MiB each.
- */
-export const LARGEST_FILE = 1800 * MIB;
-
-/**
  * The longest delay after a modification.
  */
 const LONGEST_DELAY = 60 * 60 * 1000;
@@ -21,15 +8,14 @@ const LONGEST_DELAY = 60 * 60 * 1000;
 /**
  * Get the settings of a new installation.
  *
- * @param mobile Whether this is a phone or a tablet.
  * @returns The values that the user can change afterwards.
  */
-export function defaultSettings(mobile: boolean): Settings {
+export function defaultSettings(): Settings {
   return {
     autoSync: true,
     delayMs: 10_000,
     exclusions: [],
-    maxSize: mobile ? 20 * MIB : LARGEST_FILE,
+    maxSize: 0,
     confirmMassDeletions: true,
   };
 }
@@ -52,14 +38,12 @@ export function storedFields(value: unknown): Record<string, unknown> {
  * Read settings that anyone may have edited, or that a newer version wrote.
  *
  * @param value What the file holds.
- * @param mobile Whether this is a phone or a tablet.
  * @param defaults What replaces each value that makes no sense.
  * @returns The settings, all of them usable.
  */
 export function readSettings(
   value: unknown,
-  mobile: boolean,
-  defaults = defaultSettings(mobile),
+  defaults = defaultSettings(),
 ): Settings {
   const given = (
     typeof value === "object" && value !== null ? value : {}
@@ -88,7 +72,7 @@ export function readSettings(
           .map((item) => item.trim())
           .filter((item) => item !== "")
       : defaults.exclusions,
-    maxSize: number("maxSize", 1, LARGEST_FILE),
+    maxSize: number("maxSize", 0, Number.MAX_SAFE_INTEGER),
     confirmMassDeletions: flag("confirmMassDeletions"),
   };
 }

@@ -296,6 +296,17 @@ describe("settings", () => {
     ]);
   });
 
+  test("zero is shown and typed for no limit on the size", async () => {
+    model.preferences.maxSize = 10;
+    // Rounded down, a small limit would read like no limit.
+    expect(tab.getControlValue("maxSize")).toBe(0.1);
+    await tab.setControlValue("maxSize", 0);
+    expect(model.callsOf("updateSettings")).toEqual([[{ maxSize: 0 }]]);
+    expect(tab.getControlValue("maxSize")).toBe(0);
+    await draw();
+    expect(row("Maximum file size").textContent).toContain("0 for no limit");
+  });
+
   test("the switches change their setting", async () => {
     await tab.setControlValue("autoSync", false);
     await tab.setControlValue("confirmMassDeletions", false);

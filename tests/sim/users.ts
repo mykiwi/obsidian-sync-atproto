@@ -1,5 +1,6 @@
 import type { IndexEntry } from "../../src/core/contracts.js";
 import { isExcluded } from "../../src/core/format/paths.js";
+import { isTooLarge } from "../../src/core/sync/scan.js";
 import { Clock } from "../helpers/device.js";
 import { Random } from "../helpers/random.js";
 import type { Actor } from "./actor.js";
@@ -570,7 +571,7 @@ export class Users {
       entry?.base &&
       this.isWatched(actor, entry) &&
       !isExcluded(path, settings.exclusions) &&
-      vault.bytes(path)!.length <= settings.maxSize
+      !isTooLarge(vault.bytes(path)!.length, settings.maxSize)
     ) {
       this.model.deletions.push({
         device: actor.name,

@@ -1,6 +1,7 @@
 import type { CycleReport } from "../../src/core/contracts.js";
 import { isExcluded } from "../../src/core/format/paths.js";
 import { RemoteError } from "../../src/core/remote/errors.js";
+import { isTooLarge } from "../../src/core/sync/scan.js";
 import { Device } from "../helpers/device.js";
 import { FakeServer } from "../helpers/fake-remote.js";
 import type { HookPoint } from "../helpers/hook.js";
@@ -35,9 +36,9 @@ class Crash extends Error {}
 const EMPTY = hashOf(new Uint8Array());
 
 /**
- * A maximum size that no file of the simulation reaches.
+ * The maximum size that holds no file back.
  */
-const NO_LIMIT = 50 * 1024 * 1024;
+const NO_LIMIT = 0;
 
 /**
  * A limit that makes almost every file a large one, in bytes.
@@ -349,7 +350,7 @@ export class Simulation extends Users {
     for (const [path, hash] of vault.snapshot()) {
       if (
         isExcluded(path, settings.exclusions) ||
-        (vault.bytes(path)?.length ?? 0) > settings.maxSize
+        isTooLarge(vault.bytes(path)?.length ?? 0, settings.maxSize)
       ) {
         this.model.untrashed.add(`${actor.name} ${hash}`);
       }

@@ -265,7 +265,7 @@ export class App implements AppModel {
   ) {
     this.memory = new DeviceMemory(platform);
     this.access = new Access(platform, this.memory);
-    this.options = readSettings(settings, platform.mobile);
+    this.options = readSettings(settings);
     this.stored = storedFields(settings);
     this.device = { ...this.memory.identity() };
     this.setup = new Setup({
@@ -881,10 +881,7 @@ export class App implements AppModel {
    *   nothing.
    */
   async updateSettings(patch: Partial<Settings>): Promise<void> {
-    const { mobile } = this.platform;
-    this.follow(
-      readSettings({ ...this.options, ...patch }, mobile, this.settings()),
-    );
+    this.follow(readSettings({ ...this.options, ...patch }, this.settings()));
     this.stored = { ...this.stored, ...this.settings() };
     await this.platform.saveSettings(this.stored);
   }
@@ -896,7 +893,7 @@ export class App implements AppModel {
    */
   adoptSettings(settings: unknown): void {
     this.stored = storedFields(settings);
-    this.follow(readSettings(settings, this.platform.mobile));
+    this.follow(readSettings(settings));
   }
 
   /**

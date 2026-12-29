@@ -33,7 +33,13 @@ import {
   type Unit,
 } from "./plan.js";
 import type { ProblemList } from "./problems.js";
-import { type DiskFile, ignoredPath, readDisk, type Scan } from "./scan.js";
+import {
+  type DiskFile,
+  ignoredPath,
+  isTooLarge,
+  readDisk,
+  type Scan,
+} from "./scan.js";
 import { setMeta } from "./state.js";
 
 /**
@@ -507,7 +513,7 @@ export class Planner {
     );
     // Deleting a file that did not change moves no content.
     const isLeaving = head.state.hash === null && disk?.hash === entry?.hash;
-    if (size > settings.maxSize && !isLeaving) {
+    if (isTooLarge(size, settings.maxSize) && !isLeaving) {
       return report("too-large", String(size));
     }
     const local = disk && entry && versionPath(entry, disk.localPath, false);
@@ -860,7 +866,7 @@ export class Planner {
         this.problems.add(localPath, "path-invalid", invalid, localPath);
         continue;
       }
-      if (disk.size > settings.maxSize) {
+      if (isTooLarge(disk.size, settings.maxSize)) {
         this.problems.add(localPath, "too-large", String(disk.size), localPath);
         continue;
       }

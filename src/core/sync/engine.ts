@@ -25,7 +25,7 @@ import type { Unit } from "./plan.js";
 import { matchLocal, Planner } from "./planner.js";
 import { ProblemList } from "./problems.js";
 import { receive } from "./receive.js";
-import { ignoredPath, scan } from "./scan.js";
+import { ignoredPath, isTooLarge, scan } from "./scan.js";
 import { type Delivery, send, settlePending } from "./send.js";
 import { setMeta, type SyncState } from "./state.js";
 import { CycleEnd, outcomeOf } from "./stop.js";
@@ -467,7 +467,7 @@ export class SyncEngine {
         continue;
       }
       const { size } = found.untracked.get(path)!;
-      if (size > settings.maxSize) {
+      if (isTooLarge(size, settings.maxSize)) {
         preview.tooLarge += 1;
         continue;
       }
@@ -489,7 +489,7 @@ export class SyncEngine {
         ignoredPath(context, path) === null &&
         vault.nameProblem(path) === null
       ) {
-        if (size > settings.maxSize) {
+        if (isTooLarge(size, settings.maxSize)) {
           preview.tooLarge += 1;
           continue;
         }
@@ -774,7 +774,7 @@ export class SyncEngine {
     }
     const targets = findTargets(context, () => false).filter(
       ({ node }) =>
-        (node.versions[0]!.change.size ?? 0) <= settings.maxSize &&
+        !isTooLarge(node.versions[0]!.change.size ?? 0, settings.maxSize) &&
         ignoredPath(context, node.state.path) === null &&
         vault.nameProblem(node.state.path) === null,
     );

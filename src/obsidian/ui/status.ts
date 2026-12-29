@@ -36,7 +36,7 @@ import type {
   Outcome,
   Status,
 } from "../../core/app/model.js";
-import { LARGEST_FILE } from "../../core/app/settings.js";
+import { isTooLarge } from "../../core/sync/scan.js";
 import { openSetup } from "./setup.js";
 
 /**
@@ -318,7 +318,7 @@ function describeActivity(activity: Activity): StatusRow {
  * Describe why a file is not synchronized.
  *
  * @param problem The problem given by the model.
- * @param limit The maximum file size of this device, in bytes.
+ * @param limit The maximum file size of this device in bytes, or `0`.
  * @returns The sentence, and the technical detail when it says more.
  */
 function describeProblem(
@@ -331,15 +331,12 @@ function describeProblem(
   const bytes = Number(detail);
   const size = formatSize(bytes, 1);
   // Once rounded, a size may read like the limit that it exceeds.
-  const over = (most: number): string =>
-    size === formatSize(most, 1) ? `A little over ${size}` : size;
-  let text = `${over(limit)}, larger than the maximum size of your settings.`;
+  const over = size === formatSize(limit, 1) ? `A little over ${size}` : size;
+  let text = `${over}, larger than the maximum size of your settings.`;
   if (code === "too-large-for-server") {
     text = `${size}, too large for your server.`;
-  } else if (bytes > LARGEST_FILE) {
-    text = `${over(LARGEST_FILE)}. The plugin cannot synchronize a file over ${formatSize(LARGEST_FILE)}.`;
-  } else if (bytes <= limit) {
-    // The limit was raised since the last cycle.
+  } else if (!isTooLarge(bytes, limit)) {
+    // The limit was raised or removed since the last cycle.
     text = `${size}. Waiting to be synchronized.`;
   }
   return { text, detail: "" };
@@ -591,7 +588,7 @@ class StatusModal extends TaskModal {
    *
    * @param el The element that receives them.
    * @param problems The problems of the last cycle.
-   * @param limit The maximum file size of this device, in bytes.
+   * @param limit The maximum file size of this device in bytes, or `0`.
    */
   private addProblems(
     el: HTMLElement,
@@ -657,13 +654,13 @@ class StatusModal extends TaskModal {
    *
    * @param el The element that receives it.
    * @param problems The problems of the last cycle.
-   * @param limit The maximum file size of this device, in bytes.
+   * @param limit The maximum file size of this device in bytes, or `0`.
    */
   private addLimit(el: HTMLElement, problems: Problem[], limit: number): void {
     const sizes = problems
       .filter(({ code }) => code === "too-large")
       .map(({ detail }) => Number(detail))
-      .filter((size) => size > limit && size <= LARGEST_FILE);
+      .filter((size) => isTooLarge(size, limit));
     if (sizes.length === 0) {
       return;
     }
