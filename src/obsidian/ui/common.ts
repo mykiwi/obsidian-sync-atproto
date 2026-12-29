@@ -146,8 +146,8 @@ const MEGABYTE = 1024 * 1024;
  * Describe a running cycle where there is little room.
  *
  * @param progress The phase and its counters, or `null` when none is known.
- * @returns The text, with the part of the size that is done, and the number of
- *   files when there are several. A single small file has neither.
+ * @returns The text, with the direction, the part of the size that is done, and
+ *   the number of files when there are several. A single small file has none.
  */
 export function describeProgressShortly(progress: Progress | null): string {
   // The files that are only checked say nothing of what is left to send.
@@ -157,7 +157,7 @@ export function describeProgressShortly(progress: Progress | null): string {
   ) {
     return "Syncing";
   }
-  const { done, total, bytes } = progress;
+  const { phase, done, total, bytes } = progress;
   const size = bytes?.total ?? 0;
   if (total < 2 && size <= MEGABYTE) {
     // It is gone before anyone reads a percentage.
@@ -169,7 +169,8 @@ export function describeProgressShortly(progress: Progress | null): string {
     bytes && size > 0 ? (bytes.done * 100) / size : (done * 100) / total;
   // The last contents go through before their files are counted.
   const percent = done < total ? Math.min(99, Math.floor(part)) : 100;
-  const text = `Syncing ${percent}%`;
+  // A sync can do both, one after the other, and each one has its own count.
+  const text = `Syncing ${phase === "sending" ? "↑" : "↓"} ${percent}%`;
   return total < 2
     ? text
     : `${text} (${done.toLocaleString("en")}/${total.toLocaleString("en")} files)`;

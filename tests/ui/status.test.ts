@@ -107,7 +107,7 @@ const ACTIVITIES: [Activity, string | RegExp, string | null, string | null][] =
         kind: "syncing",
         progress: { phase: "receiving", done: 3, total: 10 },
       },
-      "Syncing 30% (3/10 files)",
+      "Syncing ↓ 30% (3/10 files)",
       null,
       null,
     ],
@@ -222,7 +222,7 @@ describe("status window", () => {
       kind: "syncing",
       progress: { phase: "sending", done: 1, total: 2 },
     });
-    expect(said()).toContain("Syncing 50% (1/2 files)");
+    expect(said()).toContain("Syncing ↑ 50% (1/2 files)");
     const detail = front().querySelector(".setting-item-description")!;
     expect(detail.textContent).toBe("Sending");
     for (const [done, percent] of [
@@ -235,7 +235,7 @@ describe("status window", () => {
         progress: { phase: "sending", done: 1, total: 2, bytes },
       });
       expect(detail.textContent).toBe(`Sent ${done} MB of 57 MB`);
-      expect(said()).toContain(`Syncing ${percent}% (1/2 files)`);
+      expect(said()).toContain(`Syncing ↑ ${percent}% (1/2 files)`);
     }
     model.become({ kind: "syncing", progress: null });
     expect(detail.textContent).toBe("Looking for changes");
@@ -453,16 +453,24 @@ describe("status bar and ribbon", () => {
       kind: "syncing",
       progress: { phase: "sending", done: 12, total: 83, bytes },
     });
-    expect(bar.textContent).toBe("Syncing 50% (12/83 files) · 5 problems");
+    expect(bar.textContent).toBe("Syncing ↑ 50% (12/83 files) · 5 problems");
     expect(bar.getAttribute("aria-label")).toBe(
-      "Sync status: Syncing 50% (12/83 files), 5 problems",
+      "Sync status: Sending 50% (12/83 files), 5 problems",
     );
     expect(icons()).toEqual([
       ["refresh-cw", true],
       ["refresh-cw", true],
     ]);
     model.show({ problems: 0 });
-    expect(bar.textContent).toBe("Syncing 50% (12/83 files)");
+    expect(bar.textContent).toBe("Syncing ↑ 50% (12/83 files)");
+    model.become({
+      kind: "syncing",
+      progress: { phase: "receiving", done: 12, total: 83, bytes },
+    });
+    expect(bar.textContent).toBe("Syncing ↓ 50% (12/83 files)");
+    expect(bar.getAttribute("aria-label")).toBe(
+      "Sync status: Receiving 50% (12/83 files)",
+    );
   });
 
   test("open the status with a click or the keyboard", () => {

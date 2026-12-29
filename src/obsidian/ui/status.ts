@@ -849,9 +849,12 @@ export function addStatusIndicators(
   const update = () => {
     const status = model.status();
     const main = mainRow(status);
+    // An arrow needs its meaning in the tooltip, and for a screen reader.
     const label = `Sync status: ${describeStatus(status)
       .map((row) => row.text)
-      .join(", ")}`;
+      .join(", ")}`
+      .replace("Syncing ↑", "Sending")
+      .replace("Syncing ↓", "Receiving");
     text.textContent = main.text;
     bar.setAttribute("aria-label", label);
     ribbon.setAttribute("aria-label", label);

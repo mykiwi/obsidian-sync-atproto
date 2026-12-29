@@ -97,18 +97,24 @@ describe("texts", () => {
     [null, "Syncing"],
     [{ phase: "reading-history", done: 4, total: 8 }, "Syncing"],
     [{ phase: "checking-files", done: 1100, total: 1183 }, "Syncing"],
-    [{ phase: "sending", done: 0, total: 83 }, "Syncing 0% (0/83 files)"],
-    [{ phase: "sending", done: 12, total: 83 }, "Syncing 14% (12/83 files)"],
+    [{ phase: "sending", done: 0, total: 83 }, "Syncing ↑ 0% (0/83 files)"],
+    [{ phase: "sending", done: 12, total: 83 }, "Syncing ↑ 14% (12/83 files)"],
     [
       { phase: "sending", done: 1999, total: 2000 },
-      "Syncing 99% (1,999/2,000 files)",
+      "Syncing ↑ 99% (1,999/2,000 files)",
     ],
-    [{ phase: "sending", done: 29, total: 100 }, "Syncing 29% (29/100 files)"],
-    [{ phase: "receiving", done: 10, total: 10 }, "Syncing 100% (10/10 files)"],
+    [
+      { phase: "sending", done: 29, total: 100 },
+      "Syncing ↑ 29% (29/100 files)",
+    ],
+    [
+      { phase: "receiving", done: 10, total: 10 },
+      "Syncing ↓ 100% (10/10 files)",
+    ],
     [{ phase: "receiving", done: 0, total: 0 }, "Syncing"],
     [{ phase: "sending", done: 0, total: 1 }, "Syncing"],
     [{ phase: "receiving", done: 1, total: 1 }, "Syncing"],
-    [{ phase: "sending", done: 1, total: 2 }, "Syncing 50% (1/2 files)"],
+    [{ phase: "sending", done: 1, total: 2 }, "Syncing ↑ 50% (1/2 files)"],
     [{ phase: "sending", done: 3, total: null }, "Syncing"],
   ])(
     "without a size, a percentage counts only several files on their way: %j",
@@ -137,25 +143,31 @@ describe("texts", () => {
       for (const phase of ["sending", "receiving"] as const) {
         const bytes = { done: sent, total: size };
         const progress = { phase, done, total, bytes };
-        expect(describeProgressShortly(progress)).toBe(`Syncing ${text}`);
+        const arrow = phase === "sending" ? "↑" : "↓";
+        expect(describeProgressShortly(progress)).toBe(
+          `Syncing ${arrow} ${text}`,
+        );
       }
     },
   );
 
   test.each([
-    [0, 0, 1024 * 1024 + 1, "Syncing 0%"],
-    [0, 30_000_000, 57_000_000, "Syncing 52%"],
-    [0, 57_000_000, 57_000_000, "Syncing 99%"],
-    [1, 57_000_000, 57_000_000, "Syncing 100%"],
-    [0, 512 * 1024, 1024 * 1024, "Syncing"],
-    [1, 6, 6, "Syncing"],
+    [0, 0, 1024 * 1024 + 1, "0%"],
+    [0, 30_000_000, 57_000_000, "52%"],
+    [0, 57_000_000, 57_000_000, "99%"],
+    [1, 57_000_000, 57_000_000, "100%"],
+    [0, 512 * 1024, 1024 * 1024, null],
+    [1, 6, 6, null],
   ])(
     "a single file has a percentage over 1 MB, and never a count: %d done, %d of %d bytes",
     (done, sent, size, text) => {
       for (const phase of ["sending", "receiving"] as const) {
         const bytes = { done: sent, total: size };
         const progress = { phase, done, total: 1, bytes };
-        expect(describeProgressShortly(progress)).toBe(text);
+        const arrow = phase === "sending" ? "↑" : "↓";
+        expect(describeProgressShortly(progress)).toBe(
+          text === null ? "Syncing" : `Syncing ${arrow} ${text}`,
+        );
       }
     },
   );
