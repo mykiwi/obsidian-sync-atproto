@@ -2,6 +2,35 @@
 
 lockfile_version = 5
 
+[[tools."http:tangled"]]
+version = "0.1.0"
+backend = "http:tangled"
+specifiers = ["0.1.0"]
+unsupported_platforms = [
+    "macos-x64",
+    "windows-x64",
+]
+
+[tools."http:tangled"."platforms.linux-arm64"]
+checksum = "sha256:cc41618920019cbf07015a110df54b426aeac981bb7c5809ea0c70e8da15ffd5"
+url = "https://tangled.org/tangled.org/core/tags/cli-v0.1.0/download/tangled-v0.1.0-aarch64-linux.tar.gz"
+
+[tools."http:tangled"."platforms.linux-arm64-musl"]
+checksum = "sha256:cc41618920019cbf07015a110df54b426aeac981bb7c5809ea0c70e8da15ffd5"
+url = "https://tangled.org/tangled.org/core/tags/cli-v0.1.0/download/tangled-v0.1.0-aarch64-linux.tar.gz"
+
+[tools."http:tangled"."platforms.linux-x64"]
+checksum = "sha256:944590f226f60447f89186feb1c06287eb1460843dacec5753e415081a0edb73"
+url = "https://tangled.org/tangled.org/core/tags/cli-v0.1.0/download/tangled-v0.1.0-x86_64-linux.tar.gz"
+
+[tools."http:tangled"."platforms.linux-x64-musl"]
+checksum = "sha256:944590f226f60447f89186feb1c06287eb1460843dacec5753e415081a0edb73"
+url = "https://tangled.org/tangled.org/core/tags/cli-v0.1.0/download/tangled-v0.1.0-x86_64-linux.tar.gz"
+
+[tools."http:tangled"."platforms.macos-arm64"]
+checksum = "sha256:2b2beeee9e4baa629489e0c119ef4302f97780a86b3fe72af877f59b5f54a768"
+url = "https://tangled.org/tangled.org/core/tags/cli-v0.1.0/download/tangled-v0.1.0-aarch64-darwin.tar.gz"
+
 [[tools.node]]
 version = "26.15.1"
 backend = "core:node"

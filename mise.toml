@@ -2,6 +2,16 @@
 node = "26"
 pnpm = "12"
 
+# The command line of tangled, which attaches the files of a release to its tag.
+[tools."http:tangled"]
+version = "0.1.0"
+
+# It is published for these three platforms only.
+[tools."http:tangled".platforms]
+linux-x64 = { url = "https://tangled.org/tangled.org/core/tags/cli-v{{ version }}/download/tangled-v{{ version }}-x86_64-linux.tar.gz", checksum_url = "https://tangled.org/tangled.org/core/tags/cli-v{{ version }}/download/tangled-v{{ version }}-x86_64-linux.tar.gz.sha256" }
+linux-arm64 = { url = "https://tangled.org/tangled.org/core/tags/cli-v{{ version }}/download/tangled-v{{ version }}-aarch64-linux.tar.gz", checksum_url = "https://tangled.org/tangled.org/core/tags/cli-v{{ version }}/download/tangled-v{{ version }}-aarch64-linux.tar.gz.sha256" }
+macos-arm64 = { url = "https://tangled.org/tangled.org/core/tags/cli-v{{ version }}/download/tangled-v{{ version }}-aarch64-darwin.tar.gz", checksum_url = "https://tangled.org/tangled.org/core/tags/cli-v{{ version }}/download/tangled-v{{ version }}-aarch64-darwin.tar.gz.sha256" }
+
 [settings]
 lockfile = true
 
@@ -74,6 +84,10 @@ description = "Publish the main of GitHub as the next version, or as the one tha
 depends = ["install"]
 raw = true
 run = "node tools/release.mjs publish"
+
+[tasks."release:attach"]
+description = "Attach the files of a version to its tag on Tangled, as GitHub published them. Takes the version"
+run = "node tools/release.mjs attach"
 
 [tasks."oauth:site"]
 description = "Write the sign-in pages to host at OAUTH_SITE_URL, in dist-site/"

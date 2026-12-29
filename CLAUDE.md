@@ -109,11 +109,13 @@ The bundle must load without Node, and on iOS before 15.4. ESLint forbids `struc
 
 ### Releases
 
-`mise run release` publishes the `main` of GitHub, whatever the working folder holds. `tools/release.mjs` commits the version and pushes its tag, which starts `.github/workflows/release.yml`. It pushes `main` once the release is there, to GitHub then to the mirror.
+`mise run release` publishes the `main` of GitHub, whatever the working folder holds. `tools/release.mjs` commits the version and pushes its tag, which starts `.github/workflows/release.yml`. It pushes `main` once the release is there, to GitHub then to the mirror. Last, it downloads the files that GitHub published, and attaches them to the tag on Tangled with the `tangled` command line, which mise installs. A failure there does not undo the release: `mise run release:attach <version>` attaches them later.
 
 The sign-in pages are not part of a release: `.github/workflows/pages.yml` puts those of `main` online at each push, on GitHub Pages, and `release.yml` only checks that they are there.
 
 - A workflow must not commit, tag or push: the mirror would not get it.
+- The workflows turn `tangled` off with `MISE_DISABLE_TOOLS`: only the machine that runs `mise run release` is signed in to Tangled, and a workflow must not fail when its site is down.
+- The files on Tangled are the ones of GitHub, checked against the hash that GitHub gives. They are never built again.
 - The job that runs the npm packages has no right to write. The one that publishes has it, and runs no code of the project.
 - Actions are pinned to a commit, with their version in a comment.
 

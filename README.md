@@ -278,6 +278,15 @@ If GitHub refuses, nothing is left of the version: correct, and run the command
 again. If a sign-in page is old, run `mise run oauth:deploy` first, and wait
 until GitHub has put it online. After an interruption, the same command goes on.
 
+The mirror on Tangled then gets `main`, the tag, and the same files as GitHub,
+attached to the tag. For the files, sign in once with
+`tangled auth login <handle>`. When Tangled did not get them, the version is
+published all the same, and this gives them later:
+
+```sh
+mise run release:attach 1.0.0
+```
+
 - `docs/format.md`: the records and the encryption, precise enough to write
   another program that reads a vault.
 - `docs/bugs.md`: the failures that this plugin was built to avoid, with the
