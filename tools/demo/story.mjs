@@ -1,10 +1,12 @@
 /**
  * What the videos tell, played for real on two devices and a test server.
  */
+import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { chromium } from "playwright-core";
 import { Device, Terminal } from "./screen.mjs";
+import { writePicture } from "./set.mjs";
 
 /**
  * A part of the film, under one caption.
@@ -332,6 +334,57 @@ export async function playStory(set, folder) {
     "server",
   ]);
   await sleep(4000);
+
+  video = "storage";
+  await resizeBoth(true);
+  const { home } = set.desktop;
+  await writePicture(home, "Travel/Lisbon.jpg", 2400);
+  await writePicture(home, "Travel/Porto.jpg", 1700);
+  await writePicture(home, "Travel/Blurry.jpg", 1500);
+  await writePicture(home, "Recipes/Soup.jpg", 1300);
+  for (const width of [900, 1000, 1100]) {
+    await writePicture(home, "Travel/Map.png", width);
+    // Obsidian needs some time to see a file that another program wrote.
+    await sleep(2500);
+    await desktop.sync();
+  }
+  await rm(join(home, "vault/Travel/Blurry.jpg"));
+  await sleep(2500);
+  await desktop.sync();
+  await desktop.waitForSync();
+  scene("Open “Storage” in the settings of the plugin", ["desktop"]);
+  await sleep(700);
+  await desktop.click(
+    await desktop.find(
+      ".workspace-sidedock-vault-profile .clickable-icon:last-child",
+    ),
+  );
+  await sleep(1600);
+  await desktop.click(
+    await desktop.find(".vertical-tab-nav-item", "Sync AT Protocol"),
+  );
+  await sleep(1200);
+  await desktop.click(await desktop.find(".setting-item", "Storage"));
+  scene("This is what takes the space on the server", ["desktop"]);
+  await sleep(3800);
+  const names = ".atproto-storage-row .atproto-storage-name";
+  scene("Open a folder, then a file: each version has its size", ["desktop"]);
+  await desktop.click(await desktop.find(names, "/Travel"));
+  await sleep(1800);
+  await desktop.click(await desktop.find(names, "Map.png"));
+  await sleep(3500);
+  scene("The arrow keys do the same", ["desktop"]);
+  for (const key of ["Left", "Left", "Down", "Down", "Right"]) {
+    await desktop.press(`Arrow${key}`);
+    await sleep(700);
+  }
+  await sleep(1200);
+  scene("See the largest files of every folder", ["desktop"]);
+  await desktop.button("Largest files");
+  await sleep(3200);
+  scene("Or count only the old versions", ["desktop"]);
+  await desktop.button("Old versions");
+  await sleep(3500);
   scene("");
   return { scenes, screens };
 }

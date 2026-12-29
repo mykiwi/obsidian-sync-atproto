@@ -1,5 +1,5 @@
 {
-  "date": "2026-12-28",
+  "date": "2026-12-29",
   "plugins": [
     {
       "id": "pds-sync",
@@ -232,6 +232,32 @@
             "src/sync/pull.ts#L296-L312",
             "src/sync/pull.ts#L425-L449"
           ]
+        }
+      }
+    },
+    {
+      "feature": "See what takes the space on the server",
+      "own": "✅",
+      "search": "(storage|disk|space).{0,3}(used|usage|size)|format.?(bytes|size)|total.?(bytes|size)|largest",
+      "others": {
+        "pds-sync": {
+          "text": "❌",
+          "proofs": [
+            "src/ui/status.ts#L14-L24",
+            "src/ui/status.ts#L74-L98",
+            "src/ui/settingsTab.ts#L215-L239"
+          ]
+        },
+        "atproto-sync": {
+          "text": "❌ only the number of files",
+          "proofs": [
+            "packages/cli/src/session.ts#L327-L340",
+            "packages/obsidian/src/settings.ts#L166-L282"
+          ]
+        },
+        "atproto-space-sync": {
+          "text": "❌ only the number of files",
+          "proofs": ["src/ui/settingsTab.ts#L774-L796"]
         }
       }
     },

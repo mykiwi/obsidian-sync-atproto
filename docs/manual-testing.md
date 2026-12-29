@@ -31,6 +31,8 @@ version 0.6.0 of the reference one.
 - [ ] After a restart of the phone, nothing is asked again.
 - [ ] Leave Obsidian in the middle of a large sync, then come back: it goes on.
 - [ ] Each screen can be used with the keyboard open.
+- [ ] The page **Storage** of the settings opens quickly, and its rows open with
+      a finger.
 
 ### In a desktop vault
 
@@ -45,6 +47,8 @@ The checked lines were tried on 2026-12-28 in two containers of
 - [x] Two devices change the same line. Both versions are there.
 - [x] Type without a pause in a note while another device changes it. No
       character is lost.
+- [x] The page **Storage** of the settings opens, works with the arrow keys and
+      the mouse, and follows a new file (2026-12-29).
 - [ ] The cursor stays in place meanwhile, in the middle of a long note.
 - [ ] Change files with another program while Obsidian is closed, then open it.
 

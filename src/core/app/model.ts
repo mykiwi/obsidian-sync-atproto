@@ -10,6 +10,7 @@ import type {
   VersionInfo,
 } from "../contracts.js";
 import type { PassphraseProblem } from "../crypto/passphrase.js";
+import type { StorageReport } from "../history/storage.js";
 import type { CommitInfo } from "../history/view.js";
 
 /**
@@ -404,11 +405,13 @@ export interface AppModel {
   disconnect(): Promise<void>;
 
   /**
-   * Get the size of the history.
+   * Measure what each file and each version takes on the server.
    *
-   * @returns The number of versions, and an estimate of the remote size.
+   * Nothing is measured again until the history changes.
+   *
+   * @returns The measure, or `null` while the history cannot be read.
    */
-  usage(): { versions: number; bytes: number };
+  storage(): StorageReport | null;
 
   /**
    * Describe the plugin for a bug report, without any personal data.

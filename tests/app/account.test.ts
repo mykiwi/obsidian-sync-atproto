@@ -309,7 +309,7 @@ describe("disconnect", () => {
     await app.disconnect();
     expect(app.status().activity.kind).toBe("not-set-up");
     expect(app.vaultName()).toBeNull();
-    expect(app.usage()).toEqual({ versions: 0, bytes: 0 });
+    expect(app.storage()).toBeNull();
     expect(platform.vault.text("a.md")).toBe("note");
     expect([...platform.secrets.values()].join("")).toBe("");
     expect(platform.timers.planned).toBe(0);

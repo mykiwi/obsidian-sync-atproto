@@ -277,10 +277,11 @@ describe("actions", () => {
     const platform = new FakePlatform(new FakeAccount());
     platform.vault.put("a.md", "note");
     const { app } = await create(platform);
-    const before = app.usage();
+    const before = app.storage()!;
     await app.resync();
     await settle(app, platform.timers);
-    expect(app.usage()).toEqual(before);
+    expect(app.storage()).not.toBe(before);
+    expect(app.storage()!.root).toEqual(before.root);
     expect(app.status()).toEqual({
       activity: {
         kind: "synced",
@@ -295,6 +296,22 @@ describe("actions", () => {
     });
   });
 
+  test("a resync without network leaves nothing to measure", async () => {
+    const account = new FakeAccount();
+    const platform = new FakePlatform(account);
+    platform.vault.put("a.md", "note");
+    const { app } = await create(platform);
+    account.offline = true;
+    await app.resync();
+    await settle(app, platform.timers);
+    // The history is on the server: this is not an empty vault.
+    expect(app.status().activity.kind).toBe("offline");
+    expect(app.storage()!.root.files).toBe(0);
+    account.offline = false;
+    await settle(app, platform.timers);
+    expect(app.storage()!.root.files).toBe(1);
+  });
+
   test("the keys can be listed and replaced", async () => {
     const account = new FakeAccount();
     const platform = new FakePlatform(account);
@@ -304,8 +321,10 @@ describe("actions", () => {
     await app.changeRecoveryKey(next);
     expect(await app.keys()).toMatchObject([{ kind: "recovery-key" }]);
     await expect(app.lock(recoveryKey)).rejects.toThrow(UserError);
+    expect(app.storage()!.root.files).toBe(1);
     await app.lock(next);
     expect(app.status().activity.kind).toBe("locked");
+    expect(app.storage()).toBeNull();
   });
 
   test("the report for a bug names nothing of the user", async () => {

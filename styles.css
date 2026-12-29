@@ -246,6 +246,380 @@ button.atproto-history-toggle {
   padding-block: var(--size-4-3);
 }
 
+/* --- Storage --------------------------------------------------------------- */
+
+.atproto-storage {
+  --atproto-current: var(--interactive-accent);
+  --atproto-old: var(--color-orange);
+  --atproto-deleted: var(--text-faint);
+}
+
+.theme-dark .atproto-storage {
+  --atproto-old: #d9822b;
+}
+
+.atproto-storage-head {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--size-2-2) var(--size-4-2);
+  margin-block-end: var(--size-4-3);
+}
+
+.atproto-storage-total {
+  font-size: 2em;
+  font-weight: var(--font-semibold);
+  line-height: 1.1;
+}
+
+.atproto-storage-sub,
+.atproto-storage-note {
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+
+.atproto-storage-bar {
+  display: flex;
+  gap: 2px;
+  height: 14px;
+}
+
+.atproto-storage-bar > span {
+  border-radius: 2px;
+  flex: 0 1 var(--atproto-share);
+  min-width: 2px;
+}
+
+.atproto-storage .is-current {
+  background: var(--atproto-current);
+}
+
+.atproto-storage .is-old {
+  background: var(--atproto-old);
+}
+
+.atproto-storage .is-deleted {
+  background: repeating-linear-gradient(
+    135deg,
+    var(--atproto-deleted) 0 3px,
+    transparent 3px 5px
+  );
+  box-shadow: inset 0 0 0 1px var(--atproto-deleted);
+}
+
+.atproto-storage-legend {
+  display: flex;
+  flex-wrap: wrap;
+  font-size: var(--font-ui-small);
+  gap: var(--size-4-1) var(--size-4-5);
+  list-style: none;
+  margin: var(--size-4-2) 0 var(--size-4-5);
+  padding: 0;
+}
+
+.atproto-storage-legend li {
+  align-items: center;
+  color: var(--text-muted);
+  display: flex;
+  gap: var(--size-4-1);
+}
+
+.atproto-storage-legend strong,
+.atproto-storage-foot strong {
+  color: var(--text-normal);
+  font-weight: var(--font-semibold);
+}
+
+.atproto-storage-key {
+  border-radius: 2px;
+  height: 10px;
+  width: 10px;
+}
+
+.atproto-storage-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--size-4-2);
+  justify-content: space-between;
+  margin-block-end: var(--size-4-2);
+}
+
+.atproto-storage-choice {
+  background: var(--background-modifier-border);
+  border-radius: var(--button-radius);
+  display: flex;
+  padding: 2px;
+}
+
+.atproto-storage-choice button {
+  background: transparent;
+  border-radius: calc(var(--button-radius) - 1px);
+  box-shadow: none;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  height: 24px;
+  padding: 0 var(--size-4-3);
+}
+
+.atproto-storage-choice button[aria-pressed="true"] {
+  background: var(--background-primary);
+  color: var(--text-normal);
+}
+
+.atproto-storage-choice button:focus-visible {
+  box-shadow: 0 0 0 3px var(--background-modifier-border-focus);
+}
+
+/* The panel would cut a mark outside of the button. */
+.atproto-storage-panel button:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--background-modifier-border-focus);
+}
+
+.atproto-storage-panel {
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  font-family: var(--font-monospace);
+  font-size: var(--font-ui-small);
+  overflow: hidden;
+}
+
+.atproto-storage-trail,
+.atproto-storage-foot {
+  align-items: center;
+  background: var(--background-secondary);
+  color: var(--text-muted);
+  display: flex;
+  padding: var(--size-4-1) var(--size-4-3);
+}
+
+.atproto-storage-trail {
+  border-block-end: 1px solid var(--background-modifier-border);
+  flex-wrap: wrap;
+  min-height: 32px;
+}
+
+.atproto-storage-foot {
+  border-block-start: 1px solid var(--background-modifier-border);
+  flex-wrap: wrap;
+  font-size: var(--font-ui-smaller);
+  gap: 0 var(--size-4-5);
+}
+
+.atproto-storage-trail button {
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+  font: inherit;
+  height: 24px;
+  max-width: 100%;
+  overflow: hidden;
+  padding: 0 var(--size-2-2);
+  text-overflow: ellipsis;
+}
+
+.atproto-storage-trail button:hover {
+  color: var(--text-normal);
+}
+
+.atproto-storage-trail button[aria-current] {
+  color: var(--text-normal);
+  font-weight: var(--font-semibold);
+}
+
+.atproto-storage-trail .atproto-storage-sort {
+  display: flex;
+  font-size: var(--font-ui-smaller);
+  gap: var(--size-4-1);
+  margin-inline-start: auto;
+}
+
+.atproto-storage-sort .svg-icon {
+  height: 14px;
+  width: 14px;
+}
+
+.atproto-storage-list {
+  max-height: 336px;
+  min-height: 168px;
+  outline: none;
+  overflow-y: auto;
+  padding-block: var(--size-2-2);
+}
+
+.atproto-storage-row {
+  align-items: center;
+  border-inline-start: 3px solid transparent;
+  column-gap: var(--size-4-3);
+  cursor: default;
+  display: grid;
+  grid-template-columns: 8ch min(132px, 20%) minmax(0, 1fr) fit-content(32%);
+  min-height: 27px;
+  padding-inline: var(--size-4-2) var(--size-4-3);
+}
+
+.atproto-storage-row:hover {
+  background: var(--background-modifier-hover);
+}
+
+.atproto-storage-row.is-selected {
+  background: var(--background-modifier-active-hover);
+  border-inline-start-color: var(--interactive-accent);
+}
+
+.atproto-storage-size {
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  white-space: nowrap;
+}
+
+.atproto-storage-row .atproto-storage-bar {
+  background: var(--background-modifier-border);
+  border-radius: 2px;
+  height: 10px;
+  overflow: hidden;
+}
+
+.atproto-storage-name {
+  display: flex;
+  gap: var(--size-4-2);
+  min-width: 0;
+}
+
+.atproto-storage-name > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.is-folder .atproto-storage-name {
+  font-weight: var(--font-semibold);
+}
+
+.is-up .atproto-storage-name {
+  color: var(--text-muted);
+  grid-column: 3 / -1;
+}
+
+.atproto-storage-panel .atproto-storage-note {
+  padding-inline: var(--size-4-3);
+}
+
+.atproto-storage-more {
+  border-radius: 0;
+  box-shadow: none;
+  width: 100%;
+}
+
+.atproto-storage-place,
+.atproto-storage-info {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+
+/* The name of the file matters more than its folder. */
+.atproto-storage-name > .atproto-storage-place {
+  flex: 0 1000 auto;
+}
+
+.atproto-storage-info {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.atproto-storage-keys {
+  color: var(--text-muted);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: var(--font-ui-smaller);
+  gap: var(--size-4-1) var(--size-4-4);
+  margin-block-start: var(--size-4-2);
+}
+
+.atproto-storage-keys > span {
+  align-items: center;
+  display: flex;
+  gap: 3px;
+}
+
+.atproto-storage-keys kbd {
+  background: var(--background-modifier-border);
+  border-radius: 3px;
+  color: var(--text-normal);
+  font-size: inherit;
+  min-width: 18px;
+  padding: 1px 4px;
+  text-align: center;
+}
+
+.atproto-storage-note {
+  margin-block: var(--size-4-3) 0;
+}
+
+.is-mobile .atproto-storage-row {
+  min-height: 44px;
+}
+
+.is-mobile .atproto-storage-choice button,
+.is-mobile .atproto-storage-trail button {
+  height: 36px;
+}
+
+/* On a phone, the name and the size are above the bar. */
+.is-phone .atproto-storage-tools {
+  flex-direction: column;
+}
+
+.is-phone .atproto-storage-choice button {
+  flex: 1;
+  padding: 0;
+}
+
+.is-phone .atproto-storage-list {
+  max-height: none;
+}
+
+.is-phone .atproto-storage-row {
+  align-content: center;
+  grid-template-areas: "name name size" "bar info info";
+  grid-template-columns: minmax(0, 1fr) 5ch 9ch;
+  column-gap: var(--size-4-1);
+  min-height: 56px;
+  row-gap: var(--size-2-2);
+}
+
+.is-phone .atproto-storage-row.is-up {
+  min-height: 44px;
+}
+
+.is-phone .atproto-storage-size {
+  grid-area: size;
+}
+
+.is-phone .atproto-storage-row .atproto-storage-bar {
+  grid-area: bar;
+}
+
+.is-phone .atproto-storage-name {
+  grid-area: name;
+}
+
+.is-phone .atproto-storage-info {
+  grid-area: info;
+  justify-self: end;
+  max-width: 100%;
+}
+
+.is-phone .atproto-storage-panel,
+.is-phone .atproto-storage-row {
+  scroll-margin-block-start: var(--modal-header-height);
+}
+
+.is-phone .atproto-storage-row.is-selected {
+  background: transparent;
+  border-inline-start-color: transparent;
+}
+
 /* --- Setup, keys and status ----------------------------------------------- */
 
 .atproto-modal .modal-content {

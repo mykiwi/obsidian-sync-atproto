@@ -2,11 +2,12 @@
  * Prepare what the videos show: a test server, and two new devices.
  */
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { createServer, connect } from "node:net";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import sharp from "sharp";
 import { watchPlugin } from "../build.mjs";
 import { startServer } from "../dev-local.mjs";
 import { containerName, startDevice, stopDevice } from "../obsidian.mjs";
@@ -98,6 +99,31 @@ async function bridge(device, home, running) {
     ...["exec", "--detach", "--user", "abc", containerName(device)],
     ...["python3", "-c", BRIDGE],
   ]);
+}
+
+/**
+ * Write a picture in the vault of a device, larger than any note.
+ *
+ * It shows only noise, which no format makes smaller, as a photo.
+ *
+ * @param {string} home The folder of the device.
+ * @param {string} path The place of the picture in the vault.
+ * @param {number} width Its width, which decides its size.
+ */
+export async function writePicture(home, path, width) {
+  /**
+   * What the picture shows.
+   *
+   * @type {import("sharp").Noise}
+   */
+  const noise = { type: "gaussian", mean: 128, sigma: 30 };
+  const height = Math.round(width * 0.75);
+  // The plugin would send a half of a picture that is still being written.
+  const whole = join(home, basename(path));
+  await sharp({
+    create: { width, height, channels: 3, background: "#000", noise },
+  }).toFile(whole);
+  await rename(whole, join(home, "vault", path));
 }
 
 /**

@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+#### History and conflicts
+
+- See what takes the space on your server, folder by folder and file by file:
+  the current files, their old versions, and the deleted files. Open `Storage`
+  in the settings of the plugin.
+
+### Fixed
+
+- Show a size of the history close to what your server stores. It was the size
+  of the notes before their compression, often twice as much.
+
 ## [0.1.0] - 2026-12-29
 
 ### Added
