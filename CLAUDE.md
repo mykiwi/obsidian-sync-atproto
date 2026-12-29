@@ -4,7 +4,9 @@ An Obsidian plugin (desktop, iOS, Android) that syncs a vault, end-to-end encryp
 
 ## Commands
 
-[mise](https://mise.jdx.dev/) installs the tools and runs every task (`mise tasks` lists them). There are no npm scripts. The packages come from pnpm, through `mise run install`.
+[mise](https://mise.jdx.dev/) installs the tools and runs every task (`mise tasks` lists them). The packages come from pnpm, through `mise run install`.
+
+`package.json` has one script, `build`, for Obsidian alone: its directory installs the packages with the pnpm of `packageManager`, runs `npm run build` without mise, and compares the result with the files of the release. The script must do the same as the `lexicons` and `build` tasks, and must not need anything that `mise.toml` sets. Do not add other scripts.
 
 ```sh
 mise run check         # everything that must pass before a commit
@@ -123,7 +125,7 @@ The sign-in pages are not part of a release: `.github/workflows/pages.yml` puts 
 
 `oauth/` holds the pages as they are online, written by hand: nothing generates them. Two of its files repeat what `src/core/auth/config.ts` says, so change both sides in the same commit:
 
-- `oauth/client-metadata.json` is what `clientMetadata()` returns for a release. Update it after a change in `clientMetadata()`, in `AUTH_SCOPE` (`src/core/auth/scope.ts`), in the names of the collections that it uses (`src/core/format/nsid.ts`), or in the default address of `OAUTH_SITE_URL` in `mise.toml`. A server refuses a sign-in that differs from this file.
+- `oauth/client-metadata.json` is what `clientMetadata()` returns for a release. Update it after a change in `clientMetadata()`, in `AUTH_SCOPE` (`src/core/auth/scope.ts`), in the names of the collections that it uses (`src/core/format/nsid.ts`), or in the default address in `tools/site.mjs`. A server refuses a sign-in that differs from this file.
 - `oauth/callback.js` has its own copy of `RETURN_ACTION` and `RETURN_PARAMETERS`.
 
 To update them, run `mise exec -- vitest run tests/unit/oauth-site.test.ts`: when a file is late, it fails and shows the values that differ. Correct the file in `oauth/`, not the test, and run it again.

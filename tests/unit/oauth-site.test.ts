@@ -70,7 +70,8 @@ function read(path: string): string {
  * The address that holds the files, which is the one of the releases.
  */
 const SITE =
-  /^OAUTH_SITE_URL = .*default='([^']+)'/m.exec(read("mise.toml"))?.[1] ?? "";
+  /^const DEFAULT_SITE_URL = "([^"]+)"/m.exec(read("tools/site.mjs"))?.[1] ??
+  "";
 
 /**
  * The page of the plugin in the community directory.

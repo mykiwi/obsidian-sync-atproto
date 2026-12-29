@@ -17,9 +17,6 @@ lockfile = true
 
 [env]
 _.path = ["{{config_root}}/node_modules/.bin"]
-# The folder of the web that holds the sign-in pages. Without it, the user pastes
-# the address of the last page by hand.
-OAUTH_SITE_URL = "{{ get_env(name='OAUTH_SITE_URL', default='https://obsidian.mk.software') }}"
 
 [tasks.install]
 description = "Install the npm packages"

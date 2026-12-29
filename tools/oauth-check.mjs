@@ -3,11 +3,12 @@
  *
  * Usage: node tools/oauth-check.mjs [folder] [address]
  *
- * The address is the one of OAUTH_SITE_URL, unless another one is given, for
- * instance to check a preview.
+ * The address is the one that the plugin gives, unless another one is given,
+ * for instance to check a preview.
  */
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { SITE_URL } from "./site.mjs";
 
 /**
  * The file behind each address, with what its type must contain.
@@ -85,10 +86,9 @@ async function checkSite(folder, site) {
 }
 
 if (import.meta.main) {
-  const [folder = "oauth", site = process.env.OAUTH_SITE_URL] =
-    process.argv.slice(2);
+  const [folder = "oauth", site = SITE_URL] = process.argv.slice(2);
   if (!site) {
-    console.error("Set OAUTH_SITE_URL, or give the address to check.");
+    console.error("OAUTH_SITE_URL is empty: give the address to check.");
     process.exit(1);
   }
   process.exitCode = (await checkSite(folder, site)) ? 0 : 1;
