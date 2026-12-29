@@ -248,7 +248,7 @@ The address is set once, in this order:
 
 1. `mise run oauth:pages` turns GitHub Pages on, at this address.
 2. In the settings of the GitHub account, under **Pages**, add the domain
-   `mk.software`, and copy the code that GitHub gives.
+   `obsidian.mk.software`, and copy the code that GitHub gives.
 3. `mise run oauth:domain <code>` adds this code to the DNS, and points the
    address at GitHub. It gives a code to type in a browser, which can be on
    another machine, to sign in to Cloudflare with the right to change the DNS,

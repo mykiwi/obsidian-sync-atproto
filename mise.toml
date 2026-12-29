@@ -90,16 +90,16 @@ run = [
 ]
 
 [tasks."oauth:domain"]
-description = "Point the address of the sign-in pages at GitHub Pages. Only once, with the code that GitHub gives for mk.software"
+description = "Point the address of the sign-in pages at GitHub Pages. Only once, with the code that GitHub gives to verify it"
 tools = { "npm:cf" = "1" }
-usage = 'arg "<code>" help="The code that GitHub gives to verify mk.software"'
+usage = 'arg "<code>" help="The code that GitHub gives to verify obsidian.mk.software"'
 run = '''
 cf auth login --no-browser --scopes account:read user:read zone:read dns.write
 # The right to change the DNS is not needed after this task, even if it fails.
 trap 'cf auth logout' EXIT
-# Once mk.software is verified, no other account of GitHub can serve pages at
-# this address, even if these ones stop.
-cf dns records create --zone mk.software --body "{\"type\":\"TXT\",\"name\":\"_github-pages-challenge-mykiwi.mk.software\",\"content\":\"$usage_code\"}"
+# Once the address is verified, no other account of GitHub can serve pages at
+# it, even if these ones stop.
+cf dns records create --zone mk.software --body "{\"type\":\"TXT\",\"name\":\"_github-pages-challenge-mykiwi.obsidian.mk.software\",\"content\":\"$usage_code\"}"
 record=$(cf dns records list --zone mk.software --type CNAME --name obsidian.mk.software | node -e '
   const found = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
   const records = Array.isArray(found) ? found : found.result;
@@ -111,7 +111,7 @@ record=$(cf dns records list --zone mk.software --type CNAME --name obsidian.mk.
 # Without the proxy, no setting of the zone changes the pages, or stops the
 # servers that read them.
 cf dns records edit "$record" --zone mk.software --body '{"type":"CNAME","name":"obsidian.mk.software","content":"mykiwi.github.io","proxied":false}'
-echo "Now press Verify next to mk.software in the settings of GitHub, under Pages."
+echo "Now press Verify next to obsidian.mk.software in the settings of GitHub, under Pages."
 echo "Then run mise run oauth:https."
 '''
 
