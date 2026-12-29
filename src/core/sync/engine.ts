@@ -7,6 +7,7 @@ import type {
   LocalWrite,
   Preview,
   ProblemCode,
+  ProgressBytes,
   UserRequest,
 } from "../contracts.js";
 import { hex } from "../crypto/bytes.js";
@@ -14,7 +15,7 @@ import { isCompressible } from "../format/paths.js";
 import { lastOf } from "../history/graph.js";
 import { RemoteError } from "../remote/errors.js";
 import { Applier, findTargets, type Target } from "./apply.js";
-import { buildBatch } from "./batch.js";
+import { buildBatch, sizeLeft } from "./batch.js";
 import { ContentReader } from "./contents.js";
 import type { SyncContext } from "./context.js";
 import { DiskWriter, refusalKey } from "./disk.js";
@@ -43,9 +44,15 @@ interface Sending {
   total: number;
 
   /**
-   * The versions of the batch whose arrival is not known yet.
+   * The size of the contents.
    */
-  leaving: Unit[] | null;
+  bytes: ProgressBytes;
+
+  /**
+   * The versions of the batch whose arrival is not known yet, and the size of
+   * their contents that no upload counted.
+   */
+  leaving: { units: Unit[]; size: number } | null;
 
   /**
    * Indicates if it is what the user waits for, rather than the check of the
@@ -541,12 +548,14 @@ export class SyncEngine {
     if (!sending?.leaving) {
       return;
     }
-    const units = sending.leaving;
+    const { units, size } = sending.leaving;
     sending.leaving = null;
     if (delivery === "arrived") {
       for (const unit of units) {
         sending.sent.add(nameOf(unit));
       }
+      // What travelled in blobs was counted at each upload.
+      sending.bytes.done += size - sizeLeft(this.context, units);
       this.tellSending();
     }
   }
@@ -556,9 +565,15 @@ export class SyncEngine {
    */
   private tellSending(): void {
     if (this.sending !== null) {
-      const { sent, total } = this.sending;
+      const { sent, total, bytes } = this.sending;
       this.sending.isShown = sent.size < total;
-      this.context.onProgress({ phase: "sending", done: sent.size, total });
+      this.context.onProgress({
+        phase: "sending",
+        done: sent.size,
+        total,
+        // A file that grew since it was measured can go beyond the total.
+        bytes: { done: bytes.done, total: Math.max(bytes.done, bytes.total) },
+      });
     }
   }
 
@@ -747,20 +762,24 @@ export class SyncEngine {
       if (refusals >= MAX_REFUSALS) {
         return true;
       }
-      const sent = this.sending?.sent ?? new Set<string>();
+      const { sent, bytes } = this.sending ?? {
+        sent: new Set<string>(),
+        bytes: { done: 0, total: 0 },
+      };
       const left = new Set(plan.units.map(nameOf));
       for (const name of left) {
         // It changed since, and leaves again.
         sent.delete(name);
       }
+      bytes.total = bytes.done + sizeLeft(context, plan.units);
       const sending: Sending = {
         sent,
         total: sent.size + left.size,
+        bytes,
         leaving: null,
         isShown: true,
       };
       this.sending = sending;
-      // The upload of a batch can take minutes, and tells nothing by itself.
       this.tellSending();
       units.sort((a, b) => rank(a) - rank(b));
       let batch;
@@ -769,6 +788,10 @@ export class SyncEngine {
           keys,
           maxUnits,
           grouped,
+          onUploaded: (size) => {
+            bytes.done += size;
+            this.tellSending();
+          },
         });
       } catch (error) {
         const isPause =
@@ -829,7 +852,10 @@ export class SyncEngine {
         return true;
       }
       const { writes, items, requests } = batch;
-      sending.leaving = batch.units;
+      sending.leaving = {
+        units: batch.units,
+        size: sizeLeft(context, batch.units),
+      };
       const delivery = await send(context, { writes, items, requests });
       if (delivery !== "arrived") {
         this.countDelivery(delivery);

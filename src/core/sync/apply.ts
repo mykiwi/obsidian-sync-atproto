@@ -382,10 +382,24 @@ export class Applier {
     const packOf = ({ node }: Placed): string =>
       node.versions[0]!.change.chunks?.[0]?.[0] ?? "";
     targets.sort((a, b) => compare(packOf(a), packOf(b)));
+    // After a merge, the disk can already have the content.
+    const sizeOf = ({ node, entry }: Placed): number =>
+      entry?.hash === node.state.hash
+        ? 0
+        : (node.versions[0]!.change.size ?? 0);
     let total = targets.length;
+    const bytes = {
+      done: 0,
+      total: targets.reduce((size, target) => size + sizeOf(target), 0),
+    };
     let done = 0;
     const tell = (): void =>
-      this.context.onProgress({ phase: "receiving", done, total });
+      this.context.onProgress({
+        phase: "receiving",
+        done,
+        total,
+        bytes: { ...bytes },
+      });
     if (total > 0) {
       // The first download can take minutes.
       tell();
@@ -414,9 +428,11 @@ export class Applier {
       }
       if (isReached) {
         done += 1;
+        bytes.done += sizeOf(target);
       } else {
         // It is a problem to report, or a download to try again later.
         total -= 1;
+        bytes.total -= sizeOf(target);
       }
       tell();
     }

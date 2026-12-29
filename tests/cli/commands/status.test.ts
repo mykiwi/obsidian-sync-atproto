@@ -47,8 +47,11 @@ describe("status", () => {
 
   test("gives the progress of a running sync", async () => {
     const progress = { phase: "sending", done: 2, total: 5 } as const;
-    model.become({ kind: "syncing", progress });
-    expect(await cli.run("status")).toMatchObject({ progress });
+    const bytes = { done: 10, total: 20 };
+    model.become({ kind: "syncing", progress: { ...progress, bytes } });
+    expect((await cli.run("status")).progress).toEqual(progress);
+    model.become({ kind: "syncing", progress: null });
+    expect((await cli.run("status")).progress).toBeNull();
   });
 
   test("tells that a locked device also needs a sign-in", async () => {

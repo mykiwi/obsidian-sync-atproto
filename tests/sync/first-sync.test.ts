@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, test } from "vitest";
-import type { Progress, SyncSettings } from "../../src/core/contracts.js";
+import type {
+  Progress,
+  ProgressBytes,
+  SyncSettings,
+} from "../../src/core/contracts.js";
 import { RemoteError } from "../../src/core/remote/errors.js";
 import { MemoryLocalStore } from "../helpers/memory-store.js";
 import { Clock, Device, settle } from "../helpers/device.js";
@@ -642,6 +646,30 @@ describe("the progress of a long sending", () => {
       .filter((text, i, all) => text !== all[i - 1]);
   }
 
+  /**
+   * Get the sizes told since the last call, without repetitions.
+   */
+  function sizes(): ProgressBytes[] {
+    return laptop.progress
+      .splice(0)
+      .flatMap(({ bytes }) => (bytes ? [bytes] : []))
+      .filter(
+        ({ done, total }, i, all) =>
+          done !== all[i - 1]?.done || total !== all[i - 1]?.total,
+      );
+  }
+
+  /**
+   * Expect sizes that grow up to a total that never changes.
+   */
+  function expectGrowth(told: ProgressBytes[], total: number): void {
+    expect([...new Set(told.map((bytes) => bytes.total))]).toEqual([total]);
+    const done = told.map((bytes) => bytes.done);
+    expect(done).toEqual([...done].sort((a, b) => a - b));
+    expect(done[0]).toBe(0);
+    expect(done[done.length - 1]).toBe(total);
+  }
+
   test("the sending is told before the first upload", async () => {
     laptop.vault.put("c.jpg", new Random(1).bytes(1024 * 1024), OLD);
     let before: string[] = [];
@@ -774,14 +802,21 @@ describe("the progress of a long sending", () => {
       }
     };
     expect((await laptop.sync()).outcome.kind).toBe("waiting");
+    const first = laptop.progress.splice(0);
     clock.pass(60 * 60 * 1000);
     await laptop.sync();
-    expect(told().filter((text) => text.startsWith("sending"))).toEqual([
+    const all = [...first, ...laptop.progress.splice(0)].filter(
+      ({ phase }) => phase === "sending",
+    );
+    laptop.progress.push(...all);
+    expect(told()).toEqual([
       "sending 0/1100",
       "sending 500/1100",
       "sending 1000/1100",
       "sending 1100/1100",
     ]);
+    laptop.progress.push(...all);
+    expectGrowth(sizes(), 11_000);
   });
 
   test("a sending that failed does not hide the reading of the history", async () => {
@@ -871,10 +906,88 @@ describe("the progress of a long sending", () => {
     await laptop.sync();
     expect(told()[0]).toBe("checking-files 100/122");
   });
+
+  test("the size sent grows while a single large file leaves", async () => {
+    laptop.vault.put("c.jpg", new Random(1).bytes(5 * MB), OLD);
+    await laptop.sync();
+    const told = sizes();
+    expectGrowth(told, 5 * MB);
+    // The file leaves in three packs.
+    expect(told).toHaveLength(4);
+  });
+
+  test("the size sent goes on from one batch to the next", async () => {
+    fillLarge();
+    await laptop.sync();
+    // The two notes have three bytes each.
+    expectGrowth(sizes(), 18 * MB + 6);
+  });
+
+  test("what was uploaded before a pause is not counted twice", async () => {
+    fillLarge();
+    let uploads = 0;
+    laptop.hook = ({ method, when }) => {
+      if (method === "uploadBlob" && when === "before" && ++uploads > 3) {
+        throw waiting(clock.time + 60 * 60 * 1000, "blobs");
+      }
+    };
+    expect((await laptop.sync()).outcome.kind).toBe("waiting");
+    const first = sizes();
+    expect(first[first.length - 1]!.done).toBeGreaterThan(4 * MB);
+    laptop.hook = undefined;
+    clock.pass(60 * 60 * 1000);
+    await laptop.sync();
+    expectGrowth([...first, ...sizes()], 18 * MB + 6);
+  });
+
+  test("notes that leave in records after an upload are not counted twice", async () => {
+    for (let i = 0; i < 30; i++) {
+      laptop.vault.put(`${i}.jpg`, new Random(i).bytes(MB / 10), OLD);
+    }
+    let uploads = 0;
+    laptop.hook = ({ method, when }) => {
+      if (method === "uploadBlob" && when === "before" && ++uploads > 1) {
+        throw waiting(clock.time + 60 * 60 * 1000, "blobs");
+      }
+    };
+    await laptop.sync();
+    expect(uploads).toBe(2);
+    expect(laptop.progress[laptop.progress.length - 1]).toMatchObject({
+      done: 30,
+      total: 30,
+    });
+    expectGrowth(sizes(), 30 * Math.floor(MB / 10));
+  });
+
+  test("a file that grows while it leaves never goes beyond the total", async () => {
+    laptop.vault.put("c.jpg", new Random(1).bytes(3 * MB), OLD);
+    laptop.vault.put("d.jpg", new Random(2).bytes(3 * MB), OLD);
+    laptop.hook = ({ method, when }) => {
+      if (method === "uploadBlob" && when === "before") {
+        laptop.hook = undefined;
+        laptop.vault.put("d.jpg", new Random(3).bytes(8 * MB));
+      }
+    };
+    await laptop.sync();
+    const told = sizes();
+    expect(told.filter(({ done, total }) => done > total)).toEqual([]);
+    expect(told[told.length - 1]).toEqual({ done: 11 * MB, total: 11 * MB });
+  });
+
+  test("a content that the server has is not counted", async () => {
+    const photo = new Random(1).bytes(MB);
+    laptop.vault.put("c.jpg", photo, OLD);
+    laptop.vault.put("copy.jpg", photo, OLD);
+    await laptop.sync();
+    expectGrowth(sizes(), MB);
+    laptop.vault.put("again.jpg", photo, OLD);
+    await laptop.sync();
+    expect(sizes()).toEqual([{ done: 0, total: 0 }]);
+  });
 });
 
 describe("the progress of a receiving", () => {
-  test("the files are told from the first download", async () => {
+  test("the files and their size are told from the first download", async () => {
     laptop.vault.put("c.jpg", new Random(1).bytes(3 * MB), OLD);
     laptop.vault.put("d.jpg", new Random(2).bytes(MB), OLD);
     await laptop.sync();
@@ -885,11 +998,23 @@ describe("the progress of a receiving", () => {
       }
     };
     await phone.sync();
-    const start = { phase: "receiving", done: 0, total: 2 };
+    const total = 4 * MB;
+    const start = {
+      phase: "receiving",
+      done: 0,
+      total: 2,
+      bytes: { done: 0, total },
+    };
     expect(before).toEqual(start);
-    expect(phone.progress.filter(({ phase }) => phase === "receiving")).toEqual(
-      [start, { ...start, done: 1 }, { ...start, done: 2 }],
-    );
+    const told = phone.progress.filter(({ phase }) => phase === "receiving");
+    expect(told).toHaveLength(3);
+    expect(told[0]).toEqual(start);
+    expect([3 * MB, MB]).toContain(told[1]!.bytes!.done);
+    expect(told[2]).toEqual({
+      ...start,
+      done: 2,
+      bytes: { done: total, total },
+    });
   });
 
   test("a file that could not be downloaded is not counted as received", async () => {
@@ -907,11 +1032,35 @@ describe("the progress of a receiving", () => {
     };
     expect((await phone.cycle()).applied).toBe(1);
     const first = phone.progress.splice(0);
-    const { done, total } = first[first.length - 1]!;
+    const { done, total, bytes } = first[first.length - 1]!;
     expect([done, total]).toEqual([1, 1]);
+    expect(bytes!.done).toBe(bytes!.total);
     await phone.sync();
     const next = phone.progress[phone.progress.length - 1]!;
     expect([next.done, next.total]).toEqual([1, 1]);
+    // Each file was counted once, by the cycle that wrote it.
+    expect(bytes!.done + next.bytes!.done).toBe(4 * MB);
+  });
+
+  test("a content that the disk already has is not counted as received", async () => {
+    laptop.vault.put("c.jpg", new Random(1).bytes(MB));
+    await laptop.sync();
+    await phone.sync();
+    phone.vault.put("c.jpg", new Random(2).bytes(2 * MB));
+    await phone.sync();
+    clock.pass(60_000);
+    laptop.vault.put("c.jpg", new Random(3).bytes(3 * MB));
+    laptop.progress.splice(0);
+    await laptop.sync();
+    // Its own version stays, and the one of the phone becomes a copy.
+    expect(laptop.vault.snapshot().size).toBe(2);
+    const received = laptop.progress.filter(
+      ({ phase }) => phase === "receiving",
+    );
+    expect(received[received.length - 1]!.bytes).toEqual({
+      done: 2 * MB,
+      total: 2 * MB,
+    });
   });
 
   test("nothing is told when there is nothing to receive", async () => {

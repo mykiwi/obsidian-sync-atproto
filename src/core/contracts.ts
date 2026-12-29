@@ -1130,6 +1130,29 @@ export interface Progress {
    * The number of items to do, or `null` when it is not known.
    */
   total: number | null;
+
+  /**
+   * The size of the contents on their way, when files are sent or received.
+   *
+   * It is an estimate: the contents are measured before they are compressed and
+   * encrypted, and a file can change until it leaves.
+   */
+  bytes?: ProgressBytes;
+}
+
+/**
+ * How much of the contents went through.
+ */
+export interface ProgressBytes {
+  /**
+   * The size of what was sent or received, in bytes.
+   */
+  done: number;
+
+  /**
+   * The size of everything there is to send or receive, in bytes.
+   */
+  total: number;
 }
 
 /**

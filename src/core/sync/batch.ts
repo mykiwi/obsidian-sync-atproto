@@ -123,6 +123,11 @@ export interface BatchOptions {
    * Indicates if small files may share blobs, for a first synchronization.
    */
   grouped: boolean;
+
+  /**
+   * The listener for the size of the contents of each blob that the server has.
+   */
+  onUploaded: (bytes: number) => void;
 }
 
 /**
@@ -254,10 +259,12 @@ class BatchBuilder {
    *
    * @param context The context of the cycle.
    * @param asBlobs Whether the packs are uploaded as blobs.
+   * @param onUploaded The listener for the size of each uploaded pack.
    */
   constructor(
     private readonly context: SyncContext,
     readonly asBlobs: boolean,
+    private readonly onUploaded: BatchOptions["onUploaded"] = () => {},
   ) {
     this.packSize = asBlobs
       ? (context.state.get("packTarget") ?? PACK_TARGET) - PACK_MARGIN
@@ -351,6 +358,7 @@ class BatchBuilder {
     await state.save([
       { table: "ready", key: packId, value: { packId, blob, spans } },
     ]);
+    this.onUploaded(content.length);
   }
 
   /**
@@ -455,6 +463,26 @@ function sum(sizes: Iterable<number>): number {
 }
 
 /**
+ * Measure the contents that are left to send for some versions.
+ *
+ * What an interrupted batch already uploaded is not sent again.
+ *
+ * @param context The context of the cycle.
+ * @param units The versions to send.
+ * @returns The size before compression, in bytes.
+ */
+export function sizeLeft(context: SyncContext, units: Unit[]): number {
+  const sizes = newContents(
+    new BatchBuilder(context, true),
+    units.flatMap((unit) => [...unit.local, ...unit.computed]),
+  );
+  const uploaded = [...context.state.ready.values()]
+    .flatMap(({ spans }) => spans)
+    .filter(({ hash }) => sizes.has(hash));
+  return sum(sizes.values()) - sum(uploaded.map(({ length }) => length));
+}
+
+/**
  * Build the next batch, uploading its blobs on the way.
  *
  * Notes leave first, in records. The files that need a blob follow, in
@@ -491,7 +519,7 @@ export async function buildBatch(
     ]);
   }
 
-  const builder = new BatchBuilder(context, asBlobs);
+  const builder = new BatchBuilder(context, asBlobs, options.onUploaded);
   const budget = asBlobs
     ? (context.mobile ? 8 : 16) * 1024 * 1024
     : REQUEST_BUDGET;

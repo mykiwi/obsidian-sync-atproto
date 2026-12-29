@@ -419,7 +419,12 @@ describe("a sending in several batches", () => {
     await app.syncNow();
     expect(app.status().activity).toEqual({
       kind: "syncing",
-      progress: { phase: "sending", done: 1, total: 2 },
+      progress: {
+        phase: "sending",
+        done: 1,
+        total: 2,
+        bytes: { done: 9 * 1024 * 1024, total: 18 * 1024 * 1024 },
+      },
     });
     while (app.status().activity.kind === "syncing") {
       platform.timers.pass(0);
@@ -522,7 +527,12 @@ describe("a disk that surprises the cycle that writes on it", () => {
     await app.syncNow();
     expect(seen).toContainEqual({
       kind: "syncing",
-      progress: { phase: "receiving", done: 1, total: 1 },
+      progress: {
+        phase: "receiving",
+        done: 1,
+        total: 1,
+        bytes: { done: 14, total: 14 },
+      },
     });
     expect(app.status().activity).toEqual({ kind: "syncing", progress: null });
     await app.stop();
