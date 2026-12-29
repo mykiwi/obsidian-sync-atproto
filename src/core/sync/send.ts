@@ -200,18 +200,21 @@ export async function send(
  * Settle the batch that an earlier cycle left pending, if any.
  *
  * @param context The context of the cycle.
+ * @returns What became of it, or `null` without any.
  *
  * @throws {RemoteError} When it is still not known if the batch arrived.
  */
-export async function settlePending(context: SyncContext): Promise<void> {
+export async function settlePending(
+  context: SyncContext,
+): Promise<Delivery | null> {
   const batch = context.state.get("pending");
   if (!batch) {
-    return;
+    return null;
   }
   const records = await lookFor(context, batch);
   if (records) {
     await settle(context, batch, records);
-  } else {
-    await deliver(context, batch);
+    return "arrived";
   }
+  return deliver(context, batch);
 }

@@ -450,31 +450,26 @@ i { color: #a78bfa; font-style: normal; } b { color: #fff; }
   }
 
   /**
-   * Type a command, run it, and show what it answers.
+   * Run a command, and show it at once with what it answers: nobody wants to
+   * watch it being typed.
    *
    * @param {string} command The command, for bash.
    */
   async run(command) {
-    const text = this.page.locator("pre");
-    await text.evaluate((element) => {
-      element.innerHTML += "<i>server:~/accounts/alice$ </i><b></b>";
-    });
-    for (const letter of command) {
-      await text.evaluate((element, more) => {
-        element.lastElementChild?.append(more);
-      }, letter);
-      await sleep(26);
-    }
-    await sleep(400);
     const options = { cwd: this.folder };
     const answer = await new Promise((resolve) => {
       execFile("bash", ["-c", command], options, (_, output, errors) =>
         resolve(output + errors),
       );
     });
-    await text.evaluate((element, more) => {
-      element.append(`\n${more}\n`);
-    }, answer);
+    await this.page.locator("pre").evaluate(
+      (element, [asked, answered]) => {
+        element.innerHTML += "<i>server:~/accounts/alice$ </i><b></b>";
+        element.lastElementChild?.append(asked ?? "");
+        element.append(`\n${answered}\n`);
+      },
+      [command, String(answer)],
+    );
     return String(answer);
   }
 

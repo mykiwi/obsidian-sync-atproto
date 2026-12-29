@@ -1,8 +1,25 @@
 import { PROBLEM_MESSAGES } from "../../core/app/errors.js";
 import type { AppModel } from "../../core/app/model.js";
+import type { Progress } from "../../core/contracts.js";
 import type { Answer, Command } from "../contract.js";
 import { LIMIT, limitOf } from "../parameters.js";
 import { explain, moment } from "../state.js";
+
+/**
+ * Get what an answer tells of a running cycle.
+ *
+ * @param progress The phase and its counters, or `null` when none is known.
+ * @returns The phase and the number of files, without the estimated sizes.
+ */
+function countersOf(progress: Progress | null): Omit<Progress, "bytes"> | null {
+  return (
+    progress && {
+      phase: progress.phase,
+      done: progress.done,
+      total: progress.total,
+    }
+  );
+}
 
 /**
  * Describe the whole state.
@@ -27,7 +44,9 @@ export function describeStatus(model: AppModel, limit: number): Answer {
           changesToSend: activity.pending,
         }
       : {}),
-    ...(activity.kind === "syncing" ? { progress: activity.progress } : {}),
+    ...(activity.kind === "syncing"
+      ? { progress: countersOf(activity.progress) }
+      : {}),
     ...(isSignInHidden ? { signIn: explain({ kind: "signed-out" }) } : {}),
     ordersWaiting: requests,
     conflicts,

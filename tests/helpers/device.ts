@@ -1,4 +1,8 @@
-import type { CycleReport, SyncSettings } from "../../src/core/contracts.js";
+import type {
+  CycleReport,
+  Progress,
+  SyncSettings,
+} from "../../src/core/contracts.js";
 import { openVaultKeys, type VaultKeys } from "../../src/core/crypto/keys.js";
 import { MemoryLocalStore } from "./memory-store.js";
 import { SyncEngine } from "../../src/core/sync/engine.js";
@@ -94,6 +98,11 @@ export class Device {
   engine!: SyncEngine;
 
   /**
+   * The progress told by the cycles, which a test may empty.
+   */
+  readonly progress: Progress[] = [];
+
+  /**
    * What happens around each call to the server or to the disk.
    */
   hook:
@@ -179,7 +188,9 @@ export class Device {
       mobile: false,
       now: () => this.clock.now() + skew,
       random: (length) => this.random.bytes(length),
-      onProgress: () => undefined,
+      onProgress: (progress) => {
+        this.progress.push(progress);
+      },
     });
   }
 

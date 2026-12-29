@@ -190,7 +190,8 @@ export class Cadence {
       : now + delay;
     // During a cycle, its end plans the next one.
     if (this.options.automatic()) {
-      this.schedule(this.sendAt, true);
+      // A cycle that is due now sends this modification too.
+      this.schedule(this.sendAt, this.due > now);
     }
   }
 

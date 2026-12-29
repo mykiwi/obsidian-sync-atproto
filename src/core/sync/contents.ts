@@ -159,11 +159,16 @@ export class ContentReader {
    * Get a content that the journal knows.
    *
    * @param hash The SHA-256 of the content.
+   * @param onRead What to call after each part, with the size read so far. It
+   *   starts again when a part is lost, and the content is found elsewhere.
    * @returns The bytes, or `null` when nobody can give them anymore.
    *
    * @throws {RemoteError} When the server cannot be reached.
    */
-  async find(hash: string): Promise<Uint8Array | null> {
+  async find(
+    hash: string,
+    onRead?: (size: number) => void,
+  ): Promise<Uint8Array | null> {
     const { state } = this.context;
     // Each attempt marks the pack it could not read, so this ends.
     for (;;) {
@@ -172,7 +177,7 @@ export class ContentReader {
         return null;
       }
       try {
-        return await this.read(chunks, hash);
+        return await this.read(chunks, hash, onRead);
       } catch (error) {
         if (!(error instanceof ContentError)) {
           throw error;
@@ -200,15 +205,23 @@ export class ContentReader {
    *
    * @param chunks The places of the content.
    * @param hash The SHA-256 that the content must have.
+   * @param onRead What to call after each part, with the size read so far.
    * @returns The bytes.
    *
    * @throws {ContentError} When a pack is lost, or is not what it should be.
    */
-  async read(chunks: Chunk[], hash: string): Promise<Uint8Array> {
+  async read(
+    chunks: Chunk[],
+    hash: string,
+    onRead?: (size: number) => void,
+  ): Promise<Uint8Array> {
     const parts: Uint8Array[] = [];
+    let size = 0;
     for (const [packId, offset, length] of chunks) {
       const pack = await this.pack(packId);
       parts.push(pack.subarray(offset, offset + length));
+      size += length;
+      onRead?.(size);
     }
     const bytes = concat(...parts);
     if ((await contentHash(bytes)) !== hash) {

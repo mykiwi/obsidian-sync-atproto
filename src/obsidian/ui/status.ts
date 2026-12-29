@@ -14,7 +14,8 @@ import {
   addTechnicalDetail,
   announce,
   describeError,
-  describeProgress,
+  describeProgressInDetail,
+  describeProgressShortly,
   formatTime,
   openOnce,
   plural,
@@ -202,12 +203,11 @@ const SYNCABLE: ReadonlySet<Activity["kind"]> = new Set<Activity["kind"]>([
 ]);
 
 /**
- * The activities that need nothing from the user.
+ * The activities that leave their place to what waits for the user.
  */
 const QUIET: ReadonlySet<Activity["kind"]> = new Set<Activity["kind"]>([
   "starting",
   "synced",
-  "syncing",
   "offline",
   "waiting",
 ]);
@@ -244,11 +244,9 @@ function describeActivity(activity: Activity): StatusRow {
           };
     case "syncing":
       return {
-        text:
-          activity.progress === null
-            ? "Syncing"
-            : `Syncing: ${describeProgress(activity.progress)}`,
+        text: describeProgressShortly(activity.progress),
         icon: "refresh-cw",
+        detail: describeProgressInDetail(activity.progress),
       };
     case "offline":
       return {
@@ -354,11 +352,15 @@ export function describeStatus(status: Status): StatusRow[] {
  * Choose the line to show where there is room for only one.
  *
  * @param status The state given by the model.
- * @returns What waits for the user, or else the activity.
+ * @returns What waits for the user, or else the activity. A running cycle is
+ *   always shown, with what waits after it.
  */
 export function mainRow(status: Status): StatusRow {
   const [activity, ...others] = describeStatus(status);
   const waiting = others.find((row) => row.action !== undefined);
+  if (status.activity.kind === "syncing" && waiting) {
+    return { ...activity!, text: `${activity!.text} · ${waiting.text}` };
+  }
   return (QUIET.has(status.activity.kind) && waiting) || activity!;
 }
 
@@ -414,7 +416,7 @@ class StatusModal extends TaskModal {
       const [activity, ...others] = rows;
       const structure = JSON.stringify([
         activity!.icon,
-        activity!.detail,
+        activity!.detail === undefined,
         activity!.action,
         others,
       ]);
@@ -428,6 +430,11 @@ class StatusModal extends TaskModal {
       }
       rowsEl.querySelector(".atproto-status-text")!.textContent =
         activity!.text;
+      if (activity!.detail !== undefined) {
+        // The activity is the first line, so this is its explanation.
+        rowsEl.querySelector(".setting-item-description")!.textContent =
+          activity!.detail;
+      }
       if (!this.isBusy()) {
         sync.disabled = this.isSyncing || !SYNCABLE.has(status.activity.kind);
       }
@@ -842,9 +849,12 @@ export function addStatusIndicators(
   const update = () => {
     const status = model.status();
     const main = mainRow(status);
+    // An arrow needs its meaning in the tooltip, and for a screen reader.
     const label = `Sync status: ${describeStatus(status)
       .map((row) => row.text)
-      .join(", ")}`;
+      .join(", ")}`
+      .replace("Syncing ↑", "Sending")
+      .replace("Syncing ↓", "Receiving");
     text.textContent = main.text;
     bar.setAttribute("aria-label", label);
     ribbon.setAttribute("aria-label", label);

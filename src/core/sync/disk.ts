@@ -59,6 +59,11 @@ export class DiskWriter {
   applied = 0;
 
   /**
+   * What to call while a content is read, with the size read so far.
+   */
+  onRead: (size: number) => void = () => {};
+
+  /**
    * Indicates if a file was not as expected, so that a new scan is needed.
    */
   private surprised = false;
@@ -687,7 +692,7 @@ export class DiskWriter {
    * @returns The bytes, or `null` when nobody has them anymore.
    */
   private async load(intent: Intent): Promise<Uint8Array | null> {
-    const bytes = await this.reader.find(intent.hash!);
+    const bytes = await this.reader.find(intent.hash!, this.onRead);
     if (!bytes) {
       const code = this.reader.problemOf(intent.hash!);
       this.problems.add(

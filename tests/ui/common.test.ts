@@ -7,12 +7,15 @@ import {
   closeWindows,
   describeError,
   describeProgress,
+  describeProgressInDetail,
+  describeProgressShortly,
   formatSize,
   openOnce,
   plural,
   redraw,
   TaskModal,
 } from "../../src/obsidian/ui/common.js";
+import type { Progress } from "../../src/core/contracts.js";
 import { UserError } from "../../src/core/app/model.js";
 import { notices } from "../mocks/obsidian.js";
 import { FakeModel, settle } from "./fake-model.js";
@@ -89,6 +92,153 @@ describe("texts", () => {
       describeProgress({ phase: "checking-files", done: 0, total: null }),
     ).toBe("checking files");
   });
+
+  test.each<[Progress | null, string]>([
+    [null, "Syncing"],
+    [{ phase: "reading-history", done: 4, total: 8 }, "Syncing"],
+    [{ phase: "checking-files", done: 1100, total: 1183 }, "Syncing"],
+    [{ phase: "sending", done: 0, total: 83 }, "Syncing ↑ 0% (0/83 files)"],
+    [{ phase: "sending", done: 12, total: 83 }, "Syncing ↑ 14% (12/83 files)"],
+    [
+      { phase: "sending", done: 1999, total: 2000 },
+      "Syncing ↑ 99% (1,999/2,000 files)",
+    ],
+    [
+      { phase: "sending", done: 29, total: 100 },
+      "Syncing ↑ 29% (29/100 files)",
+    ],
+    [
+      { phase: "receiving", done: 10, total: 10 },
+      "Syncing ↓ 100% (10/10 files)",
+    ],
+    [{ phase: "receiving", done: 0, total: 0 }, "Syncing"],
+    [{ phase: "sending", done: 0, total: 1 }, "Syncing"],
+    [{ phase: "receiving", done: 1, total: 1 }, "Syncing"],
+    [{ phase: "sending", done: 1, total: 2 }, "Syncing ↑ 50% (1/2 files)"],
+    [{ phase: "sending", done: 3, total: null }, "Syncing"],
+  ])(
+    "without a size, a percentage counts only several files on their way: %j",
+    (progress, text) => {
+      expect(describeProgressShortly(progress)).toBe(text);
+    },
+  );
+
+  test.each([
+    ["one large file among small ones", 1, 10, 30, 57, "52% (1/10 files)"],
+    ["the small ones before a large one", 9, 10, 2, 57, "3% (9/10 files)"],
+    ["nothing yet", 0, 10, 0, 57, "0% (0/10 files)"],
+    ["contents before their files", 9, 10, 57, 57, "99% (9/10 files)"],
+    [
+      "a size that was larger than the files",
+      10,
+      10,
+      50,
+      57,
+      "100% (10/10 files)",
+    ],
+    ["files without any content", 3, 10, 0, 0, "30% (3/10 files)"],
+  ])(
+    "the percentage follows the size, not the number of files: %s",
+    (_, done, total, sent, size, text) => {
+      for (const phase of ["sending", "receiving"] as const) {
+        const bytes = { done: sent, total: size };
+        const progress = { phase, done, total, bytes };
+        const arrow = phase === "sending" ? "↑" : "↓";
+        expect(describeProgressShortly(progress)).toBe(
+          `Syncing ${arrow} ${text}`,
+        );
+      }
+    },
+  );
+
+  test.each([
+    [0, 0, 1024 * 1024 + 1, "0%"],
+    [0, 30_000_000, 57_000_000, "52%"],
+    [0, 57_000_000, 57_000_000, "99%"],
+    [1, 57_000_000, 57_000_000, "100%"],
+    [0, 512 * 1024, 1024 * 1024, null],
+    [1, 6, 6, null],
+  ])(
+    "a single file has a percentage over 1 MB, and never a count: %d done, %d of %d bytes",
+    (done, sent, size, text) => {
+      for (const phase of ["sending", "receiving"] as const) {
+        const bytes = { done: sent, total: size };
+        const progress = { phase, done, total: 1, bytes };
+        const arrow = phase === "sending" ? "↑" : "↓";
+        expect(describeProgressShortly(progress)).toBe(
+          text === null ? "Syncing" : `Syncing ${arrow} ${text}`,
+        );
+      }
+    },
+  );
+});
+
+describe("the detail of a running cycle", () => {
+  const MB = 1024 * 1024;
+
+  test.each<[Progress | null, string]>([
+    [null, "Looking for changes"],
+    [{ phase: "reading-history", done: 0, total: null }, "Reading the history"],
+    [
+      { phase: "checking-files", done: 1100, total: 1183 },
+      "Checking files, 1,100 of 1,183",
+    ],
+    [
+      {
+        phase: "sending",
+        done: 0,
+        total: 1,
+        bytes: { done: 23 * MB, total: 57 * MB },
+      },
+      "Sent 23 MB of 57 MB",
+    ],
+    [
+      {
+        phase: "sending",
+        done: 0,
+        total: 1,
+        bytes: { done: 14 * MB, total: 14.4 * MB },
+      },
+      "Sent 14 MB of 14.4 MB",
+    ],
+    [
+      {
+        phase: "receiving",
+        done: 1,
+        total: 3,
+        bytes: { done: 0, total: 1.5 * MB },
+      },
+      "Received 0 MB of 1.5 MB",
+    ],
+    [
+      {
+        phase: "sending",
+        done: 900,
+        total: 910,
+        bytes: { done: 1998 * MB, total: 2048 * MB },
+      },
+      "Sent 1,998 MB of 2,048 MB",
+    ],
+    [
+      {
+        phase: "sending",
+        done: 1,
+        total: 3,
+        bytes: { done: 512, total: 20 * 1024 },
+      },
+      "Sent 512 B of 20 KB",
+    ],
+    [
+      { phase: "sending", done: 1, total: 3, bytes: { done: 0, total: 0 } },
+      "Sending",
+    ],
+    [{ phase: "receiving", done: 1, total: 3 }, "Receiving"],
+  ])(
+    "a transfer is measured in bytes, anything else in files: %j",
+    (progress, text) => {
+      expect(describeProgressInDetail(progress)).toBe(text);
+    },
+  );
 });
 
 describe("errors", () => {

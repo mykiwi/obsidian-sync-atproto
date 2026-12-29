@@ -382,31 +382,66 @@ export class Applier {
     const packOf = ({ node }: Placed): string =>
       node.versions[0]!.change.chunks?.[0]?.[0] ?? "";
     targets.sort((a, b) => compare(packOf(a), packOf(b)));
+    // After a merge, the disk can already have the content.
+    const sizeOf = ({ node, entry }: Placed): number =>
+      entry?.hash === node.state.hash
+        ? 0
+        : (node.versions[0]!.change.size ?? 0);
+    let total = targets.length;
+    const bytes = {
+      done: 0,
+      total: targets.reduce((size, target) => size + sizeOf(target), 0),
+    };
     let done = 0;
+    const tell = (read = 0): void =>
+      this.context.onProgress({
+        phase: "receiving",
+        done,
+        total,
+        bytes: { done: bytes.done + read, total: bytes.total },
+      });
+    if (total > 0) {
+      // The first download can take minutes.
+      tell();
+    }
     for (const target of targets) {
       this.context.check();
+      const size = sizeOf(target);
+      this.writer.onRead = (read) => {
+        // A whole content still has to be written, and counts afterwards.
+        if (read < size) {
+          tell(read);
+        }
+      };
       if (!target.entry) {
         // The files written before may have given another case to the folder.
         target.to = await this.context.vault.localPath(target.node.state.path);
       }
       const occupant = this.occupants.get(target.to!);
+      let isReached = false;
       if (occupant === undefined || occupant === target.file) {
-        await this.reach(target);
+        isReached = await this.reach(target);
       } else {
         const holder = this.waiting.get(occupant);
         if (holder?.to === null) {
           this.waiting.delete(occupant);
-          await this.reach(target, this.intentFor(target, holder.entry));
+          isReached = await this.reach(
+            target,
+            this.intentFor(target, holder.entry),
+          );
         } else {
           this.leave(target);
         }
       }
-      done += 1;
-      this.context.onProgress({
-        phase: "receiving",
-        done,
-        total: targets.length,
-      });
+      if (isReached) {
+        done += 1;
+        bytes.done += size;
+      } else {
+        // It is a problem to report, or a download to try again later.
+        total -= 1;
+        bytes.total -= size;
+      }
+      tell();
     }
   }
 }

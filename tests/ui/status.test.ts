@@ -107,7 +107,7 @@ const ACTIVITIES: [Activity, string | RegExp, string | null, string | null][] =
         kind: "syncing",
         progress: { phase: "receiving", done: 3, total: 10 },
       },
-      "Syncing: receiving, 3 of 10",
+      "Syncing ↓ 30% (3/10 files)",
       null,
       null,
     ],
@@ -222,7 +222,24 @@ describe("status window", () => {
       kind: "syncing",
       progress: { phase: "sending", done: 1, total: 2 },
     });
-    expect(said()).toContain("Syncing: sending, 1 of 2");
+    expect(said()).toContain("Syncing ↑ 50% (1/2 files)");
+    const detail = front().querySelector(".setting-item-description")!;
+    expect(detail.textContent).toBe("Sending");
+    for (const [done, percent] of [
+      [10, 17],
+      [20, 35],
+    ] as const) {
+      const bytes = { done: done * 1024 * 1024, total: 57 * 1024 * 1024 };
+      model.become({
+        kind: "syncing",
+        progress: { phase: "sending", done: 1, total: 2, bytes },
+      });
+      expect(detail.textContent).toBe(`Sent ${done} MB of 57 MB`);
+      expect(said()).toContain(`Syncing ↑ ${percent}% (1/2 files)`);
+    }
+    model.become({ kind: "syncing", progress: null });
+    expect(detail.textContent).toBe("Looking for changes");
+    expect(detail.isConnected).toBe(true);
     expect(button(front(), "Show conflicts")).toBe(conflicts);
   });
 
@@ -413,6 +430,49 @@ describe("status bar and ribbon", () => {
     }
   });
 
+  test("show a running cycle, even when problems wait", () => {
+    const icons = () =>
+      [bar, ribbon].map((el) => {
+        const icon = el.querySelector("[data-icon]")!;
+        return [
+          icon.getAttribute("data-icon"),
+          icon.closest(".atproto-spin") !== null,
+        ];
+      });
+    model.show({
+      activity: { kind: "synced", at: TODAY, pending: false },
+      problems: 5,
+    });
+    expect(bar.textContent).toBe("5 problems");
+    expect(icons()).toEqual([
+      ["file-warning", false],
+      ["file-warning", false],
+    ]);
+    const bytes = { done: 1024, total: 2048 };
+    model.become({
+      kind: "syncing",
+      progress: { phase: "sending", done: 12, total: 83, bytes },
+    });
+    expect(bar.textContent).toBe("Syncing ↑ 50% (12/83 files) · 5 problems");
+    expect(bar.getAttribute("aria-label")).toBe(
+      "Sync status: Sending 50% (12/83 files), 5 problems",
+    );
+    expect(icons()).toEqual([
+      ["refresh-cw", true],
+      ["refresh-cw", true],
+    ]);
+    model.show({ problems: 0 });
+    expect(bar.textContent).toBe("Syncing ↑ 50% (12/83 files)");
+    model.become({
+      kind: "syncing",
+      progress: { phase: "receiving", done: 12, total: 83, bytes },
+    });
+    expect(bar.textContent).toBe("Syncing ↓ 50% (12/83 files)");
+    expect(bar.getAttribute("aria-label")).toBe(
+      "Sync status: Receiving 50% (12/83 files)",
+    );
+  });
+
   test("open the status with a click or the keyboard", () => {
     for (const open of [
       () => bar.click(),
@@ -434,7 +494,7 @@ describe("status bar and ribbon", () => {
   });
 });
 
-test("one line prefers what blocks sync, then what waits for the user", () => {
+test("one line prefers what blocks sync, then a running cycle, then what waits for the user", () => {
   const status = {
     activity: { kind: "syncing", progress: null },
     deletions: 0,
@@ -443,7 +503,10 @@ test("one line prefers what blocks sync, then what waits for the user", () => {
     requests: 0,
     signInNeeded: false,
   } as const;
-  expect(mainRow(status).text).toBe("1 conflict");
+  expect(mainRow(status).text).toBe("Syncing · 1 conflict");
+  expect(mainRow({ ...status, activity: { kind: "offline" } }).text).toBe(
+    "1 conflict",
+  );
   expect(mainRow({ ...status, activity: { kind: "update-needed" } }).text).toBe(
     "Update the plugin to continue",
   );

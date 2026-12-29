@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+#### Sync
+
+- See how far a sync is. The status bar says if it sends (↑) or receives (↓),
+  with a percentage of the total size, and the sync status gives the megabytes.
+
 #### History and conflicts
 
 - See what takes the space on your server, folder by folder and file by file:
@@ -16,6 +21,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   in the settings of the plugin.
 
 ### Fixed
+
+#### Sync
+
+- See in the status bar that a sync is running, until its last file, and how
+  many files were sent or received, even when some files have a problem.
+
+#### History and conflicts
 
 - Show a size of the history close to what your server stores. It was the size
   of the notes before their compression, often twice as much.

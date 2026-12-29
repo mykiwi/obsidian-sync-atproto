@@ -157,7 +157,16 @@ export async function playStory(set, folder) {
   scene("Look at what will be sent, then start", ["desktop"]);
   await sleep(2600);
   await desktop.button("Start");
+  const count = "The status bar counts the files that leave";
+  const sending = { caption: "Your files leave, encrypted", speed: 1 };
+  const started = Date.now();
+  scene(count, ["desktop"], { intro: sending });
+  // Next to the status bar, to show where to look.
+  await desktop.point([1040, 730]);
   await desktop.waitForSync();
+  // Eight seconds, to read each number, however fast the computer is.
+  sending.speed = (Date.now() - started) / 8000;
+  scene(count, ["desktop"]);
   await sleep(2500);
 
   video = "second-device";
@@ -291,62 +300,78 @@ export async function playStory(set, folder) {
   await sleep(3800);
 
   video = "server";
-  scene("On the server: the database of the account", ["server"], {
-    intro: { caption: "And on the server?", speed: 1.5 },
-  });
-  await sleep(600);
-  await server.run(
-    `sqlite3 store.sqlite "select collection, rkey, length(value) from space_record"`,
+
+  /**
+   * Prepare what the terminal shows, out of the film, so that each scene is a
+   * single image that stays the time to read it.
+   *
+   * @param {string[]} commands The commands to run, for bash.
+   * @returns {Promise<string>} What the last one answers.
+   */
+  const show = async (...commands) => {
+    scene("");
+    await server.clear();
+    let answer = "";
+    for (const command of commands) {
+      answer = await server.run(command);
+    }
+    await sleep(500);
+    return answer;
+  };
+  await show(
+    `sqlite3 store.sqlite "select collection, rkey, length(value) from space_record limit 18"`,
   );
-  await sleep(2800);
+  scene("On the server: the database of the account", ["server"], {
+    intro: { caption: "And on the server?", speed: 2 },
+  });
+  await sleep(3000);
+  await show(
+    `sqlite3 store.sqlite "select writefile('record', value) from space_record where collection like '%pack' limit 1"`,
+    "xxd record",
+  );
   scene(
     "One of these records holds notes. This is all the server has",
     ["server"],
     {
-      intro: { caption: "These are notes, as the server has them", speed: 1.5 },
+      intro: { caption: "These are notes, as the server has them", speed: 1.6 },
     },
   );
-  await server.clear();
-  await server.run(
-    `sqlite3 store.sqlite "select writefile('record', value) from space_record where collection like '%pack' limit 1"`,
+  await sleep(3000);
+  const found = await show(
+    "grep -aicE 'chocolate|bread|to buy|recipes|portugal' store.sqlite",
   );
-  await server.run("xxd record");
-  await sleep(4500);
+  if (found.trim() !== "0") {
+    throw new Error(`The server can read the notes: ${found}`);
+  }
   scene(
     "Search for the words and the names of the notes: 0 lines",
     ["server"],
     {
       intro: {
         caption: "Search for the words and the names: 0 lines",
-        speed: 1.3,
+        speed: 1.6,
       },
     },
   );
-  await server.clear();
-  const found = await server.run(
-    "grep -aicE 'chocolate|bread|to buy|recipes|portugal' store.sqlite",
-  );
-  await sleep(3800);
-  if (found.trim() !== "0") {
-    throw new Error(`The server can read the notes: ${found}`);
-  }
+  await sleep(3000);
   scene("It sees how many records there are, their size, and when they came", [
     "server",
   ]);
-  await sleep(4000);
+  await sleep(2000);
 
   video = "storage";
   await resizeBoth(true);
   const { home } = set.desktop;
-  await writePicture(home, "Travel/Lisbon.jpg", 2400);
-  await writePicture(home, "Travel/Porto.jpg", 1700);
-  await writePicture(home, "Travel/Blurry.jpg", 1500);
-  await writePicture(home, "Recipes/Soup.jpg", 1300);
-  for (const width of [900, 1000, 1100]) {
+  // As heavy as the pictures that the vault already has, to be seen next to them.
+  await writePicture(home, "Travel/Blurry.jpg", 5700);
+  await writePicture(home, "Recipes/Soup.jpg", 4000);
+  for (const width of [1800, 1900, 2000]) {
     await writePicture(home, "Travel/Map.png", width);
     // Obsidian needs some time to see a file that another program wrote.
     await sleep(2500);
+    // It leaves in several batches, and must be there before it changes again.
     await desktop.sync();
+    await desktop.waitForSync();
   }
   await rm(join(home, "vault/Travel/Blurry.jpg"));
   await sleep(2500);
