@@ -1,5 +1,7 @@
 An Obsidian plugin (desktop, iOS, Android) that syncs a vault, end-to-end encrypted and with its history, through a private Space of the user's AT Protocol account.
 
+[GitHub](https://github.com/mykiwi/obsidian-sync-atproto) is the source of truth, because Obsidian reads the plugin and downloads its releases there. Tangled is a mirror, which only gets what is pushed to it.
+
 ## Commands
 
 [mise](https://mise.jdx.dev/) installs the tools and runs every task (`mise tasks` lists them). There are no npm scripts. The packages come from pnpm, through `mise run install`.
@@ -107,9 +109,9 @@ The bundle must load without Node, and on iOS before 15.4. ESLint forbids `struc
 
 ### Releases
 
-The README, in its folded `Development` part, says how to publish a version. `.github/workflows/release.yml` does the rest when the tag arrives on GitHub.
+`mise run release` publishes the `main` of GitHub, whatever the working folder holds. `tools/release.mjs` commits the version and pushes its tag, which starts `.github/workflows/release.yml`. It pushes `main` once the release is there, to GitHub then to the mirror.
 
-- The main repository is on Tangled, and GitHub is a copy that Obsidian downloads from. A workflow must never commit, tag or push: the two would differ.
+- A workflow must not commit, tag or push: the mirror would not get it.
 - The job that runs the npm packages has no right to write. The one that publishes has it, and runs no code of the project.
 - Actions are pinned to a commit, with their version in a comment.
 

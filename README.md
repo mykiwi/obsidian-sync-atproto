@@ -248,30 +248,19 @@ builds a plugin without these pages: the user then pastes an address by hand.
 
 To publish a version:
 
-1. Write its number in `manifest.json`, `package.json` and `versions.json`, and
-   its number and date in `CHANGELOG.md`. Then run `mise run compare:write`.
-2. Run `mise run release:check`, which says what is missing, and
-   `mise run oauth:check`. When it says that a page is not the version of this
-   machine, run `mise run oauth:deploy`. Commit.
-3. Push the tag alone. GitHub runs every check, builds the plugin, signs its
-   files and publishes them, with the text of the changelog:
-
-   ```sh
-   git tag -a 0.2.0 -m 0.2.0
-   git push origin 0.2.0
-   ```
-
-4. Push `main` once the release is there. Obsidian reads the last version in the
-   `manifest.json` of `main`, and could not install it before.
-
-When GitHub finds a problem, nothing is published. If the cause is outside of the
-code, run the failed jobs again. Otherwise delete the tag everywhere, correct,
-and tag again:
-
 ```sh
-git tag -d 0.2.0
-git push origin :refs/tags/0.2.0
+mise run release        # the next version
+mise run release 1.0.0  # or the one that you choose
 ```
+
+It publishes the `main` of GitHub, with what its `CHANGELOG.md` says under
+`Unreleased`, and asks before it starts. What is only on this machine does not
+count. GitHub runs every check, builds the plugin, signs its files and publishes
+them, and Obsidian offers them to the users at once.
+
+If GitHub refuses, nothing is left of the version: correct, and run the command
+again. If a sign-in page is old, run `mise run oauth:deploy` first. After an
+interruption, the same command goes on.
 
 - `docs/format.md`: the records and the encryption, precise enough to write
   another program that reads a vault.

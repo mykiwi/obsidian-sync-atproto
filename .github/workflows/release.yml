@@ -32,7 +32,7 @@ jobs:
           # What is published must not come from the cache of another run.
           cache: false
       - name: Check that every file knows the version
-        run: mise run release:check "$GITHUB_REF_NAME"
+        run: node tools/release.mjs check "$GITHUB_REF_NAME"
       - name: Check that the sign-in pages of this version are online
         run: mise run oauth:check
       - name: Run every check, on the files to publish too

@@ -69,9 +69,11 @@ description = "Build the plugin for a release, in dist/"
 depends = ["lexicons"]
 run = "node tools/build.mjs release"
 
-[tasks."release:check"]
-description = "Check that every file knows the version to publish. Takes a version, or reads it in manifest.json"
-run = "node tools/release.mjs check"
+[tasks.release]
+description = "Publish the main of GitHub as the next version, or as the one that you give. Asks first"
+depends = ["install"]
+raw = true
+run = "node tools/release.mjs publish"
 
 [tasks."oauth:site"]
 description = "Write the sign-in pages to host at OAUTH_SITE_URL, in dist-site/"
