@@ -105,6 +105,14 @@ The bundle must load without Node, and on iOS before 15.4. ESLint forbids `struc
 - `Fixed` is only for bugs of a published version. Before the first release, a fix changes nothing in the changelog.
 - Never write that something works when nobody saw it working. `docs/manual-testing.md` tells what was tried. The README has no warning about what was not tried, on phones or elsewhere: the user chose so.
 
+### Releases
+
+The README, in its folded `Development` part, says how to publish a version. `.github/workflows/release.yml` does the rest when the tag arrives on GitHub.
+
+- The main repository is on Tangled, and GitHub is a copy that Obsidian downloads from. A workflow must never commit, tag or push: the two would differ.
+- The job that runs the npm packages has no right to write. The one that publishes has it, and runs no code of the project.
+- Actions are pinned to a commit, with their version in a comment.
+
 ### Comparison with the other plugins
 
 The table at the end of `README.md` is generated: edit `docs/comparison.json`, then run `mise run compare:write`. `check:docs` fails when both differ. The links to the code that proves each cell are in a comment under the table, which the README does not show.
