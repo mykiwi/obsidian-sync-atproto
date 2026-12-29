@@ -24,9 +24,35 @@ import { matchLocal, Planner } from "./planner.js";
 import { ProblemList } from "./problems.js";
 import { receive } from "./receive.js";
 import { ignoredPath, scan } from "./scan.js";
-import { send, settlePending } from "./send.js";
+import { type Delivery, send, settlePending } from "./send.js";
 import { setMeta, type SyncState } from "./state.js";
 import { CycleEnd, outcomeOf } from "./stop.js";
+
+/**
+ * How far a sending is, over all its cycles.
+ */
+interface Sending {
+  /**
+   * The names of the files sent since it began.
+   */
+  sent: Set<string>;
+
+  /**
+   * The number of files sent, and of the ones that are left.
+   */
+  total: number;
+
+  /**
+   * The versions of the batch whose arrival is not known yet.
+   */
+  leaving: Unit[] | null;
+
+  /**
+   * Indicates if it is what the user waits for, rather than the check of the
+   * files.
+   */
+  isShown: boolean;
+}
 
 /**
  * The smallest pack that the engine tries when a server refuses larger ones.
@@ -162,6 +188,14 @@ export class SyncEngine {
   private hasGivenUp = false;
 
   /**
+   * How far the sending is, or `null` when nothing is being sent.
+   *
+   * It goes on from one cycle to the next, because each batch of large files
+   * ends its cycle.
+   */
+  private sending: Sending | null = null;
+
+  /**
    * Create a new sync engine instance.
    *
    * @param options What the steps of a cycle work with.
@@ -178,6 +212,17 @@ export class SyncEngine {
       onProgress: (progress) => {
         // Progress is told between two files.
         check();
+        if (this.sending?.isShown) {
+          if (progress.phase === "checking-files") {
+            // Between two batches, the files are checked again. What the user
+            // waits for is still the sending.
+            return;
+          }
+          if (progress.phase === "reading-history") {
+            // Another device wrote a lot since the last batch.
+            this.sending.isShown = false;
+          }
+        }
         options.onProgress(progress);
       },
     };
@@ -448,6 +493,9 @@ export class SyncEngine {
     };
     const problems = new ProblemList(this.context);
     try {
+      if (this.sending?.isShown) {
+        this.tellSending();
+      }
       report.outcome = await this.run(report, problems, options);
       await problems.save();
     } catch (error) {
@@ -457,19 +505,61 @@ export class SyncEngine {
           : error instanceof RemoteError
             ? outcomeOf(error, this.context.now())
             : null;
+      report.again = false;
       if (!outcome) {
         throw error;
       }
       report.outcome = outcome;
-      report.again = false;
     } finally {
+      if (this.sending && !(report.outcome.kind === "done" && report.again)) {
+        // The next cycle can start much later, with a long history to read.
+        this.sending.isShown = false;
+      }
       this.running = false;
       this.interrupted = false;
     }
     if (!report.again) {
       this.putOff.clear();
     }
+    // After a pause, the count goes on where it was.
+    if (
+      (report.outcome.kind === "done" && !report.again) ||
+      this.sending?.sent.size === this.sending?.total
+    ) {
+      this.sending = null;
+    }
     return report;
+  }
+
+  /**
+   * Count the batch that was leaving, if the server has it.
+   *
+   * @param delivery What became of the batch, or `null` without any.
+   */
+  private countDelivery(delivery: Delivery | null): void {
+    const { sending } = this;
+    if (!sending?.leaving) {
+      return;
+    }
+    const units = sending.leaving;
+    sending.leaving = null;
+    if (delivery === "arrived") {
+      for (const unit of units) {
+        sending.sent.add(nameOf(unit));
+      }
+      this.tellSending();
+    }
+  }
+
+  /**
+   * Tell how far the sending is, if something is being sent.
+   */
+  private tellSending(): void {
+    if (this.sending !== null) {
+      const { sent, total } = this.sending;
+      this.sending.isShown = sent.size < total;
+      this.context.onProgress({ phase: "sending", done: sent.size, total });
+    }
   }
 
   /**
@@ -505,7 +595,10 @@ export class SyncEngine {
     }
     context.check();
     const busy = await writer.resume();
-    await settlePending(context);
+    if (this.sending?.leaving) {
+      this.tellSending();
+    }
+    this.countDelivery(await settlePending(context));
     let found = await scan(context);
     // Names that moved during the reading would give a note the text of another
     // one. Someone who never stops renaming is heard at the next cycle.
@@ -630,7 +723,6 @@ export class SyncEngine {
     let maxUnits = Infinity;
     let grouped = state.get("firstDone") !== true;
     let paused: RemoteError | null = null;
-    let total = 0;
     let refusals = 0;
     let failures = 0;
     let thawed = false;
@@ -655,7 +747,21 @@ export class SyncEngine {
       if (refusals >= MAX_REFUSALS) {
         return true;
       }
-      total = Math.max(total, report.sent + units.length);
+      const sent = this.sending?.sent ?? new Set<string>();
+      const left = new Set(plan.units.map(nameOf));
+      for (const name of left) {
+        // It changed since, and leaves again.
+        sent.delete(name);
+      }
+      const sending: Sending = {
+        sent,
+        total: sent.size + left.size,
+        leaving: null,
+        isShown: true,
+      };
+      this.sending = sending;
+      // The upload of a batch can take minutes, and tells nothing by itself.
+      this.tellSending();
       units.sort((a, b) => rank(a) - rank(b));
       let batch;
       try {
@@ -723,7 +829,11 @@ export class SyncEngine {
         return true;
       }
       const { writes, items, requests } = batch;
+      sending.leaving = batch.units;
       const delivery = await send(context, { writes, items, requests });
+      if (delivery !== "arrived") {
+        this.countDelivery(delivery);
+      }
       if (delivery === "refused") {
         refusals += 1;
         if (batch.units.length > 1) {
@@ -753,7 +863,7 @@ export class SyncEngine {
           planner.track(entry, entry, file);
         }
       }
-      context.onProgress({ phase: "sending", done: report.sent, total });
+      this.countDelivery(delivery);
       if (batch.hasBlobs) {
         // The disk and the server are looked at again between large files.
         return true;

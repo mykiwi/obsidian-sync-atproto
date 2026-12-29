@@ -621,6 +621,258 @@ describe("the preview", () => {
  */
 const MB = 1024 * 1024;
 
+describe("the progress of a long sending", () => {
+  /**
+   * Put two notes, and two attachments that are too large for one batch.
+   */
+  function fillLarge(): void {
+    fill(laptop, { "a.md": "one", "b.md": "two" });
+    for (const [seed, path] of ["c.jpg", "d.jpg"].entries()) {
+      laptop.vault.put(path, new Random(seed).bytes(9 * 1024 * 1024), OLD);
+    }
+  }
+
+  /**
+   * Get what was told since the last call, without repetitions.
+   */
+  function told(): string[] {
+    return laptop.progress
+      .splice(0)
+      .map(({ phase, done, total }) => `${phase} ${done}/${total}`)
+      .filter((text, i, all) => text !== all[i - 1]);
+  }
+
+  test("the sending is told before the first upload", async () => {
+    laptop.vault.put("c.jpg", new Random(1).bytes(1024 * 1024), OLD);
+    let before: string[] = [];
+    laptop.hook = ({ method, when }) => {
+      if (method === "uploadBlob" && when === "before") {
+        laptop.hook = undefined;
+        before = told();
+      }
+    };
+    await laptop.sync();
+    expect(before[before.length - 1]).toBe("sending 0/1");
+  });
+
+  test("the count goes on from one batch to the next", async () => {
+    // The check of the files tells its progress every hundred files.
+    for (let i = 0; i < 120; i++) {
+      laptop.vault.put(`old/${i}.md`, `note ${i}`, OLD);
+    }
+    await laptop.sync();
+    told();
+    fillLarge();
+    const cycles: string[][] = [];
+    let again = true;
+    while (again) {
+      ({ again } = await laptop.cycle());
+      cycles.push(told());
+    }
+    expect(cycles.length).toBeGreaterThan(2);
+    expect(cycles[0]![0]).toBe("checking-files 100/124");
+    const counts = cycles
+      .flat()
+      .filter((text) => text.startsWith("sending"))
+      .filter((text, i, all) => text !== all[i - 1]);
+    expect(counts[0]).toBe("sending 0/4");
+    expect(counts[counts.length - 1]).toBe("sending 4/4");
+    expect(counts).toEqual([...new Set(counts)].sort());
+    // The files are checked again before each batch, which is not told.
+    for (const cycle of cycles.slice(1, -1)) {
+      expect(cycle.every((text) => text.startsWith("sending"))).toBe(true);
+    }
+    expect(cycles[cycles.length - 1]).toEqual(["checking-files 100/124"]);
+    laptop.vault.put("e.md", "three");
+    await laptop.sync();
+    expect(told()).toEqual([
+      "checking-files 100/125",
+      "sending 0/1",
+      "sending 1/1",
+    ]);
+  });
+
+  test("a file whose upload failed stays in the count", async () => {
+    await laptop.sync();
+    for (const seed of [1, 2, 3]) {
+      laptop.vault.put(`${seed}.jpg`, new Random(seed).bytes(1024 * 1024), OLD);
+    }
+    let failures = 2;
+    laptop.hook = ({ method, when }) => {
+      if (method === "uploadBlob" && when === "before" && failures > 0) {
+        failures -= 1;
+        throw new RemoteError("offline", "No network.");
+      }
+    };
+    expect((await laptop.sync()).outcome.kind).toBe("offline");
+    const first = told();
+    expect(first[0]).toBe("sending 0/3");
+    expect(first[first.length - 1]).toBe("sending 2/3");
+    await laptop.sync();
+    expect(told()).toEqual(["sending 2/3", "sending 3/3"]);
+  });
+
+  test("a note edited again and again next to a blocked file counts once", async () => {
+    laptop.vault.put("c.jpg", new Random(1).bytes(1024 * 1024), OLD);
+    laptop.hook = ({ method, when }) => {
+      if (method === "uploadBlob" && when === "before") {
+        throw waiting(clock.time + 60 * 60 * 1000, "blobs");
+      }
+    };
+    laptop.vault.put("a.md", "text");
+    await laptop.sync();
+    expect(told()).toEqual(["sending 0/2", "sending 1/2"]);
+    for (let i = 0; i < 3; i++) {
+      laptop.vault.put("a.md", `text ${i}`);
+      await laptop.sync();
+      // The note was sent, so it is left to send again.
+      expect(told()).toEqual(["sending 0/2", "sending 1/2"]);
+    }
+  });
+
+  test("a finished count is not shown at the next sending", async () => {
+    laptop.vault.put("c.jpg", new Random(1).bytes(1024 * 1024), OLD);
+    expect((await laptop.cycle()).again).toBe(true);
+    expect(told().pop()).toBe("sending 1/1");
+    laptop.vault.put("a.md", "text");
+    await laptop.sync();
+    expect(told()).toEqual(["sending 0/1", "sending 1/1"]);
+  });
+
+  test("the count goes on after a pause of the server", async () => {
+    fillLarge();
+    let uploads = 0;
+    laptop.hook = ({ method, when }) => {
+      if (method === "uploadBlob" && when === "before") {
+        uploads += 1;
+        if (uploads > 3) {
+          throw waiting(clock.time + 60 * 60 * 1000, "blobs");
+        }
+      }
+    };
+    const { outcome } = await laptop.sync();
+    expect(outcome.kind).toBe("waiting");
+    const last = told().pop()!;
+    expect(last).toMatch(/^sending [1-3]\/4$/u);
+    laptop.hook = undefined;
+    clock.pass(60 * 60 * 1000);
+    await laptop.sync();
+    const next = told();
+    expect(next[0]).toBe(last);
+    expect(next[next.length - 1]).toBe("sending 4/4");
+  });
+
+  test("a batch that a pause left behind is counted once it arrives", async () => {
+    await laptop.sync();
+    for (let i = 0; i < 1100; i++) {
+      laptop.vault.put(`${i}.md`, String(i).padStart(10), OLD);
+    }
+    let requests = 0;
+    laptop.hook = ({ method, when }) => {
+      if (method === "applyWrites" && when === "before" && ++requests === 2) {
+        throw waiting(clock.time + 60 * 60 * 1000, "writes");
+      }
+    };
+    expect((await laptop.sync()).outcome.kind).toBe("waiting");
+    clock.pass(60 * 60 * 1000);
+    await laptop.sync();
+    expect(told().filter((text) => text.startsWith("sending"))).toEqual([
+      "sending 0/1100",
+      "sending 500/1100",
+      "sending 1000/1100",
+      "sending 1100/1100",
+    ]);
+  });
+
+  test("a sending that failed does not hide the reading of the history", async () => {
+    for (let i = 0; i < 120; i++) {
+      laptop.vault.put(`${i}.md`, `note ${i}`, OLD);
+    }
+    await laptop.sync();
+    await phone.sync();
+    laptop.vault.put("a.md", "text");
+    laptop.hook = ({ method, when }) => {
+      if (method === "applyWrites" && when === "before") {
+        laptop.hook = undefined;
+        throw new RemoteError("offline", "No network.");
+      }
+    };
+    expect((await laptop.sync()).outcome.kind).toBe("offline");
+    told();
+    // The commits are read page by page from fifty.
+    for (let i = 0; i < 60; i++) {
+      phone.vault.put("b.md", `text ${i}`);
+      await phone.sync();
+    }
+    await laptop.sync();
+    const next = told();
+    expect(next[0]).toMatch(/^reading-history /u);
+    expect(next.filter((text) => !text.startsWith("reading-history"))).toEqual([
+      "sending 0/1",
+      "sending 1/1",
+      "checking-files 100/121",
+      "receiving 0/1",
+      "receiving 1/1",
+    ]);
+  });
+
+  test("a long history to read between two batches is told", async () => {
+    for (let i = 0; i < 120; i++) {
+      laptop.vault.put(`${i}.md`, `note ${i}`, OLD);
+    }
+    await laptop.sync();
+    await phone.sync();
+    fillLarge();
+    let { again } = await laptop.cycle();
+    while (again && !told().includes("sending 3/4")) {
+      ({ again } = await laptop.cycle());
+    }
+    expect(again).toBe(true);
+    for (let i = 0; i < 60; i++) {
+      phone.vault.put("e.md", `text ${i}`);
+      await phone.sync();
+    }
+    await laptop.sync();
+    const next = told();
+    const read = next.findIndex((text) => text.startsWith("reading-history"));
+    expect(next.slice(0, read)).toEqual(["sending 3/4"]);
+    expect(
+      next.slice(read).filter((text) => !text.startsWith("reading-history")),
+    ).toEqual([
+      "checking-files 100/124",
+      "sending 3/4",
+      "sending 4/4",
+      "receiving 0/1",
+      "receiving 1/1",
+      "checking-files 100/125",
+    ]);
+  });
+
+  test("a refused batch is not taken for one that is still leaving", async () => {
+    for (let i = 0; i < 120; i++) {
+      laptop.vault.put(`${i}.md`, `note ${i}`, OLD);
+    }
+    await laptop.sync();
+    laptop.vault.put("c.jpg", new Random(1).bytes(MB), OLD);
+    laptop.vault.put("d.jpg", new Random(2).bytes(MB), OLD);
+    let failures = 2;
+    laptop.hook = ({ method, when }) => {
+      if (method === "uploadBlob" && when === "before" && failures > 0) {
+        failures -= 1;
+        throw new RemoteError("offline", "No network.");
+      }
+      if (method === "applyWrites" && when === "before") {
+        throw new RemoteError("request", "Refused.");
+      }
+    };
+    expect((await laptop.sync()).outcome.kind).toBe("offline");
+    expect(told()).not.toContain("sending 1/2");
+    laptop.hook = undefined;
+    await laptop.sync();
+    expect(told()[0]).toBe("checking-files 100/122");
+  });
+});
+
 describe("the progress of a receiving", () => {
   test("the files are told from the first download", async () => {
     laptop.vault.put("c.jpg", new Random(1).bytes(3 * MB), OLD);
