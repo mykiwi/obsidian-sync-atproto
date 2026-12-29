@@ -93,6 +93,13 @@ merged already, and stays. An image or a PDF is taken as a whole.
 A deletion travels to the other devices, where the file goes to the trash. When
 many files disappear together, the plugin asks before it goes on.
 
+### Storage
+
+**Storage**, in the settings of the plugin, shows what takes the space on your
+server: the files as they are now, their old versions, and the deleted files.
+Open a folder, then a file, to see what each version takes. **Largest files**
+lists the files of every folder together.
+
 ### What is not synced
 
 Hidden files and folders are never synced, and so the settings of Obsidian and
@@ -144,7 +151,8 @@ give it to a tool that you trust with your vault.
 
 - **Nothing is ever erased from the server.** The history only grows. The
   plugin does not even ask for the right to erase, so a stolen session cannot
-  destroy your history either.
+  destroy your history either. **Storage** in the settings shows what the
+  history takes.
 - **A first sync can take days.** The reference server accepts 1,000 uploads a
   day, which is about 2 GB. Notes leave first, attachments after.
 - **A new device reads the whole history once.**
