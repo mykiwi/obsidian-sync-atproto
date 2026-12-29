@@ -9,6 +9,7 @@ import type {
   VersionInfo,
 } from "../../src/core/contracts.js";
 import type { PassphraseProblem } from "../../src/core/crypto/passphrase.js";
+import type { StorageReport } from "../../src/core/history/storage.js";
 import type { CommitInfo } from "../../src/core/history/view.js";
 import type {
   Activity,
@@ -142,9 +143,9 @@ export class FakeModel implements AppModel {
   unsentFiles: number | null = 0;
 
   /**
-   * The size of the history.
+   * The result of `storage`.
    */
-  size = { versions: 0, bytes: 0 };
+  report: StorageReport | null = null;
 
   /**
    * The settings that the user edits.
@@ -530,10 +531,10 @@ export class FakeModel implements AppModel {
   }
 
   /**
-   * Get the size that the test set.
+   * Get the measure that the test set.
    */
-  usage(): { versions: number; bytes: number } {
-    return this.size;
+  storage(): StorageReport | null {
+    return this.report;
   }
 
   /**

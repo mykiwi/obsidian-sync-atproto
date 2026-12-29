@@ -219,7 +219,7 @@ describe("a setup resumed", () => {
     await settle(app, platform.timers);
     expect(app.vaultName()).toBe("Second");
     expect([...platform.vault.snapshot().keys()]).toEqual(["a.md"]);
-    expect(app.usage().versions).toBe(1);
+    expect(app.storage()!.root.versions).toBe(1);
     await app.stop();
   });
 

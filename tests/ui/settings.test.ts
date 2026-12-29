@@ -5,6 +5,7 @@ import { closeWindows, formatDate } from "../../src/obsidian/ui/common.js";
 import { UserError } from "../../src/core/app/model.js";
 import { AtprotoSettingTab } from "../../src/obsidian/ui/settings.js";
 import { notices, Plugin } from "../mocks/obsidian.js";
+import { MEGABYTE, reportOf } from "../helpers/storage.js";
 import { FakeModel, settle } from "./fake-model.js";
 import { button, cleanUp, startApp } from "./history-kit.js";
 import { title } from "./screen-kit.js";
@@ -353,10 +354,10 @@ describe("settings", () => {
   });
 
   test("show the size of the history", async () => {
-    model.size = { versions: 1200, bytes: 3 * 1024 * 1024 };
+    model.report = reportOf(["Note.md", 3 * MEGABYTE]);
     await draw();
     expect(row("Size").textContent).toContain(
-      "1,200 versions, about 3 MB on the server.",
+      "1 version, about 3 MB on the server.",
     );
   });
 

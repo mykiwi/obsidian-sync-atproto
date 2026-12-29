@@ -289,8 +289,13 @@ export class AtprotoSettingTab extends PluginSettingTab {
         visible: isLinked,
         items: [
           this.liveRow("Size", () => {
-            const { versions, bytes } = model.usage();
-            return `${plural(versions, "version")}, about ${formatSize(bytes)} on the server.`;
+            const root = model.storage()?.root;
+            if (!root) {
+              return "";
+            }
+            const { current, old, deleted } = root.size;
+            const size = formatSize(current + old + deleted);
+            return `${plural(root.versions, "version")}, about ${size} on the server.`;
           }),
         ],
       },

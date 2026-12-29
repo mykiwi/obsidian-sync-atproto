@@ -10,6 +10,8 @@ import {
   settle,
   Timers,
 } from "../helpers/fake-platform.js";
+import { loseLog } from "../helpers/journal.js";
+import { Random } from "../helpers/random.js";
 
 /**
  * Two devices of the same account, at rest.
@@ -163,7 +165,6 @@ describe("the history through two devices", () => {
     }
     expect(pages).toEqual(all.map(({ commit }) => commit));
     expect(pages).toEqual([...pages].sort().reverse());
-    expect(two.usage()).toEqual({ versions: 8, bytes: 8 });
     await finish(devices);
   });
 
@@ -215,6 +216,48 @@ describe("the history through two devices", () => {
       device: "Phone",
     });
     await finish(devices);
+  });
+
+  test("both devices measure the same storage", async () => {
+    const devices = await pair({ "a.md": "first", "Folder/b.md": "stays" });
+    const { laptop, one, two } = devices;
+    const before = one.storage()!;
+    expect(one.storage()).toBe(before);
+    laptop.vault.put("a.md", "second");
+    await exchange(devices);
+    const { root, versionsOf } = one.storage()!;
+    expect(root).toMatchObject({ files: 2, versions: 3 });
+    expect(two.storage()!.root).toEqual(root);
+    const [version] = one.fileHistory("a.md");
+    expect(versionsOf(version!.file)).toMatchObject([
+      { ...version, part: "current" },
+      { part: "old", size: 5 },
+    ]);
+    await finish(devices);
+  });
+
+  test("a content that the server lost takes nothing anymore", async () => {
+    const account = new FakeAccount();
+    const platform = new FakePlatform(account);
+    platform.vault.put("photo.png", new Random(1).bytes(700_000));
+    const { app } = await createVault(platform);
+    const server = [...account.vaults.values()][0]!;
+    const [old] = (await server.connect().listBlobs()).items;
+    platform.vault.put("photo.png", new Random(2).bytes(500_000));
+    await settle(app, platform.timers);
+    const before = app.storage()!;
+    expect(before.root.size.old).toBeGreaterThan(700_000);
+
+    // No device has the old content anymore, so nothing sends it again.
+    server.dropBlob(old!, false);
+    await loseLog(server);
+    await settle(app, platform.timers);
+    const after = app.storage()!;
+    expect(after.root.size.old).toBeLessThan(1000);
+    expect(after.root.size.current).toBe(before.root.size.current);
+    const [version] = app.fileHistory("photo.png");
+    expect(after.versionsOf(version!.file)).toHaveLength(2);
+    await app.stop();
   });
 
   test("a restoration first keeps what was written since", async () => {

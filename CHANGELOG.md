@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Show a size of the history close to what your server stores. It was the size
+  of the notes before their compression, often twice as much.
+
 ## [0.1.0] - 2026-12-29
 
 ### Added

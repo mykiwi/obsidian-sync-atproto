@@ -19,7 +19,9 @@ import {
 } from "../crypto/passphrase.js";
 import { restoredPath } from "../format/paths.js";
 import { takeOther } from "../history/answer.js";
+import type { Journal } from "../history/journal.js";
 import { NeedsContent } from "../history/merge.js";
+import { measureStorage, type StorageReport } from "../history/storage.js";
 import {
   type CommitInfo,
   deletedFiles,
@@ -221,6 +223,16 @@ export class App implements AppModel {
    * The open conflicts, computed again when the journal changes.
    */
   private conflictList: OpenConflict[] | null = null;
+
+  /**
+   * The last measure of the storage, with the journal that it describes and
+   * the numbers of commits and of lost packs at that time.
+   */
+  private measured: {
+    journal: Journal;
+    version: string;
+    report: StorageReport;
+  } | null = null;
 
   /**
    * The end of the recording of the last disk event.
@@ -766,27 +778,32 @@ export class App implements AppModel {
   }
 
   /**
-   * Get the size of the history.
+   * Measure what each file and each version takes on the server.
    *
-   * @returns The number of versions, and the size of their contents before
-   *   compression, each content counted once.
+   * @returns The measure, or `null` while the vault is locked.
    */
-  usage(): { versions: number; bytes: number } {
-    const sizes = new Map<string, number>();
-    let versions = 0;
-    for (const { body } of this.local?.state.journal.commits.values() ?? []) {
-      for (const { hash, size } of body.changes) {
-        versions += 1;
-        if (hash !== undefined) {
-          sizes.set(hash, size ?? 0);
-        }
+  storage(): StorageReport | null {
+    const state = this.readable();
+    if (!state) {
+      return null;
+    }
+    const { journal, packs } = state;
+    const gone = new Set<string>();
+    for (const [packId, { cid, available }] of packs) {
+      // Without this identifier, the server does not even list the pack.
+      if (cid === null && !available) {
+        gone.add(packId);
       }
     }
-    let bytes = 0;
-    for (const size of sizes.values()) {
-      bytes += size;
+    const version = `${journal.commits.size} ${gone.size}`;
+    if (
+      this.measured?.journal !== journal ||
+      this.measured.version !== version
+    ) {
+      const report = measureStorage(journal, (packId) => gone.has(packId));
+      this.measured = { journal, version, report };
     }
-    return { versions, bytes };
+    return this.measured.report;
   }
 
   /**
@@ -799,6 +816,10 @@ export class App implements AppModel {
     const codes = new Map<string, number>();
     for (const { code } of state?.problems.values() ?? []) {
       codes.set(code, (codes.get(code) ?? 0) + 1);
+    }
+    let versions = 0;
+    for (const { body } of state?.journal.commits.values() ?? []) {
+      versions += body.changes.length;
     }
     const { outcome } = this;
     // The server chooses this text: only what looks like a code is shown.
@@ -814,7 +835,7 @@ export class App implements AppModel {
       }`,
       `Key record: ${this.anomaly ?? "ok"}`,
       `Commits: ${state?.journal.commits.size ?? 0}`,
-      `Versions: ${this.usage().versions}`,
+      `Versions: ${versions}`,
       `Tracked files: ${state?.index.size ?? 0}`,
       `Unreadable commits: ${state?.aside.size ?? 0}`,
       `Unfinished writes: ${state?.intents.size ?? 0}`,
@@ -1640,6 +1661,7 @@ export class App implements AppModel {
     this.engineState = null;
     this.vault = null;
     this.conflictList = null;
+    this.measured = null;
     this.progress = null;
     this.outcome = null;
     this.failure = null;
