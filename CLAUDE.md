@@ -4,7 +4,9 @@ An Obsidian plugin (desktop, iOS, Android) that syncs a vault, end-to-end encryp
 
 ## Commands
 
-[mise](https://mise.jdx.dev/) installs the tools and runs every task (`mise tasks` lists them). There are no npm scripts. The packages come from pnpm, through `mise run install`.
+[mise](https://mise.jdx.dev/) installs the tools and runs every task (`mise tasks` lists them). The packages come from pnpm, through `mise run install`.
+
+`package.json` has one script, `build`, for Obsidian alone: its directory installs the packages with the pnpm of `packageManager`, runs `npm run build` without mise, and compares the result with the files of the release. The script must do the same as the `lexicons` and `build` tasks, and must not need anything that `mise.toml` sets. Do not add other scripts.
 
 ```sh
 mise run check         # everything that must pass before a commit
