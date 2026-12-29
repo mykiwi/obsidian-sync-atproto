@@ -115,6 +115,16 @@ describe("cadence", () => {
     expect(gaps).toEqual([...gaps].sort((a, b) => a - b));
   });
 
+  test("a modification does not postpone a cycle that is due now", async () => {
+    results.push({ ...QUIET, again: true, sent: 1 });
+    await cadence.syncNow();
+    expect(starts).toEqual([0]);
+    cadence.changed(true);
+    await pass(0);
+    expect(starts).toEqual([0, 0]);
+    expect(cadence.isDirty).toBe(false);
+  });
+
   test("demands during a cycle start exactly one more", async () => {
     let finish = (_: CycleReport): void => undefined;
     results.push(
