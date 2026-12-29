@@ -11,6 +11,7 @@ import sharp from "sharp";
 import { watchPlugin } from "../build.mjs";
 import { startServer } from "../dev-local.mjs";
 import { containerName, startDevice, stopDevice } from "../obsidian.mjs";
+import { SITE_URL } from "../site.mjs";
 
 /**
  * The numbers of the devices, which `mise run obsidian:start` never uses.
@@ -141,8 +142,10 @@ export async function writePicture(home, path, width) {
 export async function prepareSet(running) {
   const { network, accounts, build } = await startServer(running);
   // The hosted pages, as a user sees them: the server is the only local part.
-  const site = process.env.OAUTH_SITE_URL ?? "";
-  const building = await watchPlugin({ ...build, BUILD_OAUTH_SITE_URL: site });
+  const building = await watchPlugin({
+    ...build,
+    BUILD_OAUTH_SITE_URL: SITE_URL,
+  });
   await building.rebuild();
   await building.dispose();
 

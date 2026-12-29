@@ -4,11 +4,11 @@
  * Usage: node tools/build.mjs release|dev
  *
  * - `release` writes dist/. OAUTH_SITE_URL is the folder of the web that holds
- *   the two sign-in files. Without it, the user pastes the address of the last
- *   page by hand.
+ *   the sign-in pages, when it is not the one of the releases.
  * - `dev` writes dist-dev/ again at each change, until Ctrl+C.
  */
 import { build, context } from "esbuild";
+import { SITE_URL } from "./site.mjs";
 
 /**
  * Describe a build of the plugin to the bundler.
@@ -65,11 +65,7 @@ export async function watchPlugin(values = {}) {
 if (import.meta.main) {
   const [mode] = process.argv.slice(2);
   if (mode === "release") {
-    const { OAUTH_SITE_URL = "" } = process.env;
-    const values = {
-      BUILD_RELEASE: true,
-      BUILD_OAUTH_SITE_URL: OAUTH_SITE_URL,
-    };
+    const values = { BUILD_RELEASE: true, BUILD_OAUTH_SITE_URL: SITE_URL };
     await build({ ...describeBuild("dist", values), minify: true });
   } else if (mode === "dev") {
     await watchPlugin();

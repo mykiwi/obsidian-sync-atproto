@@ -259,10 +259,9 @@ The address is set once, in this order:
 5. `mise run oauth:https` waits for the certificate, then refuses plain HTTP.
    Until the certificate is there, up to an hour, nobody can sign in.
 
-To use another host, write its address in `oauth/client-metadata.json`, and as
-the default of `OAUTH_SITE_URL` in `mise.toml`, then host `oauth/` there. An
-empty `OAUTH_SITE_URL` builds a plugin without these pages: the user then pastes
-an address by hand.
+To use another host, write its address in `oauth/client-metadata.json` and in
+`tools/site.mjs`, then host `oauth/` there. An empty `OAUTH_SITE_URL` builds a
+plugin without these pages: the user then pastes an address by hand.
 
 To publish a version:
 

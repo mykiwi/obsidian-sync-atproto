@@ -123,7 +123,7 @@ The sign-in pages are not part of a release: `.github/workflows/pages.yml` puts 
 
 `oauth/` holds the pages as they are online, written by hand: nothing generates them. Two of its files repeat what `src/core/auth/config.ts` says, so change both sides in the same commit:
 
-- `oauth/client-metadata.json` is what `clientMetadata()` returns for a release. Update it after a change in `clientMetadata()`, in `AUTH_SCOPE` (`src/core/auth/scope.ts`), in the names of the collections that it uses (`src/core/format/nsid.ts`), or in the default address of `OAUTH_SITE_URL` in `mise.toml`. A server refuses a sign-in that differs from this file.
+- `oauth/client-metadata.json` is what `clientMetadata()` returns for a release. Update it after a change in `clientMetadata()`, in `AUTH_SCOPE` (`src/core/auth/scope.ts`), in the names of the collections that it uses (`src/core/format/nsid.ts`), or in the default address in `tools/site.mjs`. A server refuses a sign-in that differs from this file.
 - `oauth/callback.js` has its own copy of `RETURN_ACTION` and `RETURN_PARAMETERS`.
 
 To update them, run `mise exec -- vitest run tests/unit/oauth-site.test.ts`: when a file is late, it fails and shows the values that differ. Correct the file in `oauth/`, not the test, and run it again.
