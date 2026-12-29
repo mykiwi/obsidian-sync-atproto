@@ -73,6 +73,11 @@ const SITE =
   /^OAUTH_SITE_URL = .*default='([^']+)'/m.exec(read("mise.toml"))?.[1] ?? "";
 
 /**
+ * The page of the plugin in the community directory.
+ */
+const PLUGIN_PAGE = "https://community.obsidian.md/plugins/atproto";
+
+/**
  * The hosted files, by name.
  */
 const files = Object.fromEntries(
@@ -193,9 +198,21 @@ describe("every page", () => {
   test.each(["callback/index.html", "index.html", "404.html"])(
     "%s loads nothing from another site",
     (name) => {
-      const page = files[name] ?? "";
+      const page = (files[name] ?? "").replaceAll(PLUGIN_PAGE, "");
       expect(page).toContain("default-src 'none'");
       expect(page).not.toMatch(/https?:|["']\/\/|unsafe-/);
+    },
+  );
+
+  test.each(["index.html", "404.html"])(
+    "%s leads to the plugin, without telling from where",
+    (name) => {
+      const page = files[name] ?? "";
+      expect(page.replace(/\s+/g, " ")).toContain(
+        `<meta http-equiv="refresh" content="0; url=${PLUGIN_PAGE}" />`,
+      );
+      expect(page).toContain(`<a href="${PLUGIN_PAGE}">`);
+      expect(page).toContain('<meta name="referrer" content="no-referrer" />');
     },
   );
 
