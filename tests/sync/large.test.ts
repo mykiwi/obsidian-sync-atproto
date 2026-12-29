@@ -1,7 +1,5 @@
 import { beforeEach, describe, expect, test } from "vitest";
-import { LARGEST_FILE } from "../../src/core/app/settings.js";
 import { contentHash } from "../../src/core/format/commit.js";
-import { PACK_TARGET } from "../../src/core/format/pack.js";
 import { Clock, Device, settle } from "../helpers/device.js";
 import {
   actAt,
@@ -295,25 +293,6 @@ describe("sending a large file", () => {
     laptop.vault.delete("note.md");
     await expectBoth(MOVIE);
     expect(server.uploads).toBe(4);
-  });
-
-  test("one commit has room for two versions of the largest file", async () => {
-    const parts = Math.ceil(LARGEST_FILE / (PACK_TARGET - 50));
-    server = new PickyServer({ now: clock.now, blobLimit: 650 });
-    await seedKeyring(server);
-    const options = { settings: { maxSize: LARGEST_FILE }, wholeLimit: WHOLE };
-    laptop = await Device.start(server, clock, { name: "Laptop", ...options });
-    phone = await Device.start(server, clock, { name: "Phone", ...options });
-    for (const [at, device] of [laptop, phone].entries()) {
-      device.vault.put("movie.mkv", new Random(at).bytes(parts * 600));
-    }
-    await settle([laptop, phone]);
-    expect(server.uploads).toBe(2 * parts);
-    for (const device of [laptop, phone]) {
-      expect(await problemsOf(device)).toEqual({});
-      expect(device.paths()).toHaveLength(2);
-    }
-    expect(laptop.vault.snapshot()).toEqual(phone.vault.snapshot());
   });
 });
 

@@ -29,6 +29,7 @@ import { ignoredPath, scan } from "./scan.js";
 import { type Delivery, send, settlePending } from "./send.js";
 import { setMeta, type SyncState } from "./state.js";
 import { CycleEnd, outcomeOf } from "./stop.js";
+import { Uploads } from "./uploads.js";
 
 /**
  * How far a sending is, over all its cycles.
@@ -91,7 +92,7 @@ const MAX_FAILURES = 3;
 /**
  * What an engine is built from.
  */
-export type EngineOptions = Omit<SyncContext, "check">;
+export type EngineOptions = Omit<SyncContext, "check" | "uploads">;
 
 /**
  * A user request that is not recorded yet.
@@ -232,6 +233,7 @@ export class SyncEngine {
     this.context = {
       ...options,
       check,
+      uploads: new Uploads(options.now),
       onProgress: (progress) => {
         // Progress is told between two files.
         check();
@@ -545,6 +547,7 @@ export class SyncEngine {
     }
     this.running = true;
     this.reader.reset();
+    this.context.uploads.reset();
     const report: CycleReport = {
       outcome: { kind: "done" },
       again: false,
@@ -810,6 +813,7 @@ export class SyncEngine {
     const { state } = this.context;
     const writes: LocalWrite[] = [];
     if (isAllSent) {
+      this.context.uploads.clear();
       // These blobs hold contents that changed since.
       for (const key of state.ready.keys()) {
         writes.push({ table: "ready", key, value: undefined });
@@ -902,6 +906,11 @@ export class SyncEngine {
           },
         });
       } catch (error) {
+        if (state.get("pending") !== undefined) {
+          // Nobody knows if a part of a large file arrived: this is settled
+          // before anything else leaves.
+          throw error;
+        }
         const isPause =
           error instanceof RemoteError &&
           error.kind === "waiting" &&
@@ -952,10 +961,24 @@ export class SyncEngine {
       if (batch.unreadable.length > 0) {
         await planner.prepare();
       }
-      this.hasPaused ||= batch.paused;
+      const { halted } = batch;
+      this.hasPaused ||= halted?.why === "paused";
+      if (halted?.why === "refused") {
+        refusals += 1;
+        await this.refuse(halted.unit, "server-refused", problems);
+        await planner.prepare();
+        continue;
+      }
+      if (halted?.why === "dropped") {
+        this.hasGivenUp = true;
+        return true;
+      }
       if (batch.units.length === 0) {
-        if (!batch.paused && batch.gone.length + batch.unreadable.length > 0) {
+        if (
+          halted?.why === "replan" ||
           // The other files do not wait for these ones.
+          (!halted && batch.gone.length + batch.unreadable.length > 0)
+        ) {
           continue;
         }
         return true;

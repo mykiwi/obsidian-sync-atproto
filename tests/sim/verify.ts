@@ -1,5 +1,9 @@
 import { openVaultKeys } from "../../src/core/crypto/keys.js";
-import { type ReadChange, readCommit } from "../../src/core/format/commit.js";
+import {
+  type Chunk,
+  type ReadChange,
+  readCommit,
+} from "../../src/core/format/commit.js";
 import { openPack } from "../../src/core/format/pack.js";
 import type { FakeServer } from "../helpers/fake-remote.js";
 import type { FakeVault } from "../helpers/fake-vault.js";
@@ -152,6 +156,7 @@ export async function readJournal(
   records.sort((a, b) => (a.key < b.key ? -1 : 1));
 
   const packs = new Map<string, Uint8Array>();
+  const starts = new Map<string, Chunk[]>();
   const read = new Set<string>();
   const history: History = new Map();
   const byCommit = new Map<string, Version>();
@@ -161,7 +166,19 @@ export async function readJournal(
     if (reading.kind !== "commit") {
       throw new Violation("history", `Commit ${key} is ${reading.kind}.`);
     }
-    const { changes, blobPacks = {}, device } = reading.body;
+    const { changes, blobPacks = {}, device, part } = reading.body;
+    const startOf = (after: string | undefined): Chunk[] => {
+      const start = after === undefined ? [] : starts.get(after);
+      demand(
+        "unreadable",
+        start !== undefined,
+        () => `${key} names the part ${after}, which is not there.`,
+      );
+      return start!;
+    };
+    if (part) {
+      starts.set(key, [...startOf(part.after), ...part.chunks]);
+    }
     for (const [packId, at] of Object.entries(blobPacks)) {
       const bytes = await remote.getBlob(blobs[at]!);
       if (bytes && !packs.has(packId)) {
@@ -178,7 +195,10 @@ export async function readJournal(
         () => `${key} has a change of ${change.path}: ${change.refused}`,
       );
       const parts: Uint8Array[] = [];
-      for (const [packId, offset, length] of change.chunks ?? []) {
+      for (const [packId, offset, length] of [
+        ...startOf(change.after),
+        ...(change.chunks ?? []),
+      ]) {
         if (!packs.has(packId)) {
           const bytes = await remote.getPack(packId);
           demand(

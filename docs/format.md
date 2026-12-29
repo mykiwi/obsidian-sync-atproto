@@ -271,7 +271,13 @@ of content less 50 bytes, counted before compression. The text files (`md`,
 `css`, `tex`, `org`) are in packs of their own, which are compressed, unless
 that makes the pack larger; the other files are stored as is. A larger file has
 one chunk by pack. A content that the journal already holds is not sent again:
-the new version points to the old chunks.
+the new version points to the old chunks, and names the same part.
+
+A file of more than 8 MiB is cut in parts of 32 full packs, 67,107,264 bytes. The
+end of the file, of the size of a part at most, is in the `chunks` of the version.
+So a file that is not larger than a part has none, and the versions 0.1.0 and
+0.2.0 can read it. All devices cut at the same places, or they would not find the
+parts of each other.
 
 ## Writing
 

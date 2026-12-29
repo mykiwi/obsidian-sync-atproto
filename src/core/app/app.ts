@@ -44,7 +44,7 @@ import { RemoteError } from "../remote/errors.js";
 import { StoreError } from "../errors.js";
 import { Cadence } from "../sync/cadence.js";
 import { type NewRequest, SyncEngine } from "../sync/engine.js";
-import { WHOLE_LIMIT } from "../sync/pieces.js";
+import { PART_SIZE, WHOLE_LIMIT } from "../sync/pieces.js";
 import { setMeta, SyncState } from "../sync/state.js";
 import { stop } from "../sync/stop.js";
 import {
@@ -1642,6 +1642,7 @@ export class App implements AppModel {
       version: platform.version,
       mobile: platform.mobile,
       wholeLimit: WHOLE_LIMIT,
+      partSize: PART_SIZE,
       now: platform.now,
       random: platform.random,
       onProgress,

@@ -50,6 +50,12 @@ const SMALL = 24;
 const TINY_BLOB = 130;
 
 /**
+ * The size of the parts of a large file, in bytes. With tiny blobs, a note that
+ * is a little long already has one.
+ */
+const PARTS = { tiny: 100, usual: 300_000 };
+
+/**
  * The largest number of rounds before the devices must be at rest.
  */
 const MAX_ROUNDS = 14;
@@ -99,6 +105,7 @@ export class Simulation extends Users {
         skew: spec.skew,
         // Half of the devices handle almost every file piece by piece.
         ...((this.scenario.seed + at) % 2 === 0 ? { wholeLimit: SMALL } : {}),
+        partSize: this.hasTinyBlobs ? PARTS.tiny : PARTS.usual,
         vault: {
           now,
           ignoreCase: spec.ignoreCase,

@@ -11,6 +11,18 @@ import type { SyncContext } from "./context.js";
 export const WHOLE_LIMIT = 8 * 1024 * 1024;
 
 /**
+ * The content that a pack leaves unused, for its envelope and header.
+ */
+export const PACK_MARGIN = 50;
+
+/**
+ * The size of the parts that a large file is cut in: 32 full packs.
+ *
+ * The devices find the parts of each other because they cut at the same places.
+ */
+export const PART_SIZE = 32 * (PACK_TARGET - PACK_MARGIN);
+
+/**
  * The fingerprint of a content, and its size.
  */
 export interface Fingerprint {
@@ -37,7 +49,7 @@ export class RunningHash {
   /**
    * The state of the computation.
    */
-  private readonly state = sha256.create();
+  private state = sha256.create();
 
   /**
    * Add the next piece of the content.
@@ -47,6 +59,18 @@ export class RunningHash {
   add(bytes: Uint8Array): void {
     this.state.update(bytes);
     this.size += bytes.length;
+  }
+
+  /**
+   * Copy the computation, to go on from here twice.
+   *
+   * @returns The computation, which nothing added to this one changes.
+   */
+  clone(): RunningHash {
+    const copy = new RunningHash();
+    copy.state = this.state.clone();
+    copy.size = this.size;
+    return copy;
   }
 
   /**

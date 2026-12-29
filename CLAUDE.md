@@ -77,7 +77,11 @@ The interfaces that matter most:
 
 ### Large files
 
-A file over `WHOLE_LIMIT` (`src/core/sync/pieces.ts`) is never held as a whole in memory. `VaultIO.open` reads it in pieces, and `takeLarge` in `batch.ts` sends each piece before the hash of the whole is known: when the file changed meanwhile, no version cites what left. A received one grows in a partial file, in the hidden folder of the plugin, and `VaultIO.adopt` gives it its place once its hash is right. A transfer that lasts more than a minute stops (`Turn`), so that the notes leave and arrive, and the next cycle goes on with the missing pieces. `src/obsidian/large-files.ts` asks the web view for each piece, because the Obsidian API only reads whole files.
+A file over `WHOLE_LIMIT` (`src/core/sync/pieces.ts`) is never held as a whole in memory. `VaultIO.open` reads it in pieces, and `sendLarge` in `large.ts` sends each piece before the hash of the whole is known: when the file changed meanwhile, no version cites what left.
+
+Its size has no limit, because no commit lists all its chunks. Every `PART_SIZE` bytes, a part leaves in a commit of its own, and the version only names the last one (see "Parts" in `docs/format.md`). A part that the journal has, whoever sent it, is cited again instead of being sent. The commit keys that the plan reserved are then too old: `buildBatch` stops, and `sendAll` plans again. `Uploads` remembers in memory how far each file is. After a restart, the file is read from its start, and its parts are found by their hashes. The end of the file, or all of it when it is not larger than a part, is in the version itself.
+
+A received one grows in a partial file, in the hidden folder of the plugin, and `VaultIO.adopt` gives it its place once its hash is right. A transfer that lasts more than a minute stops (`Turn`), so that the notes leave and arrive, and the next cycle goes on with the missing pieces. `src/obsidian/large-files.ts` asks the web view for each piece, because the Obsidian API only reads whole files.
 
 ## Mobile constraints
 

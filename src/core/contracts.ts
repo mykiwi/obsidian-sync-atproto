@@ -345,7 +345,8 @@ export interface OpenFile {
   readonly size: number;
 
   /**
-   * Read a piece. The pieces are asked in the order of the file.
+   * Read a piece. The pieces are asked in the order of the file, except the few
+   * ones that are asked again.
    *
    * @param at Where the piece starts.
    * @param length The number of bytes to read.
