@@ -44,14 +44,11 @@ specifiers = ["1"]
 [tools."npm:cf".provenance]
 repository = "github.com/cloudflare/cf"
 
-[[tools."npm:wrangler"]]
-version = "4.177.0"
-aube = { path = ".mise/locks/npm-wrangler/4.177.0", digest = "sha256:64801e02a89cb314a59557cb0b49ce34c97570e2af305d1c2afb123914a8f386" }
-backend = "npm:wrangler"
-specifiers = ["4"]
-
-[tools."npm:wrangler".provenance]
-repository = "github.com/cloudflare/workers-sdk"
+[[tools."npm:http-server"]]
+version = "14.1.1"
+aube = { path = ".mise/locks/npm-http-server/14.1.1", digest = "sha256:4ea2f20dc11dd37818e8c13e04de1a67b89f7e1736a9c25b61495ce7747211c4" }
+backend = "npm:http-server"
+specifiers = ["14"]
 
 [[tools.pnpm]]
 version = "12.31.0"

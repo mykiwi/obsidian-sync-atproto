@@ -163,15 +163,6 @@ ${paragraphs.map((text) => `<p>${text}</p>`).join("\n")}
 }
 
 /**
- * The headers that Cloudflare Pages adds. Other hosts ignore this file.
- */
-const HEADERS = `/*
-  Referrer-Policy: no-referrer
-  X-Frame-Options: DENY
-  X-Robots-Tag: noindex
-`;
-
-/**
  * Write the files to host at an address.
  *
  * @param {string} siteUrl The address of the folder on the web.
@@ -189,9 +180,8 @@ export async function writeSite(siteUrl, folder) {
       "This site lets an Obsidian plugin sign in to your AT Protocol account.",
       "It only holds a description of the plugin, and the page that brings you back to Obsidian. It receives none of your notes, and keeps nothing about you.",
     ]),
-    // Without it, Cloudflare Pages answers every wrong address with the home page.
+    // Without it, GitHub Pages answers a wrong address with a page of its own.
     "404.html": textPage("Nothing here", ["This page does not exist."]),
-    _headers: HEADERS,
   };
   for (const [name, content] of Object.entries(files)) {
     const path = join(folder, name);

@@ -1,0 +1,85 @@
+# Put the sign-in pages of main online. They are built here, from the code of
+# the commit, so that anyone can see what the page that ends a sign-in holds.
+name: Sign-in pages
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+# A deployment that started goes to its end, and the next one waits.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # The pages do not need the command line of tangled, and must not fail when
+  # its site is down.
+  MISE_DISABLE_TOOLS: http:tangled
+
+jobs:
+  # This job runs the code of all the npm packages, so it has no right to write.
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
+        with:
+          # What goes online must not come from the cache of another run.
+          cache: false
+      - run: mise run oauth:site
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: dist-site
+
+  # This job has the right to change the site, and runs no code of the project.
+  deploy:
+    name: Put online
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      pages: write # To put the pages online.
+      id-token: write # To prove that they come from this workflow.
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    outputs:
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+  check:
+    name: Check what is online
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
+      - run: mise run oauth:site
+      - name: Compare the pages online with those of this commit
+        env:
+          URL: ${{ needs.deploy.outputs.url }}
+        # The servers of GitHub may still give the old pages for a moment.
+        run: |
+          for attempt in 1 2 3 4 5; do
+            node tools/oauth-check.mjs dist-site "$URL" && exit 0
+            sleep 30
+          done
+          exit 1

@@ -111,7 +111,6 @@ beforeAll(() => {
       "callback/index.html",
       "index.html",
       "404.html",
-      "_headers",
     ]) {
       files[name] = fs.readFileSync(`${folder}/${name}`, "utf8");
     }
@@ -193,6 +192,12 @@ describe("the return page", () => {
     expect(element("message").textContent).toContain("Start the sign-in");
   });
 
+  test("gives its address, which holds the code, to nobody", () => {
+    expect(files["callback/index.html"]).toContain(
+      '<meta name="referrer" content="no-referrer">',
+    );
+  });
+
   test("is where the server sends the user", () => {
     const { redirect_uris } = oauthClientMetadataSchema.parse(
       JSON.parse(files["client-metadata.json"] ?? ""),
@@ -210,12 +215,6 @@ describe("every page", () => {
       expect(page).not.toMatch(/https?:|src=|unsafe-inline|@import|url\(/);
     },
   );
-
-  test("gives the address of the sign-in to nobody", () => {
-    expect(files["_headers"]).toMatch(
-      /^\/\*\n(?: {2}.+\n)* {2}Referrer-Policy: no-referrer\n/,
-    );
-  });
 });
 
 describe("the check of the pages online", () => {
