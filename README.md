@@ -246,6 +246,22 @@ To use another host, set `OAUTH_SITE_URL` to its address, run
 `mise run oauth:site`, and host `dist-site/` there. An empty `OAUTH_SITE_URL`
 builds a plugin without these pages: the user then pastes an address by hand.
 
+To publish a version:
+
+```sh
+mise run release        # the next version
+mise run release 1.0.0  # or the one that you choose
+```
+
+It publishes the `main` of GitHub, with what its `CHANGELOG.md` says under
+`Unreleased`, and asks before it starts. What is only on this machine does not
+count. GitHub runs every check, builds the plugin, signs its files and publishes
+them, and Obsidian offers them to the users at once.
+
+If GitHub refuses, nothing is left of the version: correct, and run the command
+again. If a sign-in page is old, run `mise run oauth:deploy` first, from a folder
+that has the `main` of GitHub. After an interruption, the same command goes on.
+
 - `docs/format.md`: the records and the encryption, precise enough to write
   another program that reads a vault.
 - `docs/bugs.md`: the failures that this plugin was built to avoid, with the

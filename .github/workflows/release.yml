@@ -1,0 +1,82 @@
+# Publish the version of a tag. Obsidian offers it to the users at once.
+name: Release
+
+on:
+  push:
+    # Any tag, so that one with a wrong name fails instead of doing nothing.
+    tags: ["**"]
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+
+jobs:
+  # This job runs the code of all the npm packages, so it has no right to write.
+  build:
+    name: Check and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      # The build does not need the command line of tangled, and must not fail
+      # when its site is down.
+      MISE_DISABLE_TOOLS: http:tangled
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
+        with:
+          # What is published must not come from the cache of another run.
+          cache: false
+      - name: Check that every file knows the version
+        run: node tools/release.mjs check "$GITHUB_REF_NAME"
+      - name: Check that the sign-in pages of this version are online
+        run: mise run oauth:check
+      - name: Run every check, on the files to publish too
+        run: mise run check
+      - name: Write the notes
+        run: node tools/release.mjs notes "$GITHUB_REF_NAME" > notes.md
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          if-no-files-found: error
+          path: |
+            dist/main.js
+            dist/manifest.json
+            dist/styles.css
+            notes.md
+
+  publish:
+    name: Sign and publish
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # To create the release.
+      id-token: write # To sign the files as this workflow.
+      attestations: write # To keep the signatures.
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/*
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # The files are those of the commit that started this run.
+          tagged=$(gh api "repos/$GH_REPO/commits/refs/tags/$GITHUB_REF_NAME" --jq .sha)
+          if [ "$tagged" != "$GITHUB_SHA" ]; then
+            echo "::error::The tag $GITHUB_REF_NAME moved since this run started."
+            exit 1
+          fi
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --verify-tag \
+            --title "$GITHUB_REF_NAME" \
+            --notes-file notes.md

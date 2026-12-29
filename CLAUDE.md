@@ -1,5 +1,7 @@
 An Obsidian plugin (desktop, iOS, Android) that syncs a vault, end-to-end encrypted and with its history, through a private Space of the user's AT Protocol account.
 
+[GitHub](https://github.com/mykiwi/obsidian-sync-atproto) is the source of truth, because Obsidian reads the plugin and downloads its releases there. Tangled is a mirror, which only gets what is pushed to it.
+
 ## Commands
 
 [mise](https://mise.jdx.dev/) installs the tools and runs every task (`mise tasks` lists them). There are no npm scripts. The packages come from pnpm, through `mise run install`.
@@ -104,6 +106,14 @@ The bundle must load without Node, and on iOS before 15.4. ESLint forbids `struc
 - When no theme fits, do not force the entry into one, and do not create a theme alone: propose it to the user, with its name and why it is worth having, and wait for the answer. Once accepted, add it to the list above.
 - `Fixed` is only for bugs of a published version. Before the first release, a fix changes nothing in the changelog.
 - Never write that something works when nobody saw it working. `docs/manual-testing.md` tells what was tried. The README has no warning about what was not tried, on phones or elsewhere: the user chose so.
+
+### Releases
+
+`mise run release` publishes the `main` of GitHub, whatever the working folder holds. `tools/release.mjs` commits the version and pushes its tag, which starts `.github/workflows/release.yml`. It pushes `main` once the release is there, to GitHub then to the mirror.
+
+- A workflow must not commit, tag or push: the mirror would not get it.
+- The job that runs the npm packages has no right to write. The one that publishes has it, and runs no code of the project.
+- Actions are pinned to a commit, with their version in a comment.
 
 ### Comparison with the other plugins
 
