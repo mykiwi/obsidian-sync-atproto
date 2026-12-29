@@ -54,8 +54,6 @@ jobs:
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
-    outputs:
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
@@ -72,14 +70,13 @@ jobs:
         with:
           persist-credentials: false
       - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
-      - run: mise run oauth:site
+      # At the address that the plugin gives, and not at the one of GitHub,
+      # which is in plain HTTP until HTTPS is enforced. The servers of GitHub
+      # may still give the old pages for a moment.
       - name: Compare the pages online with those of this commit
-        env:
-          URL: ${{ needs.deploy.outputs.url }}
-        # The servers of GitHub may still give the old pages for a moment.
         run: |
           for attempt in 1 2 3 4 5; do
-            node tools/oauth-check.mjs dist-site "$URL" && exit 0
+            mise run oauth:check && exit 0
             sleep 30
           done
           exit 1
