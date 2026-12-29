@@ -85,6 +85,10 @@ depends = ["install"]
 raw = true
 run = "node tools/release.mjs publish"
 
+[tasks."release:attach"]
+description = "Attach the files of a version to its tag on Tangled, as GitHub published them. Takes the version"
+run = "node tools/release.mjs attach"
+
 [tasks."oauth:site"]
 description = "Write the sign-in pages to host at OAUTH_SITE_URL, in dist-site/"
 depends = ["lexicons"]

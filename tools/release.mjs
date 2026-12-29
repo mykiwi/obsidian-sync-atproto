@@ -1,23 +1,27 @@
 /**
  * Publish a version.
  *
- * Usage: node tools/release.mjs publish|check|notes [version]
+ * Usage: node tools/release.mjs publish|check|notes|attach [version]
  *
  * - `publish` asks once, then publishes the main of GitHub: it writes the
  *   version in the files, pushes its tag, waits for GitHub to publish it, and
- *   pushes main. It works in a folder of its own, and changes nothing in this
- *   one. Without a version, it takes the next one.
+ *   pushes main. Then the mirror on Tangled gets main, the tag and the files.
+ *   It works in a folder of its own, and changes nothing in this one. Without a
+ *   version, it takes the next one.
  * - `check` says which files do not know the version yet. It writes nothing.
  * - `notes` prints what the changelog says of the version, for the page of the
  *   release.
+ * - `attach` gives the files of a version to its tag on Tangled, when `publish`
+ *   could not. It needs the version.
  *
- * Without a version, the two last ones take the one of manifest.json.
+ * Without a version, `check` and `notes` take the one of manifest.json.
  */
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { setTimeout } from "node:timers/promises";
 
@@ -481,6 +485,125 @@ async function startVersion(github, main, versions, wanted) {
 }
 
 /**
+ * A file of a release, as GitHub describes it.
+ *
+ * @typedef {object} PublishedFile
+ * @property {string} name Its name.
+ * @property {string} browser_download_url Where to download it.
+ * @property {string | null} [digest] The hash of its content, after `sha256:`.
+ */
+
+/**
+ * Ask the command line of Tangled something about a repository.
+ *
+ * @param {string} mirror The address of the repository on Tangled.
+ * @param {...string} parameters What follows `tangled`.
+ * @returns {string} Its answer.
+ *
+ * @throws {Error} When it is not installed, or when it fails. It tells why
+ *   itself, in the terminal.
+ */
+function tangled(mirror, ...parameters) {
+  try {
+    return execFileSync("tangled", ["--repo", mirror, ...parameters], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "inherit"],
+    });
+  } catch (error) {
+    const isAbsent =
+      error instanceof Error && "code" in error && error.code === "ENOENT";
+    throw new Error(
+      isAbsent
+        ? "The command line of Tangled is not installed: mise install"
+        : `tangled ${parameters.slice(0, 2).join(" ")} failed.`,
+      { cause: error },
+    );
+  }
+}
+
+/**
+ * Download a file of a release, and check that it is the one that GitHub
+ * published.
+ *
+ * @param {PublishedFile} file The file, as GitHub describes it.
+ * @returns {Promise<Buffer>} Its content.
+ *
+ * @throws {Error} When GitHub does not give it, or gives something else.
+ */
+async function download({ name, digest, browser_download_url: address }) {
+  const response = await fetch(address);
+  if (!response.ok) {
+    throw new Error(`GitHub did not give ${name}.`);
+  }
+  const content = Buffer.from(await response.arrayBuffer());
+  const hash = createHash("sha256").update(content).digest("hex");
+  if (digest !== `sha256:${hash}`) {
+    throw new Error(`GitHub gave another ${name} than the one it published.`);
+  }
+  return content;
+}
+
+/**
+ * Attach the files of a version to its tag on Tangled, as GitHub published
+ * them: nothing is built again. A file that the tag already has is left alone,
+ * so that the same command can go on after a failure.
+ *
+ * @param {string} version The version, whose tag is on Tangled.
+ * @param {string} mirror The address of the repository on Tangled.
+ *
+ * @throws {Error} When GitHub does not give the files, or when Tangled does not
+ *   take them.
+ */
+async function attachFiles(version, mirror) {
+  /**
+   * What the tag already has.
+   *
+   * @type {{ value: { name: string } }[]}
+   */
+  const attached = JSON.parse(
+    tangled(mirror, "artifact", "list", "--tag", version, "--template", "json"),
+  );
+  const names = new Set(attached.map(({ value }) => value.name));
+  const response = await fetch(
+    `${GITHUB_API_URL}/repos/${REPOSITORY}/releases/tags/${version}`,
+  );
+  const { assets = [] } =
+    /**
+     * What GitHub answers.
+     *
+     * @type {{ assets?: PublishedFile[] }}
+     */
+    (await response.json());
+  if (assets.length === 0) {
+    throw new Error(`GitHub has no file for ${version}.`);
+  }
+  const missing = assets.filter(({ name }) => !names.has(name));
+  if (missing.length === 0) {
+    return;
+  }
+  const folder = mkdtempSync(join(tmpdir(), "obsidian-sync-atproto-files-"));
+  try {
+    /**
+     * Where the files to attach are.
+     *
+     * @type {string[]}
+     */
+    const paths = [];
+    for (const file of missing) {
+      // A name cannot lead out of the folder.
+      const path = join(folder, basename(file.name));
+      writeFileSync(path, await download(file));
+      paths.push(path);
+    }
+    process.stdout.write(
+      tangled(mirror, "artifact", "upload", "--tag", version, ...paths),
+    );
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+}
+
+/**
  * Wait for the release of a version, then push main. In the other order,
  * Obsidian would look for a version that is not there yet.
  *
@@ -534,13 +657,40 @@ async function finishVersion(version, github, mirrors) {
       run("git", "push", "--quiet", mirror, `${main}:refs/heads/main`, tag);
     } catch {
       console.error(
-        `The mirror did not get it. Later: git push ${mirror} ${main}:refs/heads/main ${tag}`,
+        `The mirror did not get it. Later: git push ${mirror} ${main}:refs/heads/main ${tag}\nThen, for its files: mise run release:attach ${version}`,
+      );
+      continue;
+    }
+    try {
+      await attachFiles(version, mirror);
+    } catch (error) {
+      console.error(
+        `${error instanceof Error ? error.message : error}\nThe mirror did not get the files. Later: mise run release:attach ${version}`,
       );
     }
   }
   console.log(
     `${version} is published: https://github.com/${REPOSITORY}/releases/tag/${version}`,
   );
+}
+
+/**
+ * Find where `origin` pushes to.
+ *
+ * @returns {{ github: string; mirrors: string[] }} The address of the
+ *   repository on GitHub, and those of its copies.
+ *
+ * @throws {Error} When GitHub is not one of them.
+ */
+function findAddresses() {
+  const addresses = git("remote", "get-url", "--push", "--all", "origin");
+  const mirrors = addresses.split("\n");
+  const github = mirrors.find((one) => one.endsWith(`${REPOSITORY}.git`));
+  if (!github) {
+    throw new Error(`origin does not push to ${REPOSITORY}.git, on GitHub.`);
+  }
+  mirrors.splice(mirrors.indexOf(github), 1);
+  return { github, mirrors };
 }
 
 /**
@@ -553,14 +703,7 @@ async function finishVersion(version, github, mirrors) {
  * @throws {Error} When something has to be done first.
  */
 async function publish(wanted) {
-  const addresses = git("remote", "get-url", "--push", "--all", "origin");
-  const mirrors = addresses.split("\n");
-  const github = mirrors.find((one) => one.endsWith(`${REPOSITORY}.git`));
-  if (!github) {
-    throw new Error(`origin does not push to ${REPOSITORY}.git, on GitHub.`);
-  }
-  mirrors.splice(mirrors.indexOf(github), 1);
-
+  const { github, mirrors } = findAddresses();
   const main = fetchMain(github);
   const versions = listVersions(github);
   const started = [...versions.keys()].find(
@@ -577,6 +720,36 @@ async function publish(wanted) {
 }
 
 /**
+ * Attach the files of a published version to its tag on the mirror.
+ *
+ * @param {string} [version] The version, which this folder cannot guess: it can
+ *   be old.
+ *
+ * @throws {Error} When no version is given, or when the mirror does not get the
+ *   files.
+ */
+async function attach(version) {
+  if (!version || !VERSION.test(version)) {
+    throw new Error("Say which version, as in: mise run release:attach 1.2.3");
+  }
+  const { mirrors } = findAddresses();
+  if (mirrors.length === 0) {
+    throw new Error("origin pushes to GitHub only, and to no mirror.");
+  }
+  for (const mirror of mirrors) {
+    try {
+      await attachFiles(version, mirror);
+    } catch (error) {
+      throw new Error(
+        `${error instanceof Error ? error.message : error}\nThe mirror did not get the files of ${version}.`,
+        { cause: error },
+      );
+    }
+  }
+  console.log(`The mirror has the files of ${version}.`);
+}
+
+/**
  * What to do, and for which version.
  */
 const [mode, given] = process.argv.slice(2);
@@ -588,6 +761,7 @@ const [mode, given] = process.argv.slice(2);
  */
 const MODES = {
   publish: () => publish(given),
+  attach: () => attach(given),
   check() {
     const version = given ?? JSON.parse(read("manifest.json")).version;
     const problems = findProblems(version);
@@ -609,7 +783,7 @@ const MODES = {
 try {
   const act = MODES[mode ?? ""];
   if (!act) {
-    throw new Error("Say what you want: publish, check or notes.");
+    throw new Error("Say what you want: publish, check, notes or attach.");
   }
   await act();
 } catch (error) {

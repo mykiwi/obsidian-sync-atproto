@@ -49,6 +49,16 @@ interface NodeFs {
   mkdirSync(path: string, options?: { recursive: true }): void;
 
   /**
+   * Determine if a file or a folder is there.
+   */
+  existsSync(path: string): boolean;
+
+  /**
+   * List the names of what a folder holds.
+   */
+  readdirSync(path: string): string[];
+
+  /**
    * Read a text.
    */
   readFileSync(path: string, encoding: "utf8"): string;
@@ -80,6 +90,18 @@ interface NodeHttp {
     listen(port: number, host: string, done: () => void): void;
     address(): { port: number };
     close(): void;
+  };
+}
+
+/**
+ * What the test uses of the module `node:crypto`.
+ */
+interface NodeCrypto {
+  /**
+   * Start the hash of a content.
+   */
+  createHash(algorithm: "sha256"): {
+    update(text: string): { digest(encoding: "hex"): string };
   };
 }
 
@@ -147,6 +169,42 @@ writeFileSync("README.md", "Version compared: " + version);
 `;
 
 /**
+ * A program in the place of the command line of Tangled. It keeps the files of
+ * a tag in a folder next to the repository, and refuses a tag that the
+ * repository does not have, as the real one does. The tool always calls it as
+ * `tangled --repo <repository> artifact <action> --tag <tag>`.
+ */
+const FAKE_TANGLED = `#!/bin/sh
+repository=$2 action=$4 tag=$6
+shift 6
+if ! git -C "$repository" rev-parse --quiet --verify "refs/tags/$tag" > /dev/null; then
+  echo "Error: $tag is not a tag of the mirror" >&2
+  exit 1
+fi
+files="$repository-files/$tag"
+mkdir -p "$files"
+case $action in
+  list)
+    separator=
+    printf '['
+    for name in $(ls "$files"); do
+      printf '%s{"value":{"name":"%s"}}' "$separator" "$name"
+      separator=,
+    done
+    echo ']'
+    ;;
+  upload)
+    if [ -n "$TANGLED_IS_SIGNED_OUT" ]; then
+      echo "Error: not logged in" >&2
+      exit 1
+    fi
+    cp "$@" "$files"
+    echo "Attached $# files to $tag"
+    ;;
+esac
+`;
+
+/**
  * Where everything of the test is.
  */
 let folder: string;
@@ -158,7 +216,8 @@ let project: string;
 
 /**
  * What the programs know of the machine: a formatter that only ends the file,
- * and no settings of git.
+ * a command line of Tangled that never reaches the real site, and no settings
+ * of git.
  */
 let machine: Record<string, string>;
 
@@ -171,6 +230,7 @@ beforeEach(() => {
   fs.writeFileSync(`${folder}/bin/oxfmt`, '#!/bin/sh\necho >> "$1"\n', {
     mode: 0o755,
   });
+  fs.writeFileSync(`${folder}/bin/tangled`, FAKE_TANGLED, { mode: 0o755 });
   machine = {
     ...env,
     PATH: `${folder}/bin:${env.PATH}`,
@@ -210,7 +270,7 @@ function change(files: Record<string, string>): void {
  * @returns Whether it went well, and what it printed.
  */
 async function runTool(
-  mode: "publish" | "check" | "notes",
+  mode: "publish" | "check" | "notes" | "attach",
   version?: string,
   answer: string | (() => string) = "",
   started?: (running: { kill(): void }) => void,
@@ -333,6 +393,14 @@ test("there are no notes for a version that the changelog does not know", async 
   });
 });
 
+test("the files of a version are not attached without its number", async () => {
+  expect(await runTool("attach")).toEqual({
+    isRight: false,
+    printed: "",
+    problems: "Say which version, as in: mise run release:attach 1.2.3\n",
+  });
+});
+
 describe("the publication", () => {
   /**
    * The repository that publishes, whose address ends like the real one.
@@ -359,6 +427,16 @@ describe("the publication", () => {
    * What GitHub was asked, with its main at that time.
    */
   let questions: { url: string; main: string }[];
+
+  /**
+   * The files of the release on GitHub, by name.
+   */
+  let published: Record<string, string>;
+
+  /**
+   * What a download gives in the place of a file of the release, by name.
+   */
+  let replaced: Record<string, string>;
 
   /**
    * What stops the server in the place of GitHub.
@@ -398,6 +476,35 @@ describe("the publication", () => {
       `--format=${commit}%(objectname)%(end)`,
       name,
     );
+  }
+
+  /**
+   * Read the files that the tag of a version has on the mirror.
+   *
+   * @param version The version that the tag names.
+   * @returns Their texts, by name.
+   */
+  function attached(version: string): Record<string, string> {
+    const files = `${folder}/${TANGLED}-files/${version}`;
+    const names = fs.existsSync(files) ? fs.readdirSync(files) : [];
+    return Object.fromEntries(
+      names.map((name) => [name, fs.readFileSync(`${files}/${name}`, "utf8")]),
+    );
+  }
+
+  /**
+   * Describe the release as GitHub does.
+   *
+   * @returns Its files, with their hashes and where to download them.
+   */
+  function describeRelease() {
+    const crypto = nodeModule<NodeCrypto>("node:crypto");
+    const assets = Object.entries(published).map(([name, text]) => ({
+      name,
+      digest: `sha256:${crypto.createHash("sha256").update(text).digest("hex")}`,
+      browser_download_url: `${machine.GITHUB_API_URL}/download/${name}`,
+    }));
+    return { assets };
   }
 
   /**
@@ -450,6 +557,12 @@ describe("the publication", () => {
     conclusion = "success";
     questions = [];
     meanwhile = () => undefined;
+    published = {
+      "main.js": "the plugin",
+      "manifest.json": '{ "version": "0.3.0" }',
+      "styles.css": ".atproto {}",
+    };
+    replaced = {};
     for (const repository of [GITHUB, TANGLED]) {
       fs.mkdirSync(`${folder}/${repository}`, { recursive: true });
       git(repository, "init", "--bare", "--initial-branch=main");
@@ -472,6 +585,15 @@ describe("the publication", () => {
 
     const server = nodeModule<NodeHttp>("node:http").createServer(
       ({ url }, response) => {
+        const [, file] = url.split("/download/");
+        if (file !== undefined) {
+          response.end(replaced[file] ?? published[file] ?? "");
+          return;
+        }
+        if (url.includes("/releases/tags/")) {
+          response.end(JSON.stringify(describeRelease()));
+          return;
+        }
         questions.push({ url, main: find(GITHUB, "refs/heads/main") });
         meanwhile();
         const run = {
@@ -717,9 +839,99 @@ describe("the publication", () => {
     expect(isRight).toBe(true);
     expect(printed).toContain("0.3.0 is published");
     expect(problems).toContain("The mirror did not get it. Later: git push");
+    expect(problems).toContain(
+      "Then, for its files: mise run release:attach 0.3.0",
+    );
     expect(find(GITHUB, "refs/heads/main")).toBe(
       find(GITHUB, "refs/tags/0.3.0"),
     );
+  });
+
+  test("attaches the files of GitHub to the tag of the mirror", async () => {
+    merge({ "CHANGELOG.md": withChanges("- Share a vault.") });
+    const { isRight, printed, problems } = await runTool(
+      "publish",
+      undefined,
+      "y\n",
+    );
+
+    expect(isRight).toBe(true);
+    expect(problems).toBe("");
+    expect(printed).toContain("Attached 3 files to 0.3.0");
+    expect(attached("0.3.0")).toEqual(published);
+    expect(attached("0.2.0")).toEqual({});
+  });
+
+  test("does not need the files on the mirror, and attaches them later", async () => {
+    merge({ "CHANGELOG.md": withChanges("- Share a vault.") });
+    machine.TANGLED_IS_SIGNED_OUT = "1";
+    const first = await runTool("publish", undefined, "y\n");
+
+    expect(first.isRight).toBe(true);
+    expect(first.printed).toContain("0.3.0 is published");
+    expect(first.problems).toBe(
+      "Error: not logged in\ntangled artifact upload failed.\nThe mirror did not get the files. Later: mise run release:attach 0.3.0\n",
+    );
+    expect(attached("0.3.0")).toEqual({});
+
+    delete machine.TANGLED_IS_SIGNED_OUT;
+    expect(await runTool("attach", "0.3.0")).toEqual({
+      isRight: true,
+      printed:
+        "Attached 3 files to 0.3.0\nThe mirror has the files of 0.3.0.\n",
+      problems: "",
+    });
+    expect(attached("0.3.0")).toEqual(published);
+  });
+
+  test("attaches only the files that the tag does not have", async () => {
+    merge({ "CHANGELOG.md": withChanges("- Share a vault.") });
+    await runTool("publish", undefined, "y\n");
+    fs.rmSync(`${folder}/${TANGLED}-files/0.3.0/styles.css`, {
+      recursive: true,
+    });
+    replaced = { "main.js": "must not be downloaded again" };
+
+    expect((await runTool("attach", "0.3.0")).printed).toBe(
+      "Attached 1 files to 0.3.0\nThe mirror has the files of 0.3.0.\n",
+    );
+    expect(attached("0.3.0")).toEqual(published);
+    expect((await runTool("attach", "0.3.0")).printed).toBe(
+      "The mirror has the files of 0.3.0.\n",
+    );
+  });
+
+  test("refuses a file that is not the one that GitHub published", async () => {
+    merge({ "CHANGELOG.md": withChanges("- Share a vault.") });
+    replaced = { "manifest.json": "something else" };
+    const { isRight, problems } = await runTool("publish", undefined, "y\n");
+
+    expect(isRight).toBe(true);
+    expect(problems).toBe(
+      "GitHub gave another manifest.json than the one it published.\nThe mirror did not get the files. Later: mise run release:attach 0.3.0\n",
+    );
+    expect(attached("0.3.0")).toEqual({});
+  });
+
+  test("attaches nothing to a version that GitHub did not publish", async () => {
+    published = {};
+
+    expect(await runTool("attach", "0.2.0")).toEqual({
+      isRight: false,
+      printed: "",
+      problems:
+        "GitHub has no file for 0.2.0.\nThe mirror did not get the files of 0.2.0.\n",
+    });
+  });
+
+  test("attaches nothing to a tag that the mirror does not have", async () => {
+    const { isRight, problems } = await runTool("attach", "0.3.0");
+
+    expect(isRight).toBe(false);
+    expect(problems).toBe(
+      "Error: 0.3.0 is not a tag of the mirror\ntangled artifact list failed.\nThe mirror did not get the files of 0.3.0.\n",
+    );
+    expect(attached("0.3.0")).toEqual({});
   });
 
   test.each(["0.2.0", "0.1.9", "v0.3.0", "0.3"])(
