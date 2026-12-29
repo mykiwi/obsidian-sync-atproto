@@ -311,6 +311,44 @@ describe("a path that this device cannot use", () => {
 });
 
 describe("a file that is too large", () => {
+  test("a deletion made elsewhere does not touch it once it changed here", async () => {
+    const files = { "a.md": "a".repeat(101), "b.md": "b".repeat(101) };
+    // A vault that becomes empty would ask before it deletes anything.
+    await begin({ ...files, "k.md": "K" });
+    laptop.settings.maxSize = 100;
+    laptop.vault.put("a.md", "typed here".repeat(20));
+    phone.vault.delete("a.md");
+    phone.vault.delete("b.md");
+    await settle([phone, laptop]);
+    expect(laptop.paths()).toEqual(["a.md", "k.md"]);
+    expect(await problemsOf(laptop)).toEqual({ "a.md": "too-large" });
+    laptop.settings.maxSize = 1000;
+    await settle([laptop, phone]);
+    expect(phone.vault.text("a.md")).toBe("typed here".repeat(20));
+  });
+
+  test("the copy that a new device already has follows what happens elsewhere", async () => {
+    const names = ["deleted.bin", "renamed.bin", "edited.bin"];
+    for (const name of names) {
+      laptop.vault.put(name, name.repeat(20));
+      phone.vault.put(name, name.repeat(20));
+    }
+    laptop.vault.put("k.md", "K");
+    await laptop.sync();
+    phone.settings.maxSize = 100;
+    await phone.sync();
+    laptop.vault.delete("deleted.bin");
+    laptop.vault.rename("renamed.bin", "new name.bin");
+    laptop.vault.put("edited.bin", "new content".repeat(20));
+    await settle([laptop, phone]);
+    phone.settings.maxSize = 1000;
+    await settle([phone, laptop]);
+    expect(laptop.paths()).toEqual(["edited.bin", "k.md", "new name.bin"]);
+    expect(laptop.vault.text("edited.bin")).toBe("new content".repeat(20));
+    expect(phone.vault.snapshot()).toEqual(laptop.vault.snapshot());
+    expect(await problemsOf(phone)).toEqual({});
+  });
+
   test("it is not sent until the limit allows it", async () => {
     await begin({ "tracked.md": "small", "k.md": "K" });
     laptop.settings.maxSize = 100;

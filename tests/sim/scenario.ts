@@ -40,13 +40,15 @@ export type Action =
  * - `limited`: the server asks to wait.
  * - `crash`: the app is killed, and may lose its local state.
  * - `other`: another device runs a whole cycle meanwhile.
+ * - `slow`: more than a minute passes, which ends the turn of a large file.
  */
 export type Event =
   | { do: "user"; action: Action }
   | { do: "offline" }
   | { do: "limited" }
   | { do: "crash"; forget: boolean }
-  | { do: "other"; device: number };
+  | { do: "other"; device: number }
+  | { do: "slow" };
 
 /**
  * An event with the point of the cycle where it happens.
@@ -84,6 +86,7 @@ export type Step =
   | { do: "forget"; device: number }
   | { do: "network"; device: number; online: boolean }
   | { do: "exclude"; device: number; pattern: string | null }
+  | { do: "limit"; device: number; size: number | null }
   | { do: "disk"; device: number; file: number; fault: DiskFault | null }
   | { do: "decide"; device: number; answer: "delete" | "restore" }
   | { do: "wait"; ms: number };
@@ -153,6 +156,11 @@ export const PATHS = [
 const PATTERNS = ["Dir", "*.bin", "b.md", "**/a.md"];
 
 /**
+ * The maximum sizes that a user may choose, around the size of the notes.
+ */
+const LIMITS = [60, 120, 180, 1_000];
+
+/**
  * The methods on which an interruption matters most, with their moments.
  */
 const TARGETS: { method: string; when: ("before" | "during" | "after")[] }[] = [
@@ -165,6 +173,9 @@ const TARGETS: { method: string; when: ("before" | "during" | "after")[] }[] = [
   { method: "getPack", when: ["before", "after"] },
   { method: "list", when: ["before", "after"] },
   { method: "read", when: ["before", "after"] },
+  { method: "readPiece", when: ["before", "after"] },
+  { method: "partials.append", when: ["before", "during", "after"] },
+  { method: "adopt", when: ["before", "during", "during", "after"] },
 ];
 
 /**
@@ -254,6 +265,7 @@ function interrupt(random: Random, devices: number): Interrupt {
     [2, () => ({ do: "limited" })],
     [6, () => ({ do: "crash", forget: random.chance(0.15) })],
     [3, () => ({ do: "other", device: random.int(devices) })],
+    [4, () => ({ do: "slow" })],
   ]);
   if (random.chance(0.4)) {
     return { skip: random.int(50), event };
@@ -309,6 +321,14 @@ function step(random: Random, devices: number): Step {
         do: "exclude",
         device,
         pattern: random.chance(0.5) ? random.pick(PATTERNS) : null,
+      }),
+    ],
+    [
+      3,
+      () => ({
+        do: "limit",
+        device,
+        size: random.chance(0.6) ? random.pick(LIMITS) : null,
       }),
     ],
     [

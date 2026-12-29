@@ -38,6 +38,9 @@ function kindsOf(scenario: Scenario): Set<string> {
     if (step.do === "exclude") {
       kinds.add(step.pattern === null ? "excludes nothing" : "excludes");
     }
+    if (step.do === "limit") {
+      kinds.add(step.size === null ? "takes any size" : "takes small files");
+    }
     for (const { event, method, when } of step.do === "cycle"
       ? step.interrupts
       : []) {
@@ -117,7 +120,7 @@ describe("the simulation itself", () => {
       ...["sync", "forget", "network", "wait", "decide"].map(
         (step) => `step ${step}`,
       ),
-      ...["user", "offline", "limited", "crash", "other"].map(
+      ...["user", "offline", "limited", "crash", "other", "slow"].map(
         (event) => `during a cycle ${event}`,
       ),
       ...["read", "write", "partial", "works"].map((fault) => `disk ${fault}`),
@@ -125,6 +128,8 @@ describe("the simulation itself", () => {
       ...["right clock", "late", "early", "ignores case", "sees case"],
       ...["dates of 1 ms", "dates of 2000 ms", "crash", "crash and forget"],
       ...["excludes", "excludes nothing", "anywhere"],
+      ...["takes small files", "takes any size"],
+      ...["before readPiece", "during partials.append", "during adopt"],
     ];
     expect(wanted.filter((kind) => !seen.has(kind))).toEqual([]);
   });

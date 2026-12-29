@@ -400,6 +400,12 @@ function checkDeletions(history: History, model: UserModel): Set<Version> {
         continue;
       }
       if (hash !== null) {
+        const marks = model.marks(hash);
+        // What could be merged stays next to the lines of the other version.
+        const hasMarksOf = (old: string | null): boolean =>
+          old === hash ||
+          (model.marks(old).length > 0 &&
+            model.marks(old).every((token) => marks.includes(token)));
         // The other version of a conflict arrives with the end of its copy.
         const taken = asked.some(
           (request) =>
@@ -410,7 +416,7 @@ function checkDeletions(history: History, model: UserModel): Set<Version> {
                 (copy) =>
                   copy.hash === null &&
                   copy.commits.some((key) => version.commits.includes(key)) &&
-                  [...copy.ancestors].some((old) => old.hash === hash),
+                  [...copy.ancestors].some((old) => hasMarksOf(old.hash)),
               ),
         );
         if (taken) {

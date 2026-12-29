@@ -100,12 +100,19 @@ export class Users {
   protected readonly random: Random;
 
   /**
+   * Indicates if the server only takes tiny blobs, so that a note leaves in
+   * several parts.
+   */
+  protected readonly hasTinyBlobs: boolean;
+
+  /**
    * Create a new users instance.
    *
    * @param seed The number that gives the ordinary contents.
    */
   constructor(seed: number) {
     this.random = new Random(seed);
+    this.hasTinyBlobs = seed % 3 === 0;
   }
 
   /**
@@ -263,7 +270,8 @@ export class Users {
     token: string,
   ): string | Uint8Array {
     if (!isNote(path)) {
-      const size = kind === "large" ? 700_000 : 2_000;
+      const usual = kind === "large" ? 700_000 : 2_000;
+      const size = this.hasTinyBlobs ? Math.min(700, usual) : usual;
       const block = this.random.bytes(500);
       const bytes = new Uint8Array(size);
       for (let at = 0; at < size; at += block.length) {
@@ -561,7 +569,8 @@ export class Users {
     if (
       entry?.base &&
       this.isWatched(actor, entry) &&
-      !isExcluded(path, settings.exclusions)
+      !isExcluded(path, settings.exclusions) &&
+      vault.bytes(path)!.length <= settings.maxSize
     ) {
       this.model.deletions.push({
         device: actor.name,
