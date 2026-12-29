@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from "vitest";
-import { commitKey } from "../../src/core/format/commit.js";
+import { commitKey, commitTime } from "../../src/core/format/commit.js";
 import { Clock, Device, settle } from "../helpers/device.js";
 import { FakeServer } from "../helpers/fake-remote.js";
 import {
@@ -436,6 +436,108 @@ describe("a missing parent", () => {
     expect(laptop.vault.snapshot()).toEqual(phone.vault.snapshot());
     expect(await problemsOf(phone)).toEqual({});
     expect(await problemsOf(laptop)).toEqual({});
+  });
+});
+
+describe("a content whose chunks are in several commits", () => {
+  /**
+   * Cut a text in a part and in the end of a version, without writing them.
+   *
+   * @returns The part, the changes that need it, and the key that it has.
+   */
+  async function cutText(): Promise<{
+    part: object;
+    changes: object[];
+    key: string;
+  }> {
+    const [start, end, whole] = await Promise.all(
+      ["the start, ", "the end", "the start, the end"].map((text) =>
+        forgeContent(server, text),
+      ),
+    );
+    const key = commitKey(clock.time - 1000, new Uint8Array(8).fill(9));
+    const { hash, size } = whole!.fields;
+    const { chunks } = end!.fields;
+    const { size: _, ...part } = start!.fields;
+    return {
+      part,
+      changes: [
+        { file: newId(), parents: [], path: "a.md", hash, size, chunks },
+        { file: newId(), parents: [], path: "b.md", ...end!.fields },
+      ].map((change, at) => (at === 0 ? { ...change, after: key } : change)),
+      key,
+    };
+  }
+
+  /**
+   * Write the commit of the part.
+   *
+   * @param key The commit key.
+   * @param part The part, valid or not.
+   */
+  async function writePart(key: string, part: unknown): Promise<void> {
+    await forgeCommit(server, commitTime(key), [], { key, body: { part } });
+  }
+
+  test("arrives as a whole", async () => {
+    const { part, changes, key } = await cutText();
+    await writePart(key, part);
+    await forgeCommit(server, clock.time, changes);
+    await phone.sync();
+    expect(phone.vault.text("a.md")).toBe("the start, the end");
+    expect(phone.vault.text("b.md")).toBe("the end");
+    expect(await problemsOf(phone)).toEqual({});
+  });
+
+  test("is asked for again when its part comes later than the log says", async () => {
+    await phone.sync();
+    const { part, changes, key } = await cutText();
+    await forgeCommit(server, clock.time, changes);
+    const reached = actAt(
+      phone,
+      { side: "remote", method: "getCommit", when: "before", skip: 1 },
+      () => writePart(key, part),
+    );
+    await phone.sync();
+    expect(reached()).toBe(true);
+    expect(phone.vault.text("a.md")).toBe("the start, the end");
+    expect(await problemsOf(phone)).toEqual({});
+  });
+
+  for (const title of ["is not there", "is not valid", "is too short"]) {
+    test(`is a problem for its file alone when a part ${title}`, async () => {
+      const { part, changes, key } = await cutText();
+      if (title === "is not valid") {
+        await writePart(key, { ...part, chunks: [] });
+      } else if (title === "is too short") {
+        const { fields } = await forgeContent(server, "the");
+        await writePart(key, { ...part, chunks: fields.chunks });
+      }
+      await forgeCommit(server, clock.time, changes);
+      expect((await phone.sync()).outcome).toEqual({ kind: "done" });
+      expect(phone.paths()).toEqual(["b.md"]);
+      expect(await problemsOf(phone)).toEqual({ "a.md": "content-missing" });
+    });
+  }
+
+  test("is asked for again when the server lost a pack of its part", async () => {
+    const { part, changes, key } = await cutText();
+    await writePart(key, part);
+    await forgeCommit(server, clock.time, changes);
+    const [[packId]] = (part as { chunks: [string][] }).chunks as [[string]];
+    const lost = await server.connect().getPack(packId);
+    server.dropRecord("pack", packId);
+    await phone.sync();
+    expect(phone.paths()).toEqual(["b.md"]);
+    expect(await problemsOf(phone)).toEqual({ "a.md": "content-missing" });
+    await server
+      .connect()
+      .applyWrites([{ collection: "pack", key: packId, data: lost! }]);
+    // A file with a problem waits before the next try.
+    clock.pass(3 * 60 * 60 * 1000);
+    await phone.sync();
+    expect(phone.vault.text("a.md")).toBe("the start, the end");
+    expect(await problemsOf(phone)).toEqual({});
   });
 });
 

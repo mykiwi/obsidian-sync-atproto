@@ -332,6 +332,17 @@ describe("version window", () => {
     expect(buttons(el)).toEqual(ALL);
   });
 
+  test("does not read a very large file only to compare it", async () => {
+    model.sizes.set("Note.md", 300 * 1024 * 1024);
+    const el = await open(second);
+    button(el, "Changes to the current file").click();
+    await settle();
+    expect(model.callsOf("readDisk")).toEqual([]);
+    expect(page()).toBe(
+      "The current file is too large to be compared (300 MB).",
+    );
+  });
+
   test("frees an image when the page changes, and drops one that comes after the end", async () => {
     let count = 0;
     const create = vi

@@ -4,6 +4,7 @@ import type {
   CycleOutcome,
   CycleReport,
   DiskEvent,
+  DiskResult,
   HeldDeletion,
   OpenConflict,
   Problem,
@@ -43,6 +44,7 @@ import { RemoteError } from "../remote/errors.js";
 import { StoreError } from "../errors.js";
 import { Cadence } from "../sync/cadence.js";
 import { type NewRequest, SyncEngine } from "../sync/engine.js";
+import { PART_SIZE, WHOLE_LIMIT } from "../sync/pieces.js";
 import { setMeta, SyncState } from "../sync/state.js";
 import { stop } from "../sync/stop.js";
 import {
@@ -190,6 +192,12 @@ export class App implements AppModel {
   private outcome: CycleOutcome | null = null;
 
   /**
+   * Indicates if the last cycle left work that a later one goes on with, even
+   * when it has to wait first.
+   */
+  private isUnfinished = false;
+
+  /**
    * Indicates if the server refused the session of this device.
    */
   private isSessionOver = false;
@@ -257,7 +265,7 @@ export class App implements AppModel {
   ) {
     this.memory = new DeviceMemory(platform);
     this.access = new Access(platform, this.memory);
-    this.options = readSettings(settings, platform.mobile);
+    this.options = readSettings(settings);
     this.stored = storedFields(settings);
     this.device = { ...this.memory.identity() };
     this.setup = new Setup({
@@ -755,6 +763,7 @@ export class App implements AppModel {
         isSignedOut = false;
       }
       let isForgotten = await this.setup.forget();
+      const isCleared = await this.clearPartials();
       memory.clear();
       if (link && !(await memory.deleteStore(link.store))) {
         isForgotten = false;
@@ -774,6 +783,7 @@ export class App implements AppModel {
         ...(resisting.length > 0 ? ["the key"] : []),
         ...(isSignedOut ? [] : ["the session"]),
         ...(isForgotten ? [] : ["the sync state"]),
+        ...(isCleared ? [] : ["the files being received"]),
       ];
       if (left.length > 0) {
         throw new UserError(
@@ -871,10 +881,7 @@ export class App implements AppModel {
    *   nothing.
    */
   async updateSettings(patch: Partial<Settings>): Promise<void> {
-    const { mobile } = this.platform;
-    this.follow(
-      readSettings({ ...this.options, ...patch }, mobile, this.settings()),
-    );
+    this.follow(readSettings({ ...this.options, ...patch }, this.settings()));
     this.stored = { ...this.stored, ...this.settings() };
     await this.platform.saveSettings(this.stored);
   }
@@ -886,7 +893,7 @@ export class App implements AppModel {
    */
   adoptSettings(settings: unknown): void {
     this.stored = storedFields(settings);
-    this.follow(readSettings(settings, this.platform.mobile));
+    this.follow(readSettings(settings));
   }
 
   /**
@@ -1074,6 +1081,16 @@ export class App implements AppModel {
   }
 
   /**
+   * Get the size that a file has on this disk.
+   *
+   * @param path The path in the vault.
+   * @returns The size in bytes, or `null` when there is no such file.
+   */
+  async sizeOnDisk(path: string): Promise<number | null> {
+    return (await this.platform.vault.stat(path))?.size ?? null;
+  }
+
+  /**
    * Bring back versions, and synchronize.
    *
    * @param versions The versions to bring back.
@@ -1093,15 +1110,33 @@ export class App implements AppModel {
    */
   saveCopy(version: VersionInfo): Promise<string> {
     return explained(async () => {
-      const bytes = await this.read(version);
-      if (!bytes) {
-        throw new UserError("The server lost the content of this version.");
-      }
+      const { hash, size, at } = version;
+      const { interruptions } = this;
+      const isLarge = hash !== null && size > WHOLE_LIMIT;
+      const bytes = isLarge ? null : await this.read(version);
       const { vault } = this.platform;
+      const write = async (path: string): Promise<DiskResult | null> => {
+        if (!isLarge) {
+          return bytes && vault.write(path, bytes, null, at);
+        }
+        const { vault: keys } = this.unlocked();
+        // A cycle works on the same partial files.
+        return this.turns.run(() =>
+          this.onState(async () =>
+            // The vault may have been locked meanwhile.
+            this.interruptions === interruptions
+              ? this.openEngine(keys).saveAs(hash, path, at)
+              : { done: false, reason: "failed" },
+          ),
+        );
+      };
       for (let second = 0; second < COPY_NAMES; second++) {
-        const path = restoredPath(version.path, version.at + second * 60_000);
+        const path = restoredPath(version.path, at + second * 60_000);
         if (!(await vault.exists(path))) {
-          const result = await vault.write(path, bytes, null, version.at);
+          const result = await write(path);
+          if (!result) {
+            throw new UserError("The server lost the content of this version.");
+          }
           if (result.done) {
             this.changed(false);
             return path;
@@ -1527,6 +1562,23 @@ export class App implements AppModel {
   }
 
   /**
+   * Delete the files that were being received.
+   *
+   * @returns Whether none is left.
+   */
+  private async clearPartials(): Promise<boolean> {
+    const { partials } = this.platform.vault;
+    try {
+      for (const name of await partials.list()) {
+        await partials.remove(name);
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
    * Work on the local state, twice when the system closed it.
    *
    * Phones close the databases of an application that stays in the background.
@@ -1586,6 +1638,8 @@ export class App implements AppModel {
       configDir: platform.configDir,
       version: platform.version,
       mobile: platform.mobile,
+      wholeLimit: WHOLE_LIMIT,
+      partSize: PART_SIZE,
       now: platform.now,
       random: platform.random,
       onProgress,
@@ -1674,6 +1728,7 @@ export class App implements AppModel {
     this.progress = null;
     this.hasMore = false;
     this.outcome = null;
+    this.isUnfinished = false;
     this.failure = null;
     this.syncedAt = null;
   }
@@ -1768,6 +1823,7 @@ export class App implements AppModel {
     }
     this.failure = null;
     this.outcome = result.outcome;
+    this.isUnfinished = result.again;
     this.isSessionOver = result.outcome.kind === "session";
     if (result.outcome.kind === "done" && !result.again) {
       this.syncedAt = this.platform.now();
@@ -1802,7 +1858,9 @@ export class App implements AppModel {
       this.emit();
       await this.syncNow();
       const state = this.readable();
-      return state && this.isWorking() ? outcomeOfOrder(goals, state) : "later";
+      return state && this.isWorking()
+        ? outcomeOfOrder(goals, state, this.isUnfinished)
+        : "later";
     });
   }
 

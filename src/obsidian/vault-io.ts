@@ -11,18 +11,35 @@ import {
 import type {
   DiskResult,
   FileStat,
+  OpenFile,
   VaultFile,
   VaultIO,
 } from "../core/contracts.js";
 import { utf8 } from "../core/crypto/bytes.js";
 import { contentHash } from "../core/format/commit.js";
 import {
+  isCompressible,
   isHidden,
   MOVE_SUFFIX,
   nameProblem,
   pathProblem,
 } from "../core/format/paths.js";
+import {
+  eachPiece,
+  type Fingerprint,
+  RunningHash,
+  WHOLE_LIMIT,
+} from "../core/sync/pieces.js";
 import { OwnEvents } from "./events.js";
+import { type FetchLocal, HeldFile, LargeFiles } from "./large-files.js";
+
+/**
+ * The largest text that is replaced at once, in bytes.
+ *
+ * An editor shows what a file has at each step of its replacement, and saves
+ * it: a text that is not whole must never be there. It holds the text anyway.
+ */
+const TEXT_LIMIT = 64 * 1024 * 1024;
 
 /**
  * The result of an operation that did not happen.
@@ -39,9 +56,35 @@ interface Held {
   file: TFile;
 
   /**
-   * The content that was compared.
+   * The size and the date that it had when it was compared.
    */
-  bytes: Uint8Array;
+  stat: FileStat;
+
+  /**
+   * The content that was compared, or `null` for a large one.
+   */
+  bytes: Uint8Array | null;
+}
+
+/**
+ * The settings of the access to a vault.
+ */
+export interface VaultOptions {
+  /**
+   * The folder of the large files that are being received, out of the sight of
+   * Obsidian.
+   */
+  partials: string;
+
+  /**
+   * The largest file that is held as a whole in memory.
+   */
+  wholeLimit?: number;
+
+  /**
+   * The function that asks the web view for a file of the vault.
+   */
+  fetchLocal?: FetchLocal;
 }
 
 /**
@@ -62,11 +105,33 @@ export class ObsidianVaultIO implements VaultIO {
   readonly own = new OwnEvents();
 
   /**
+   * The large files that are being received.
+   */
+  readonly partials: LargeFiles;
+
+  /**
+   * The largest file that is held as a whole in memory.
+   */
+  private readonly wholeLimit: number;
+
+  /**
    * Create a new Obsidian vault instance.
    *
    * @param app The app that shows the vault.
+   * @param options The settings to use.
    */
-  constructor(private readonly app: App) {}
+  constructor(
+    private readonly app: App,
+    options: VaultOptions,
+  ) {
+    this.wholeLimit = options.wholeLimit ?? WHOLE_LIMIT;
+    this.partials = new LargeFiles(
+      app.vault.adapter,
+      options.partials,
+      // `requestUrl` only knows the network, and not the files of the vault.
+      options.fetchLocal ?? ((url, init) => window.fetch(url, init)),
+    );
+  }
 
   /**
    * List every file that Obsidian indexes.
@@ -110,6 +175,30 @@ export class ObsidianVaultIO implements VaultIO {
     }
     try {
       return new Uint8Array(await this.app.vault.adapter.readBinary(path));
+    } catch (error) {
+      if ((await this.stat(path)) === null) {
+        return null;
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * Open a file, to read it without holding a large one as a whole.
+   *
+   * @param path The file to read.
+   * @returns The file, or `null` when there is no such file.
+   *
+   * @throws {Error} When the disk refuses to read it.
+   */
+  async open(path: string): Promise<OpenFile | null> {
+    const stat = await this.stat(path);
+    if (!stat || stat.size <= this.wholeLimit) {
+      const bytes = await this.read(path);
+      return bytes && new HeldFile(bytes);
+    }
+    try {
+      return await this.partials.openAt(path, stat.size);
     } catch (error) {
       if ((await this.stat(path)) === null) {
         return null;
@@ -173,6 +262,58 @@ export class ObsidianVaultIO implements VaultIO {
         ? this.create(path, bytes, mtime)
         : this.replace(path, bytes, expected, mtime),
     );
+  }
+
+  /**
+   * Create or replace a file with a received one, then read it back.
+   *
+   * @param name The name of the received file.
+   * @param hash The SHA-256 of its content.
+   * @param path The file to write.
+   * @param expected The content expected there, or `null` for an absence.
+   * @param mtime The modification time to give, when known.
+   * @param onStart What to do once everything was checked, before the disk
+   *   changes.
+   * @returns The result, `done` only when the disk has the new content.
+   */
+  adopt(
+    name: string,
+    hash: string,
+    path: string,
+    expected: string | null,
+    mtime?: number,
+    onStart = async (): Promise<void> => {},
+  ): Promise<DiskResult> {
+    return this.attempt(path, async () => {
+      const hidden = this.partials.pathOf(name);
+      const source = await this.stat(hidden);
+      const received = await this.digest(hidden);
+      if (!source || received?.hash !== hash) {
+        await this.partials.remove(name);
+        return refused("failed", "The received file was damaged on the disk.");
+      }
+      if (expected === null) {
+        await onStart();
+        return this.settle(hidden, { ...source, hash }, path, mtime);
+      }
+      let result: DiskResult;
+      if (received.size <= this.limitOf(path)) {
+        const bytes = await this.app.vault.adapter.readBinary(hidden);
+        await onStart();
+        result = await this.replace(
+          path,
+          new Uint8Array(bytes),
+          expected,
+          mtime,
+        );
+      } else {
+        result = await this.pour(name, hash, path, expected, mtime, onStart);
+      }
+      if (result.done) {
+        await this.partials.remove(name);
+      }
+      return result;
+    });
   }
 
   /**
@@ -347,6 +488,221 @@ export class ObsidianVaultIO implements VaultIO {
   }
 
   /**
+   * Give its place in the vault to a hidden file, whose content was read back.
+   *
+   * @param hidden The path of the hidden file.
+   * @param source The SHA-256 of its content, with its size and date.
+   * @param path The path of the version.
+   * @param mtime The modification time to give, when known.
+   * @returns The result.
+   */
+  private async settle(
+    hidden: string,
+    source: FileStat & { hash: string },
+    path: string,
+    mtime: number | undefined,
+  ): Promise<DiskResult> {
+    const { adapter } = this.app.vault;
+    const local = await this.localPath(path);
+    if (await this.exists(local)) {
+      return refused("changed", "The path is taken.");
+    }
+    await this.makeFolder(parentOf(local));
+    const event = { kind: "write", path: local } as const;
+    let isMoved = true;
+    await this.own.during(event, async () => {
+      try {
+        await adapter.rename(hidden, local);
+      } catch (error) {
+        if (await this.exists(local)) {
+          throw error;
+        }
+        // The configuration folder may be a link to another disk.
+        isMoved = false;
+        await adapter.copy(hidden, local);
+      }
+    });
+    // Another program may take or change the file as soon as it is there.
+    const arrived = await this.stat(local);
+    if (!arrived) {
+      return refused("absent");
+    }
+    const isSteady = !isMoved || isSame(arrived, source);
+    // Obsidian does not follow a file that leaves a hidden folder. Adding
+    // nothing to it makes Obsidian look, and gives the date.
+    await this.own.during(event, () =>
+      adapter.appendBinary(
+        local,
+        new ArrayBuffer(0),
+        datedAt(isSteady ? mtime : undefined),
+      ),
+    );
+    if (!isMoved) {
+      const result = await this.readBack(local, source.hash);
+      if (result.done) {
+        await adapter.remove(hidden);
+      }
+      return result;
+    }
+    const stat = await this.stat(local);
+    if (stat?.size === 0) {
+      // The file left just before: adding nothing created an empty one.
+      await this.own.during({ kind: "delete", path: local }, () =>
+        adapter.remove(local),
+      );
+      return refused("absent");
+    }
+    if (!stat) {
+      return refused("absent");
+    }
+    if (!isSteady || stat.size !== source.size) {
+      return refused("changed");
+    }
+    // A file that Obsidian does not list would pass for a deleted one.
+    return this.app.vault.getFileByPath(local)
+      ? { done: true, stat }
+      : refused("failed", "Obsidian does not see the file.");
+  }
+
+  /**
+   * Write a received file over another one, piece by piece.
+   *
+   * After a crash, the file is the beginning of the new content, and the
+   * received file is still whole.
+   *
+   * @param name The name of the received file.
+   * @param hash The SHA-256 of its content.
+   * @param path The file to write.
+   * @param expected The content expected there.
+   * @param mtime The modification time to give, when known.
+   * @param onStart What to do once everything was checked.
+   * @returns The result.
+   *
+   * @throws {Error} When the disk refuses.
+   */
+  private async pour(
+    name: string,
+    hash: string,
+    path: string,
+    expected: string,
+    mtime: number | undefined,
+    onStart: () => Promise<void>,
+  ): Promise<DiskResult> {
+    const { vault } = this.app;
+    const event = { kind: "write", path } as const;
+    const source = await this.partials.open(name);
+    if (!source) {
+      return refused("failed", "The received file is gone.");
+    }
+    try {
+      const held = await this.hold(path, expected);
+      if ("done" in held) {
+        return held;
+      }
+      const { file } = held;
+      await onStart();
+      let isAlone = true;
+      await eachPiece(source, this.wholeLimit, async (bytes, at) => {
+        // Adding to a file that is gone would create another one.
+        const now = await this.stat(path);
+        isAlone &&= at === 0 ? isSame(now, held.stat) : now?.size === at;
+        if (!isAlone) {
+          return;
+        }
+        const isLast = at + bytes.length === source.size;
+        const options = datedAt(isLast ? mtime : undefined);
+        const data = bufferOf(bytes);
+        await this.own.during(event, () =>
+          at === 0
+            ? vault.modifyBinary(file, data, options)
+            : vault.adapter.appendBinary(path, data, options),
+        );
+        if (at > 0) {
+          isAlone = !(await this.dropFragment(path, bytes));
+        }
+      });
+      return isAlone ? await this.readBack(path, hash) : refused("changed");
+    } finally {
+      await source.close();
+    }
+  }
+
+  /**
+   * Delete a file that only has the last piece that was added.
+   *
+   * The file to complete was renamed or deleted just before: the piece created
+   * another one, which would pass for a new file of the user.
+   *
+   * @param path The file to look at.
+   * @param piece The piece that was added.
+   * @returns Whether there was such a file.
+   */
+  private async dropFragment(
+    path: string,
+    piece: Uint8Array,
+  ): Promise<boolean> {
+    if ((await this.stat(path))?.size !== piece.length) {
+      return false;
+    }
+    const found = await this.digest(path);
+    if (found?.hash !== (await contentHash(piece))) {
+      return false;
+    }
+    await this.own.during({ kind: "delete", path }, () =>
+      this.app.vault.adapter.remove(path),
+    );
+    return true;
+  }
+
+  /**
+   * Get the size up to which the content of a file is held as a whole.
+   *
+   * @param path The path of the file.
+   * @returns The size in bytes.
+   */
+  private limitOf(path: string): number {
+    return isCompressible(path) || this.editorsOf(path).length > 0
+      ? Math.max(TEXT_LIMIT, this.wholeLimit)
+      : this.wholeLimit;
+  }
+
+  /**
+   * Compute the hash of a file, without holding a large one as a whole.
+   *
+   * @param path The file to read.
+   * @param limit The largest file to hold.
+   * @returns The hash and the size, with the content of a small file, or `null`
+   *   when there is no such file.
+   *
+   * @throws {Error} When the disk refuses to read it.
+   */
+  private async digest(
+    path: string,
+    limit = this.wholeLimit,
+  ): Promise<(Fingerprint & { bytes: Uint8Array | null }) | null> {
+    const stat = await this.stat(path);
+    if (!stat || stat.size <= limit) {
+      const bytes = await this.read(path);
+      return (
+        bytes && { bytes, size: bytes.length, hash: await contentHash(bytes) }
+      );
+    }
+    const file = await this.open(path);
+    if (!file) {
+      return null;
+    }
+    try {
+      const hash = new RunningHash();
+      await eachPiece(file, this.wholeLimit, (piece) => {
+        hash.add(piece);
+      });
+      return { hash: hash.end(), size: hash.size, bytes: null };
+    } finally {
+      await file.close();
+    }
+  }
+
+  /**
    * Replace the content of a file.
    *
    * @param path The file to write.
@@ -371,7 +727,7 @@ export class ObsidianVaultIO implements VaultIO {
     // and an open note would keep, then save, the old text.
     const unseen = file.stat.size === bytes.length && file.stat.mtime === mtime;
     const options = datedAt(unseen ? undefined : mtime);
-    const before = textOf(held.bytes);
+    const before = held.bytes && textOf(held.bytes);
     const after = textOf(bytes);
     await this.own.during({ kind: "write", path }, async () => {
       if (before === null || after === null) {
@@ -396,16 +752,21 @@ export class ObsidianVaultIO implements VaultIO {
    */
   private async hold(path: string, expected: string): Promise<Held | Refusal> {
     await this.saveEditors(path);
-    const bytes = await this.read(path);
-    if (!bytes) {
+    const stat = await this.stat(path);
+    const found = await this.digest(path, this.limitOf(path));
+    if (!stat || !found) {
       return refused("absent");
     }
-    if ((await contentHash(bytes)) !== expected) {
+    // Another program may change a large file while it is read, behind the
+    // place that the reading reached.
+    const isSteady =
+      found.bytes !== null || isSame(await this.stat(path), stat);
+    if (found.hash !== expected || !isSteady) {
       return refused("changed");
     }
     const file = this.app.vault.getFileByPath(path);
     return file
-      ? { file, bytes }
+      ? { file, stat, bytes: found.bytes }
       : refused("failed", "Obsidian does not know this file yet.");
   }
 
@@ -417,15 +778,25 @@ export class ObsidianVaultIO implements VaultIO {
    * @param path The file that may be open.
    */
   private async saveEditors(path: string): Promise<void> {
+    for (const view of this.editorsOf(path)) {
+      await view.save();
+    }
+  }
+
+  /**
+   * Find the open editors of a file.
+   *
+   * @param path The file that may be open.
+   * @returns The views that show it as a text.
+   */
+  private editorsOf(path: string): TextFileView[] {
     const views: TextFileView[] = [];
     this.app.workspace.iterateAllLeaves(({ view }) => {
       if (view instanceof TextFileView && view.file?.path === path) {
         views.push(view);
       }
     });
-    for (const view of views) {
-      await view.save();
-    }
+    return views;
   }
 
   /**
@@ -438,18 +809,16 @@ export class ObsidianVaultIO implements VaultIO {
    */
   private async readBack(path: string, hash: string): Promise<DiskResult> {
     const before = await this.stat(path);
-    const bytes = await this.read(path);
+    const found = await this.digest(path);
     const after = await this.stat(path);
-    if (!bytes) {
+    if (!found) {
       return refused("absent");
     }
-    if ((await contentHash(bytes)) !== hash) {
+    if (found.hash !== hash) {
       return refused("changed");
     }
-    const steady =
-      before?.mtime === after?.mtime && before?.size === after?.size;
     return this.app.vault.getFileByPath(path)
-      ? { done: true, stat: steady ? before : null }
+      ? { done: true, stat: isSame(before, after) ? before : null }
       : refused("failed", "Obsidian does not see the file.");
   }
 
@@ -629,6 +998,13 @@ function textOf(bytes: Uint8Array): string | null {
   }
   // The decoder drops the byte order mark, and nothing else of valid UTF-8.
   return utf8(text).length === bytes.length ? text : null;
+}
+
+/**
+ * Determine if a file kept its size and its date between two looks.
+ */
+function isSame(before: FileStat | null, after: FileStat | null): boolean {
+  return before?.size === after?.size && before?.mtime === after?.mtime;
 }
 
 /**

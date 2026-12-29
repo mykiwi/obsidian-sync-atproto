@@ -6,6 +6,7 @@ import type {
 } from "../contracts.js";
 import type { VaultKeys } from "../crypto/keys.js";
 import type { SyncState } from "./state.js";
+import type { Uploads } from "./uploads.js";
 
 /**
  * What every step of a cycle works with.
@@ -55,6 +56,23 @@ export interface SyncContext {
    * Indicates if the device has the small memory budgets of a phone.
    */
   mobile: boolean;
+
+  /**
+   * The largest file that is held as a whole in memory. The larger ones are
+   * read, sent, received and written piece by piece.
+   */
+  wholeLimit: number;
+
+  /**
+   * The size of the parts of a large file that have a commit of their own, in
+   * bytes. It must be the same on every device.
+   */
+  partSize: number;
+
+  /**
+   * How far the sending of the large files is.
+   */
+  uploads: Uploads;
 
   /**
    * The clock, in milliseconds.

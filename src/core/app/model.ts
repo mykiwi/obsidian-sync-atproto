@@ -519,6 +519,14 @@ export interface AppModel {
   readDisk(path: string): Promise<Uint8Array | null>;
 
   /**
+   * Get the size that a file has on this disk.
+   *
+   * @param path The path in the vault.
+   * @returns The size in bytes, or `null` when there is no such file.
+   */
+  sizeOnDisk(path: string): Promise<number | null>;
+
+  /**
    * Bring back versions, and synchronize.
    *
    * @param versions The versions to bring back.

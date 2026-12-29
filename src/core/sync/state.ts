@@ -75,7 +75,8 @@ export class SyncState implements LoadedTables {
   refusals = new Map<string, LocalTables["refusals"]>();
 
   /**
-   * The hashes computed for untracked files, by path.
+   * The hashes computed for untracked files, and for the large ones whose
+   * content is not the one of the index, by path.
    */
   hashes = new Map<string, LocalTables["hashes"]>();
 
@@ -122,7 +123,15 @@ export class SyncState implements LoadedTables {
     state.problems = await store.readAll("problems");
     state.packs = await store.readAll("packs");
     state.ready = await store.readAll("ready");
-    state.refusals = await store.readAll("refusals");
+    for (const [key, refusal] of await store.readAll("refusals")) {
+      // The version 0.1.0 gave the code of the settings to what the server has
+      // no room for. The settings never write anything here.
+      const isOld = refusal.code === "too-large";
+      state.refusals.set(
+        key,
+        isOld ? { ...refusal, code: "too-large-for-server" } : refusal,
+      );
+    }
     state.hashes = await store.readAll("hashes");
     for (const key of state.events.keys()) {
       state.nextEvent = Math.max(state.nextEvent, Number(key) + 1);

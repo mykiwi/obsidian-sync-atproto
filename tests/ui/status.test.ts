@@ -11,7 +11,8 @@ import {
   openDeletions,
   openStatus,
 } from "../../src/obsidian/ui/status.js";
-import { Plugin, type App as FakeApp } from "../mocks/obsidian.js";
+import { notices, Plugin, type App as FakeApp } from "../mocks/obsidian.js";
+import { pretendSystem } from "../mocks/obsidian-platform.js";
 import { FakeModel, settle } from "./fake-model.js";
 import {
   button,
@@ -21,6 +22,11 @@ import {
   startApp,
 } from "./history-kit.js";
 import { click, front, said, shownError, title } from "./screen-kit.js";
+
+/**
+ * The bytes in a megabyte.
+ */
+const MB = 1024 * 1024;
 
 /**
  * A moment of today, for the hours without a day.
@@ -43,6 +49,34 @@ function problem(code: ProblemCode, path = `${code}.md`): Problem {
     lastTry: 0,
     tries: 1,
   };
+}
+
+/**
+ * Create the problem of a file that is too large.
+ *
+ * @param path The path to show.
+ * @param size The size of the file, in bytes.
+ * @param code Whether the settings or the server refuse it.
+ */
+function tooLarge(
+  path: string,
+  size: number,
+  code: ProblemCode = "too-large",
+): Problem {
+  return { ...problem(code, path), subject: path, detail: String(size) };
+}
+
+/**
+ * Read why each file has a problem.
+ *
+ * @returns The path and the sentence of each row.
+ */
+function reasons(): (string | null)[][] {
+  return Array.from(front().querySelectorAll("li")).map((row) =>
+    [".atproto-path", ".setting-item-description"].map(
+      (part) => row.querySelector(part)!.textContent,
+    ),
+  );
 }
 
 /**
@@ -69,6 +103,7 @@ beforeEach(async () => {
   ({ app, fake } = await startApp());
   model = new FakeModel();
   showConflicts.mockClear();
+  notices.length = 0;
   vi.spyOn(window, "open").mockReturnValue(null);
 });
 
@@ -76,6 +111,7 @@ afterEach(() => {
   closeWindows(model);
   cleanUp();
   vi.restoreAllMocks();
+  pretendSystem("linux");
 });
 
 /**
@@ -269,6 +305,7 @@ describe("status window", () => {
       hidden: [],
       "path-invalid": [],
       "too-large": [],
+      "too-large-for-server": [],
       "name-impossible": [],
       "case-clash": [],
       "not-downloaded": [],
@@ -295,9 +332,131 @@ describe("status window", () => {
       expect(
         row.querySelector(".setting-item-description")!.textContent,
       ).toMatch(/\.$/u);
-      expect(row.textContent).toContain(`detail of ${code}`);
+      expect(row.textContent.includes(`detail of ${code}`)).toBe(
+        !code.startsWith("too-large"),
+      );
       expect(buttons(row)).toEqual(expected[code]);
     });
+  });
+
+  test("says how large a file is, and what holds it back", () => {
+    model.trouble = [
+      tooLarge("a.m4a", 76_178_164),
+      tooLarge("b.mkv", 2560 * MB),
+      tooLarge("c.zip", 30 * MB, "too-large-for-server"),
+      tooLarge("d.m4a", 40 * MB),
+    ];
+    openStatus(app, model, showConflicts);
+    expect(reasons()).toEqual([
+      ["a.m4a", "72.6 MB, larger than the maximum size of your settings."],
+      ["b.mkv", "2.5 GB, larger than the maximum size of your settings."],
+      ["c.zip", "30 MB, too large for your server."],
+      ["d.m4a", "40 MB. Waiting to be synchronized."],
+    ]);
+    expect(said()).not.toContain("Technical detail");
+  });
+
+  test("never gives a file the size of the limit that it exceeds", () => {
+    model.preferences.maxSize = 50.4 * MB;
+    model.trouble = [
+      tooLarge("a.m4a", 50.41 * MB),
+      tooLarge("b.m4a", 50.6 * MB),
+    ];
+    openStatus(app, model, showConflicts);
+    expect(said()).toContain("Maximum file size of this device: 50.4 MB");
+    expect(reasons()).toEqual([
+      [
+        "a.m4a",
+        "A little over 50.4 MB, larger than the maximum size of your settings.",
+      ],
+      ["b.m4a", "50.6 MB, larger than the maximum size of your settings."],
+    ]);
+  });
+
+  test("raises the limit to the largest file, then syncs", async () => {
+    model.trouble = [
+      tooLarge("a.m4a", 76_178_164),
+      tooLarge("b.m4a", 85_200_307),
+      tooLarge("d.zip", 900 * MB, "too-large-for-server"),
+    ];
+    openStatus(app, model, showConflicts);
+    expect(said()).toContain("Maximum file size of this device: 50 MB");
+    expect(said()).toContain("2 files can sync with a higher limit.");
+    expect(said()).not.toContain("on a phone");
+    const raise = button(front(), "Raise it to 82 MB");
+    expect(raise.getAttribute("aria-label")).toMatch(/^Raise it to 82 MB/u);
+    raise.focus();
+    await click("Raise it to 82 MB");
+    expect(model.calls).toEqual([
+      ["updateSettings", { maxSize: 82 * MB }],
+      ["syncNow"],
+    ]);
+    expect(buttons(front())).toEqual(["Sync now"]);
+    expect(reasons()[1]).toEqual([
+      "b.m4a",
+      "81.3 MB. Waiting to be synchronized.",
+    ]);
+    expect(notices).toEqual(["Maximum file size raised to 82 MB."]);
+    expect(document.activeElement?.textContent).toBe("Problems");
+  });
+
+  test("a limit equal to the size of the file is enough", async () => {
+    model.trouble = [tooLarge("a.m4a", 60 * MB)];
+    openStatus(app, model, showConflicts);
+    await click("Raise it to 60 MB");
+    expect(reasons()).toEqual([
+      ["a.m4a", "60 MB. Waiting to be synchronized."],
+    ]);
+    expect(buttons(front())).toEqual(["Sync now"]);
+  });
+
+  test("the limit cannot be raised while something else runs", async () => {
+    model.trouble = [problem("read-failed"), tooLarge("a.m4a", 60 * MB)];
+    openStatus(app, model, showConflicts);
+    const release = model.hold("retry");
+    await click("Retry");
+    // The model tells that the file is tried long before the end of the sync.
+    model.trouble = [tooLarge("a.m4a", 60 * MB)];
+    model.show({ problems: 1 });
+    expect(buttons(front())).toContain("(Raise it to 60 MB)");
+    release();
+    await settle();
+    expect(buttons(front())).toEqual(["Sync now", "Raise it to 60 MB"]);
+    expect(reasons()).toHaveLength(1);
+  });
+
+  test("does not sync when the new limit is not saved", async () => {
+    model.trouble = [tooLarge("a.m4a", 60 * MB)];
+    openStatus(app, model, showConflicts);
+    expect(said()).toContain("1 file can sync with a higher limit.");
+    model.fail("updateSettings", new UserError("The disk is full."));
+    await click("Raise it to 60 MB");
+    expect(shownError()).toBe("The disk is full.");
+    expect(model.callsOf("syncNow")).toEqual([]);
+    expect(buttons(front())).toEqual(["Sync now", "Raise it to 60 MB"]);
+  });
+
+  test("offers no higher limit when it would change nothing", () => {
+    model.trouble = [tooLarge("b.zip", 60 * MB, "too-large-for-server")];
+    openStatus(app, model, showConflicts);
+    expect(buttons(front())).toEqual(["Sync now"]);
+    model.trouble = [tooLarge("a.mkv", 5000 * MB)];
+    model.show({ problems: 1 });
+    expect(buttons(front())).toEqual(["Sync now", "Raise it to 4.9 GB"]);
+    // The limit was removed since the last cycle.
+    model.preferences.maxSize = 0;
+    model.show({ problems: 1 });
+    expect(buttons(front())).toEqual(["Sync now"]);
+    expect(reasons()).toEqual([
+      ["a.mkv", "4.9 GB. Waiting to be synchronized."],
+    ]);
+  });
+
+  test("warns on a phone before the limit is raised", () => {
+    pretendSystem("android");
+    model.trouble = [tooLarge("a.m4a", 60 * MB)];
+    openStatus(app, model, showConflicts);
+    expect(said()).toContain("A large file can close Obsidian on a phone.");
   });
 
   test("a retry removes the problem that it solved", async () => {

@@ -203,6 +203,27 @@ interface Pack {
 }
 
 /**
+ * What the versions share, while its size is measured.
+ */
+interface Shared {
+  /**
+   * What one change takes in each commit.
+   */
+  shares: Map<string, number>;
+
+  /**
+   * The packs, by identifier.
+   */
+  packs: Map<string, Pack>;
+
+  /**
+   * The parts of large files that have a commit of their own, by commit key,
+   * each one with the version that it counts for.
+   */
+  parts: Map<string, Holder>;
+}
+
+/**
  * Measure what each file and each version takes on the server.
  *
  * The device knows the exact size of the blobs, and the one of a commit to a
@@ -210,7 +231,8 @@ interface Pack {
  * estimate. Every byte counts once, so that the parts add up to the whole.
  *
  * A commit or a version that this device cannot read is left out: nothing says
- * what it takes, nor for which file.
+ * what it takes, nor for which file. So is a part of a large file that no
+ * version cites yet.
  *
  * @param journal The received commits.
  * @param isGone The test that says if the server does not have a pack anymore.
@@ -220,14 +242,18 @@ export function measureStorage(
   journal: Journal,
   isGone: (packId: string) => boolean = () => false,
 ): StorageReport {
-  const shares = new Map<string, number>();
+  const shared: Shared = {
+    shares: new Map(),
+    packs: new Map(),
+    parts: new Map(),
+  };
+  const { shares, packs, parts } = shared;
   for (const [key, commit] of journal.commits) {
     const readable = commit.body.changes.filter(
       (change) => change.refused === undefined,
     ).length;
     shares.set(key, commitSize(commit) / Math.max(readable, 1));
   }
-  const packs = new Map<string, Pack>();
   const files = new Map<string, MeasuredFile>();
   for (const file of journal.fileIds()) {
     const graph = journal.graph(file)!;
@@ -246,13 +272,18 @@ export function measureStorage(
       files.set(file, {
         path: last.state.path,
         group,
-        versions: holdersOf(graph, current, part, file, shares, packs),
+        versions: holdersOf(journal, graph, current, part, file, shared),
       });
     }
   }
   for (const [packId, pack] of packs) {
     if (!isGone(packId)) {
       sharePack(pack, journal.blobOf(packId)?.size ?? packSize(pack));
+    }
+  }
+  for (const [key, holder] of parts) {
+    if (journal.commits.get(key)!.body.changes.length === 0) {
+      holder.stored += shares.get(key)!;
     }
   }
   const root = createNode("", "vault", "", "");
@@ -311,21 +342,21 @@ function headsThatCount(graph: FileGraph): VersionNode[] {
 /**
  * List the versions of a file, and note the contents that they need.
  *
+ * @param journal The received commits.
  * @param graph The history of the file.
  * @param current The versions that the file has now, none when it is deleted.
  * @param part Why the server stores the others.
  * @param file The file identifier.
- * @param shares What one change takes in each commit.
- * @param packs The packs, which receive the contents.
+ * @param shared What the versions share, to complete.
  * @returns The versions, each one with its part of the commits.
  */
 function holdersOf(
+  journal: Journal,
   graph: FileGraph,
   current: VersionNode[],
   part: StoragePart,
   file: string,
-  shares: Map<string, number>,
-  packs: Map<string, Pack>,
+  { shares, packs, parts }: Shared,
 ): Holder[] {
   const holders: Holder[] = [];
   for (const node of [...graph.nodes.values()].filter(isReadable)) {
@@ -339,7 +370,16 @@ function holdersOf(
     // Two devices that made the same version both sent it.
     for (const { commit, change } of node.versions) {
       holder.stored += shares.get(commit)!;
-      for (const [packId, offset, length] of change.chunks ?? []) {
+      const { after } = change;
+      for (const [key] of (after && journal.chainOf(after)) || []) {
+        const known = parts.get(key);
+        if (!known || comesBefore(holder, known)) {
+          parts.set(key, holder);
+        }
+      }
+      for (const [packId, offset, length] of journal.chunksIn(change) ??
+        change.chunks ??
+        []) {
         let pack = packs.get(packId);
         if (!pack) {
           pack = { first: "", isText: false, length: 0, places: new Map() };

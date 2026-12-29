@@ -25,7 +25,7 @@ function platformOf(app: App): Platform {
   return createPlatform({
     app: app as never,
     version: "1.2.3",
-    vault: new ObsidianVaultIO(app as never),
+    vault: new ObsidianVaultIO(app as never, { partials: ".obsidian/partial" }),
     fetch: vi.fn(),
     saveSettings: vi.fn(),
   });

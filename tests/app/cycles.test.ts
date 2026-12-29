@@ -625,7 +625,7 @@ describe("our own writes", () => {
 
     const obsidian = await new ObsidianApp({}).start();
     const real = obsidian as unknown as RealApp;
-    const vault = new ObsidianVaultIO(real);
+    const vault = new ObsidianVaultIO(real, { partials: ".obsidian/partial" });
     const phone = new FakePlatform(account, { name: "Phone", timers });
     Object.assign(phone, { vault });
     const app = new App(phone, null);

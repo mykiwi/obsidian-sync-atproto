@@ -1,5 +1,10 @@
 import type { MirrorCommit, StoredBlob } from "../contracts.js";
-import type { Chunk } from "../format/commit.js";
+import {
+  type Change,
+  type Chunk,
+  lengthOf,
+  type Part,
+} from "../format/commit.js";
 import { compare, FileGraph, type Version } from "./graph.js";
 
 /**
@@ -10,6 +15,37 @@ export interface FileVersion extends Version {
    * The file identifier.
    */
   file: string;
+}
+
+/**
+ * Where a content is: after some parts if there are any, then in some chunks.
+ */
+export interface Place {
+  /**
+   * The commit key of the last part.
+   */
+  after?: string;
+
+  /**
+   * The chunks that follow the parts.
+   */
+  chunks: Chunk[];
+}
+
+/**
+ * The test that says if a pack can be read.
+ */
+type Usable = (packId: string) => boolean;
+
+/**
+ * Get the name of a part, for the writer that looks for it.
+ *
+ * @param after The commit key of the part before it, if any.
+ * @param hash The SHA-256 of its bytes.
+ * @returns The key of the part in `partNames`.
+ */
+function partName(after: string | undefined, hash: string): string {
+  return `${after ?? ""} ${hash}`;
 }
 
 /**
@@ -52,6 +88,22 @@ export class Journal {
   private readonly blobs = new Map<string, StoredBlob>();
 
   /**
+   * The parts of the large contents, by commit key.
+   */
+  private readonly parts = new Map<string, Part>();
+
+  /**
+   * The commit keys of the parts that have each name.
+   */
+  private readonly partNames = new Map<string, string[]>();
+
+  /**
+   * The chunks of the contents that start with parts, once put together. A
+   * file of 100 GB has 50,000 of them, and every cycle asks for them.
+   */
+  private readonly wholes = new WeakMap<Change, Chunk[]>();
+
+  /**
    * Add a commit.
    *
    * @param commit The commit, opened and validated.
@@ -67,6 +119,17 @@ export class Journal {
       const blob = commit.blobs[position];
       if (blob) {
         this.blobs.set(packId, blob);
+      }
+    }
+    const { part } = commit.body;
+    if (part) {
+      this.parts.set(commit.key, part);
+      const name = partName(part.after, part.hash);
+      const same = this.partNames.get(name);
+      if (same) {
+        same.push(commit.key);
+      } else {
+        this.partNames.set(name, [commit.key]);
       }
     }
     for (const change of commit.body.changes) {
@@ -172,15 +235,143 @@ export class Journal {
    *
    * @param hash The SHA-256 of the content.
    * @param usable The test that says if a pack can be read.
-   * @returns The chunks, or `null` when no usable version has the content.
+   * @returns All the chunks, or `null` when no usable version has the content.
    */
-  chunksOf(hash: string, usable: (packId: string) => boolean): Chunk[] | null {
+  chunksOf(hash: string, usable: Usable): Chunk[] | null {
+    const change = this.usableChange(hash, usable);
+    return change && this.chunksIn(change);
+  }
+
+  /**
+   * Find the place of a content that can still be read, to cite it again.
+   *
+   * @param hash The SHA-256 of the content.
+   * @param usable The test that says if a pack can be read.
+   * @returns The place, or `null` when no usable version has the content.
+   */
+  placeOf(hash: string, usable: Usable): Place | null {
+    const change = this.usableChange(hash, usable);
+    return (
+      change && {
+        ...(change.after === undefined ? {} : { after: change.after }),
+        chunks: change.chunks!,
+      }
+    );
+  }
+
+  /**
+   * Find a version whose content can be read.
+   *
+   * @param hash The SHA-256 of the content.
+   * @param usable The test that says if a pack can be read.
+   * @returns The change, or `null` when no usable version has the content.
+   */
+  private usableChange(hash: string, usable: Usable): Change | null {
     for (const { change } of this.contents.get(hash) ?? []) {
-      if (change.chunks?.every(([packId]) => usable(packId))) {
-        return change.chunks;
+      if (this.chunksIn(change)?.every(([packId]) => usable(packId))) {
+        return change;
       }
     }
     return null;
+  }
+
+  /**
+   * Put together the chunks that make the content of a version.
+   *
+   * @param change The version, which is not a deletion.
+   * @returns All the chunks, or `null` when a part is missing or wrong.
+   */
+  chunksIn(change: Change): Chunk[] | null {
+    const { after, chunks = [], size } = change;
+    if (after === undefined) {
+      return chunks;
+    }
+    const known = this.wholes.get(change);
+    if (known) {
+      return known;
+    }
+    const chain = this.chainOf(after);
+    if (!chain) {
+      return null;
+    }
+    const whole = [...chain.map(([, part]) => part.chunks), chunks].flat();
+    if (lengthOf(whole) !== size) {
+      return null;
+    }
+    // A commit never changes: what is whole stays whole.
+    this.wholes.set(change, whole);
+    return whole;
+  }
+
+  /**
+   * List the parts that lead to one of them.
+   *
+   * @param last The commit key of the last part.
+   * @returns The parts with their commit keys, in the order of the content, or
+   *   `null` when one of them is missing.
+   */
+  chainOf(last: string): [key: string, part: Part][] | null {
+    const chain: [string, Part][] = [];
+    // Each part names an earlier commit, so this ends.
+    for (let key: string | undefined = last; key !== undefined;) {
+      const part: Part | undefined = this.parts.get(key);
+      if (!part) {
+        return null;
+      }
+      chain.push([key, part]);
+      key = part.after;
+    }
+    return chain.reverse();
+  }
+
+  /**
+   * Find a part that a new version can cite.
+   *
+   * @param after The commit key of the part before it, if any.
+   * @param hash The SHA-256 of its bytes.
+   * @param usable The test that says if a pack can be read.
+   * @returns The commit key of the part, or `null` when the bytes have to be
+   *   sent.
+   */
+  partAfter(
+    after: string | undefined,
+    hash: string,
+    usable: Usable,
+  ): string | null {
+    const keys = this.partNames.get(partName(after, hash)) ?? [];
+    return keys.find((key) => this.isWhole(key, usable)) ?? null;
+  }
+
+  /**
+   * Determine if a part and the ones before it can be read.
+   *
+   * @param last The commit key of the last part.
+   * @param usable The test that says if a pack can be read.
+   * @returns Whether a version can cite it.
+   */
+  isWhole(last: string, usable: Usable): boolean {
+    return (
+      this.chainOf(last)?.every(([, { chunks }]) =>
+        chunks.every(([packId]) => usable(packId)),
+      ) === true
+    );
+  }
+
+  /**
+   * List the parts that a commit names, and that no reception brought.
+   *
+   * @returns The commit keys, without duplicates.
+   */
+  missingParts(): string[] {
+    const missing = new Set<string>();
+    for (const { body } of this.commits.values()) {
+      for (const { after } of [...body.changes, body.part ?? {}]) {
+        if (after !== undefined && !this.commits.has(after)) {
+          missing.add(after);
+        }
+      }
+    }
+    return [...missing];
   }
 
   /**

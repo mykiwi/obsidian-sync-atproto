@@ -1,4 +1,9 @@
-import type { PendingItem, RemoteWrite, StoredBlob } from "../contracts.js";
+import type {
+  PendingItem,
+  ReadySpan,
+  RemoteWrite,
+  StoredBlob,
+} from "../contracts.js";
 import { utf8 } from "../crypto/bytes.js";
 import {
   type Change,
@@ -7,6 +12,7 @@ import {
   commitTime,
   MAX_BODY,
   MAX_CHANGES,
+  type Part,
   sealCommit,
 } from "../format/commit.js";
 import {
@@ -17,10 +23,14 @@ import {
 } from "../format/pack.js";
 import { isCompressible } from "../format/paths.js";
 import { compare } from "../history/graph.js";
+import type { Place } from "../history/journal.js";
 import type { SyncContext } from "./context.js";
+import { type Halt, type Outlet, passKey, sendLarge } from "./large.js";
+import { PACK_MARGIN } from "./pieces.js";
 import { type Draft, type ReservedKeys, toChange, type Unit } from "./plan.js";
 import { isFile, readDisk } from "./scan.js";
 import { setMeta } from "./state.js";
+import { sizeReady } from "./uploads.js";
 
 /**
  * The largest content of a pack that is stored as a record.
@@ -40,14 +50,17 @@ const REQUEST_BUDGET = 690_000;
 const BODY_BUDGET = MAX_BODY - 12 * 1024;
 
 /**
- * The room that a chunk takes in a commit, blob references included.
+ * The room that a chunk takes in the body of a commit, with the place of its
+ * pack among the blobs. The references of the blobs are outside of the body.
+ *
+ * A merge names the chunks of both versions: they have to fit together.
  */
-const CHUNK_COST = 260;
+const CHUNK_COST = 100;
 
 /**
- * The content that a pack leaves unused, for its envelope and header.
+ * The room that the name of a part takes in the body of a commit.
  */
-const PACK_MARGIN = 50;
+const AFTER_COST = 50;
 
 /**
  * A batch ready to be sent.
@@ -103,6 +116,12 @@ export interface Batch {
    * Indicates if something planned is left for later.
    */
   partial: boolean;
+
+  /**
+   * The versions of a large file that did not leave as a whole, and why. Then
+   * the batch is empty, except after a pause.
+   */
+  halted: { unit: Unit; why: Halt } | null;
 }
 
 /**
@@ -147,12 +166,7 @@ class PackSeries {
   /**
    * The places of the waiting contents.
    */
-  private spans: {
-    hash: string;
-    at: number;
-    offset: number;
-    length: number;
-  }[] = [];
+  private spans: ReadySpan[] = [];
 
   /**
    * The identifier of the pack being filled.
@@ -230,7 +244,7 @@ class PackSeries {
 /**
  * The construction of one batch.
  */
-class BatchBuilder {
+class BatchBuilder implements Outlet {
   /**
    * The largest content of a pack.
    */
@@ -244,7 +258,7 @@ class BatchBuilder {
   /**
    * The places of the contents sent with this batch, by hash.
    */
-  readonly placed = new Map<string, Chunk[]>();
+  readonly placed = new Map<string, Place>();
 
   /**
    * The contents that do not compress, and the ones that do.
@@ -264,7 +278,7 @@ class BatchBuilder {
   constructor(
     private readonly context: SyncContext,
     readonly asBlobs: boolean,
-    private readonly onUploaded: BatchOptions["onUploaded"] = () => {},
+    readonly onUploaded: BatchOptions["onUploaded"] = () => {},
   ) {
     this.packSize = asBlobs
       ? (context.state.get("packTarget") ?? PACK_TARGET) - PACK_MARGIN
@@ -275,31 +289,30 @@ class BatchBuilder {
    * Find where a content already is.
    *
    * @param hash The SHA-256 of the content.
-   * @returns The places, or `null` for a content to send.
+   * @returns The place, or `null` for a content to send.
    */
-  locate(hash: string): Chunk[] | null {
+  locate(hash: string): Place | null {
     const { state } = this.context;
-    return (
-      this.placed.get(hash) ?? state.journal.chunksOf(hash, state.isUsable)
-    );
+    return this.placed.get(hash) ?? state.journal.placeOf(hash, state.isUsable);
   }
 
   /**
    * Get the parts of a content that are already uploaded.
    *
+   * The pieces of a large file do not count: the file could have another
+   * content when they left.
+   *
    * @param hash The SHA-256 of the content.
    * @returns The parts, each in its pack.
    */
-  readySpans(
-    hash: string,
-  ): { packId: string; at: number; offset: number; length: number }[] {
+  readySpans(hash: string): (ReadySpan & { packId: string })[] {
     if (!this.asBlobs) {
       return [];
     }
     return [...this.context.state.ready.values()].flatMap(({ packId, spans }) =>
       spans
-        .filter((span) => span.hash === hash)
-        .map(({ at, offset, length }) => ({ packId, at, offset, length })),
+        .filter((span) => span.hash === hash && span.digest === undefined)
+        .map((span) => ({ packId, ...span })),
     );
   }
 
@@ -312,10 +325,10 @@ class BatchBuilder {
    */
   async place(path: string, hash: string, bytes: Uint8Array): Promise<void> {
     if (bytes.length === 0) {
-      this.placed.set(hash, []);
+      this.placed.set(hash, { chunks: [] });
     } else if (this.locate(hash) === null) {
       const series = isCompressible(path) ? this.series.text : this.series.raw;
-      this.placed.set(hash, await series.add(hash, bytes));
+      this.placed.set(hash, { chunks: await series.add(hash, bytes) });
     }
   }
 
@@ -331,7 +344,7 @@ class BatchBuilder {
     packId: string,
     content: Uint8Array,
     compress: boolean,
-    spans: { hash: string; at: number; offset: number; length: number }[],
+    spans: ReadySpan[],
   ): Promise<void> {
     const { keys, remote, state } = this.context;
     if (!this.asBlobs) {
@@ -370,37 +383,58 @@ class BatchBuilder {
   }
 
   /**
-   * Seal the commit that holds some changes.
+   * Seal the commit that holds some versions.
    *
    * @param key The key reserved for the commit.
    * @param drafts The versions to put in it.
    * @returns The record to create.
    */
-  async commit(key: string, drafts: Draft[]): Promise<RemoteWrite> {
+  commit(key: string, drafts: Draft[]): Promise<RemoteWrite> {
+    const changes = drafts.map((draft): Change => {
+      const { content } = draft;
+      return {
+        ...toChange(draft),
+        // The parts of a large content keep their own blobs.
+        ...(content === null || content.size === 0
+          ? {}
+          : this.locate(content.hash)!),
+      };
+    });
+    return this.seal(key, changes);
+  }
+
+  /**
+   * Seal a commit, with the references of the blobs that its chunks need.
+   *
+   * @param key The commit key.
+   * @param changes The changes that it holds.
+   * @param part The part of a large content that it holds, if any.
+   * @returns The record to create.
+   */
+  async seal(
+    key: string,
+    changes: Change[],
+    part?: Part,
+  ): Promise<RemoteWrite> {
     const { state, keys, device } = this.context;
     const blobs: StoredBlob[] = [];
     const blobPacks: Record<string, number> = {};
-    const changes = drafts.map((draft): Change => {
-      const change = toChange(draft);
-      if (draft.content !== null) {
-        change.chunks =
-          draft.content.size === 0 ? [] : this.locate(draft.content.hash)!;
-        for (const [packId] of change.chunks) {
-          const blob =
-            state.ready.get(packId)?.blob ?? state.journal.blobOf(packId);
-          if (blob && blobPacks[packId] === undefined) {
-            blobPacks[packId] = blobs.length;
-            blobs.push(blob);
-          }
+    for (const { chunks = [] } of [...changes, part ?? {}]) {
+      for (const [packId] of chunks) {
+        const blob =
+          state.ready.get(packId)?.blob ?? state.journal.blobOf(packId);
+        if (blob && blobPacks[packId] === undefined) {
+          blobPacks[packId] = blobs.length;
+          blobs.push(blob);
         }
       }
-      return change;
-    });
+    }
     const body: CommitBody = {
       v: 1,
       device,
       at: commitTime(key),
       ...(blobs.length > 0 ? { blobPacks } : {}),
+      ...(part ? { part } : {}),
       changes,
     };
     return {
@@ -417,15 +451,24 @@ class BatchBuilder {
  *
  * @param builder The batch under construction.
  * @param draft The version to send.
+ * @param partSize The size of the parts of a large content. They are not in the
+ *   commit of the version, which only names the last one.
  * @returns The number of bytes.
  */
-function cost(builder: BatchBuilder, draft: Draft): number {
+function cost(builder: BatchBuilder, draft: Draft, partSize: number): number {
   const { content } = draft;
-  const packs = content
-    ? (builder.locate(content.hash)?.length ??
-      Math.ceil(content.size / builder.packSize) + 1)
-    : 0;
-  return utf8(JSON.stringify(toChange(draft))).length + packs * CHUNK_COST;
+  let room = utf8(JSON.stringify(toChange(draft))).length;
+  if (content) {
+    const place = builder.locate(content.hash);
+    const inline = Math.min(content.size, partSize);
+    const chunks =
+      place?.chunks.length ?? Math.ceil(inline / builder.packSize) + 1;
+    room += chunks * CHUNK_COST;
+    if (place ? place.after !== undefined : content.size > partSize) {
+      room += AFTER_COST;
+    }
+  }
+  return room;
 }
 
 /**
@@ -472,14 +515,23 @@ function sum(sizes: Iterable<number>): number {
  * @returns The size before compression, in bytes.
  */
 export function sizeLeft(context: SyncContext, units: Unit[]): number {
+  const { state, uploads } = context;
   const sizes = newContents(
     new BatchBuilder(context, true),
     units.flatMap((unit) => [...unit.local, ...unit.computed]),
   );
-  const uploaded = [...context.state.ready.values()]
-    .flatMap(({ spans }) => spans)
-    .filter(({ hash }) => sizes.has(hash));
-  return sum(sizes.values()) - sum(uploaded.map(({ length }) => length));
+  // Where the bytes that are not in a part start, for each content.
+  const starts = new Map(
+    [...sizes.keys()].map((hash) => [
+      hash,
+      uploads.find(hash, state.journal, state.isUsable)?.at ?? 0,
+    ]),
+  );
+  const uploaded = sizeReady(
+    state.ready.values(),
+    (hash, at) => at >= (starts.get(hash) ?? Infinity),
+  );
+  return Math.max(0, sum(sizes.values()) - sum(starts.values()) - uploaded);
 }
 
 /**
@@ -499,12 +551,14 @@ export async function buildBatch(
   options: BatchOptions,
 ): Promise<Batch> {
   const probe = new BatchBuilder(context, false);
+  // What is read in pieces leaves in pieces, which only blobs can hold.
+  const most = Math.min(RECORD_CONTENT, context.wholeLimit);
   const sized = units.map((unit) => {
     const sizes = newContents(probe, [...unit.local, ...unit.computed]);
     const large =
-      [...sizes.values()].some((size) => size > RECORD_CONTENT) ||
+      [...sizes.values()].some((size) => size > most) ||
       // The versions of the disk always leave together.
-      sum(newContents(probe, unit.local).values()) > RECORD_CONTENT;
+      sum(newContents(probe, unit.local).values()) > most;
     return { unit, large, total: sum(sizes.values()) };
   });
   const small = sized.filter((item) => !item.large);
@@ -531,12 +585,13 @@ export async function buildBatch(
   const gone: Unit[] = [];
   const unreadable: Batch["unreadable"] = [];
   let partial = candidates.length < units.length;
+  let halted: Batch["halted"] = null;
   let spent = 0;
   let localCost = 0;
   let computedCost = 0;
 
   const costOf = (drafts: Draft[]): number =>
-    sum(drafts.map((draft) => cost(builder, draft)));
+    sum(drafts.map((draft) => cost(builder, draft, context.partSize)));
   const fits = (nextLocal: Draft[], nextComputed: Draft[]): boolean => {
     const contents = sum(
       newContents(builder, [...nextLocal, ...nextComputed]).values(),
@@ -573,17 +628,39 @@ export async function buildBatch(
         continue;
       }
     }
+    if (taken.length > 0 && hasParts(context, builder, unit.local)) {
+      // The commits of its parts are later than the keys of this batch, which
+      // has to leave first. The budget is not enough to say so: a rename takes
+      // nothing of it.
+      partial = true;
+      break;
+    }
     const before =
       spent + sum(newContents(builder, [...unit.local, ...later]).values());
-    const read = await takeLocal(context, builder, unit.local, budget - spent);
-    if (read === "gone") {
+    const lastTime = context.state.get("lastTime");
+    const read = await takeLocal(
+      context,
+      builder,
+      unit.local,
+      budget - spent,
+      options.keys.local,
+    );
+    if (typeof read === "object" && "why" in read) {
       partial = true;
-      gone.push(unit);
-      continue;
+      halted = { unit, why: read.why };
+      break;
     }
-    if (typeof read === "object") {
+    if (read === "gone" || typeof read === "object") {
       partial = true;
-      unreadable.push(read);
+      if (read === "gone") {
+        gone.push(unit);
+      } else {
+        unreadable.push(read);
+      }
+      if (context.state.get("lastTime") !== lastTime) {
+        // A part left before the file changed: the keys are too old.
+        break;
+      }
       continue;
     }
     if (read === "changed") {
@@ -609,6 +686,19 @@ export async function buildBatch(
     }
     if (unit.local.length === 0 && later.length === 0) {
       continue;
+    }
+    const late = [...unit.local, ...later]
+      .map(({ content }) => content && builder.locate(content.hash)?.after)
+      .find((after) => after && after >= options.keys.local);
+    if (late) {
+      // A device whose clock is ahead sent this content: a version always comes
+      // after the parts that it names.
+      partial = true;
+      if (taken.length === 0) {
+        await passKey(context, late);
+        halted = { unit, why: "replan" };
+      }
+      break;
     }
     spent = before;
     localCost += costOf(unit.local);
@@ -657,6 +747,7 @@ export async function buildBatch(
       )
       .map(({ path }) => path),
     partial,
+    halted,
   };
 }
 
@@ -670,15 +761,19 @@ export async function buildBatch(
  * @param builder The batch under construction.
  * @param drafts The versions that record what the disk has.
  * @param room What the batch can still hold, in bytes.
- * @returns Whether the files are as the scan saw them, or the one that cannot be
- *   read.
+ * @param key The commit key reserved for these versions.
+ * @returns Whether the files are as the scan saw them, why a large one did not
+ *   leave as a whole, or the one that cannot be read.
  */
 async function takeLocal(
   context: SyncContext,
   builder: BatchBuilder,
   drafts: Draft[],
   room: number,
-): Promise<"same" | "changed" | "gone" | Batch["unreadable"][number]> {
+  key: string,
+): Promise<
+  "same" | "changed" | "gone" | { why: Halt } | Batch["unreadable"][number]
+> {
   let result: "same" | "changed" = "same";
   for (const draft of drafts) {
     const { content } = draft;
@@ -690,13 +785,25 @@ async function takeLocal(
       continue;
     }
     const { localPath } = content.source;
+    if (content.size > context.wholeLimit) {
+      const sent = await sendLarge(context, builder, draft, localPath, key);
+      if (sent === "unreadable") {
+        return { file: draft.file, localPath };
+      }
+      if (typeof sent === "string") {
+        return sent === "gone" ? sent : { why: sent };
+      }
+      builder.placed.set(content.hash, sent);
+      continue;
+    }
     const read = await readDisk(context, localPath);
     if (!read) {
       // The next scan must not trust the date of what it read before.
       await context.state.save([
         { table: "hashes", key: localPath, value: undefined },
       ]);
-      return (await isFile(context, localPath, true))
+      return (await isFile(context, localPath, true)) &&
+        !(await isLarge(context, localPath))
         ? { file: draft.file, localPath }
         : "gone";
     }
@@ -726,4 +833,43 @@ async function takeLocal(
     await builder.place(draft.path, file.hash, bytes);
   }
   return result;
+}
+
+/**
+ * Determine if a file became too large to be read as a whole.
+ *
+ * @param context The context of the cycle.
+ * @param localPath The path on this disk.
+ * @returns Whether it is large now.
+ */
+async function isLarge(
+  { vault, wholeLimit }: SyncContext,
+  localPath: string,
+): Promise<boolean> {
+  try {
+    return ((await vault.stat(localPath))?.size ?? 0) > wholeLimit;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Determine if some versions hold a large file with parts to send.
+ *
+ * @param context The context of the cycle.
+ * @param builder The batch under construction.
+ * @param drafts The versions that record what the disk has.
+ * @returns Whether other commits have to leave before the one of the versions.
+ */
+function hasParts(
+  { wholeLimit, partSize }: SyncContext,
+  builder: BatchBuilder,
+  drafts: Draft[],
+): boolean {
+  return drafts.some(
+    ({ content }) =>
+      content?.source.kind === "disk" &&
+      content.size > Math.max(wholeLimit, partSize) &&
+      builder.locate(content.hash) === null,
+  );
 }

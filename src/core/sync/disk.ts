@@ -7,8 +7,14 @@ import type {
 } from "../contracts.js";
 import { contentHash } from "../format/commit.js";
 import { MOVE_SUFFIX } from "../format/paths.js";
-import type { ContentReader } from "./contents.js";
+import { type ContentReader, PartialError, TurnEnd } from "./contents.js";
 import type { SyncContext } from "./context.js";
+import {
+  eachPiece,
+  type Fingerprint,
+  fingerprint,
+  RunningHash,
+} from "./pieces.js";
 import type { ProblemList } from "./problems.js";
 import { applyEvents, safeDate } from "./scan.js";
 
@@ -34,17 +40,23 @@ export function refusalKey(file: string, hash: string | null): string {
 }
 
 /**
- * Determine if a file is the beginning of the content that it should have.
- *
- * @param bytes What the disk has.
- * @param target The whole content.
- * @returns Whether the end is missing, and nothing else differs.
+ * A content to write.
  */
-function isCut(bytes: Uint8Array, target: Uint8Array): boolean {
-  return (
-    bytes.length < target.length &&
-    bytes.every((byte, index) => byte === target[index])
-  );
+interface Loaded {
+  /**
+   * The SHA-256 of the content, also the name of its partial file.
+   */
+  hash: string;
+
+  /**
+   * The size in bytes.
+   */
+  size: number;
+
+  /**
+   * The content, or `null` for a large one, which is in a partial file.
+   */
+  bytes: Uint8Array | null;
 }
 
 /**
@@ -129,7 +141,7 @@ export class DiskWriter {
       return busy;
     }
     // The user may have renamed a file that was left incomplete.
-    await applyEvents(this.context, { remember: true });
+    await applyEvents(this.context);
     // A temporary file may go back to its old path: the operations that were
     // waiting for that path are looked at before.
     const intents = [...this.context.state.intents.values()].sort(
@@ -173,19 +185,18 @@ export class DiskWriter {
     if (intent.kind === "move") {
       return this.resumeMove(intent);
     }
-    let bytes: Uint8Array | null;
-    try {
-      bytes = await this.context.vault.read(intent.to!);
-    } catch {
-      this.problems.add(
-        intent.file,
-        "read-failed",
-        "The file cannot be read.",
-        intent.to!,
-      );
+    if (this.isLarge(intent) && this.problems.postpone(intent.file)) {
+      // On a full disk, each cycle would write gigabytes before the notes leave.
       return true;
     }
-    const now = bytes && (await contentHash(bytes));
+    let found: Fingerprint | null;
+    try {
+      found = await fingerprint(this.context, intent.to!);
+    } catch {
+      this.reportUnread(intent);
+      return true;
+    }
+    const now = found && found.hash;
     if (now === intent.hash) {
       await this.finish(intent, null);
       return false;
@@ -203,17 +214,19 @@ export class DiskWriter {
     }
     const refusal = refusalKey(intent.file, intent.hash);
     let cut = false;
-    if (bytes && now !== intent.expected) {
-      let target: Uint8Array | null;
+    if (found && now !== intent.expected) {
+      let target: Loaded | null;
       try {
         target = await this.load(intent);
       } catch (error) {
-        this.reader.tolerate(error);
+        if (!(error instanceof PartialError)) {
+          this.reader.tolerate(error);
+        }
         return true;
       }
       if (!target) {
         const heads = state.journal.graph(intent.file)!.heads();
-        const typed = bytes.length > 0 && !state.refusals.has(refusal);
+        const typed = found.size > 0 && !state.refusals.has(refusal);
         if (!typed && heads.some(({ id }) => id === intent.target)) {
           // This is a cut file, and the content may come back.
           return true;
@@ -223,7 +236,12 @@ export class DiskWriter {
         await this.forgetIncomplete(intent, refusal);
         return false;
       }
-      cut = isCut(bytes, target);
+      try {
+        cut = await this.isCut(found, target);
+      } catch {
+        this.reportUnread(intent);
+        return true;
+      }
       if (!cut) {
         if (state.refusals.has(refusal)) {
           await this.forgetIncomplete(intent, refusal);
@@ -276,12 +294,7 @@ export class DiskWriter {
     const arrived = await this.hashAt(intent.to!);
     if (kept === UNREADABLE || arrived === UNREADABLE) {
       // Giving up here would take the move for one of the user.
-      this.problems.add(
-        intent.file,
-        "read-failed",
-        "The file cannot be read.",
-        intent.to!,
-      );
+      this.reportUnread(intent);
       return true;
     }
     if (kept !== null) {
@@ -409,13 +422,23 @@ export class DiskWriter {
    *
    * @param intent The operation.
    * @returns Whether the disk has the target state.
+   *
+   * @throws {RemoteError} When the server cannot be reached.
    */
   async run(intent: Intent): Promise<boolean> {
     const { state, vault } = this.context;
-    let bytes: Uint8Array | null = null;
+    let content: Loaded | null = null;
     if (intent.kind !== "delete" && intent.hash !== intent.expected) {
-      bytes = await this.load(intent);
-      if (!bytes) {
+      try {
+        content = await this.load(intent);
+      } catch (error) {
+        if (!(error instanceof PartialError)) {
+          throw error;
+        }
+        // As after a download that failed, the next cycle tries again.
+        return false;
+      }
+      if (!content) {
         if (state.intents.has(intent.file) && intent.from !== intent.temp) {
           // A file that is already at its new path only misses its content: the
           // device must not take the move for one of its user.
@@ -432,7 +455,10 @@ export class DiskWriter {
       return false;
     }
     const started = { ...intent, tries: intent.tries + 1 };
-    await this.announce([started]);
+    // A large content is checked for a while before the disk changes. Closing
+    // Obsidian meanwhile leaves nothing half written, and is not a failed try.
+    const checked = content && !content.bytes ? intent : started;
+    await this.announce([started.kind === "move" ? started : checked]);
     if (started.kind === "delete") {
       return this.check(
         started,
@@ -442,25 +468,33 @@ export class DiskWriter {
     let result: DiskResult = { done: true, stat: null };
     if (started.kind === "move" && started.from !== started.to) {
       result = await vault.move(started.from!, started.to!, started.expected!);
-    } else if (!bytes && (await this.hashAt(started.to!)) !== started.hash) {
+    } else if (!content && (await this.hashAt(started.to!)) !== started.hash) {
       // Nothing to do, provided that the disk still is what the index says.
       result = { done: false, reason: "changed" };
     }
-    if (!result.done || !bytes) {
+    if (!result.done || !content) {
       return this.check(started, result);
     }
-    const writing =
-      started.kind === "move" ? await this.arrive(started) : started;
-    result = await vault.write(
-      writing.to!,
-      bytes,
-      writing.expected,
-      this.dateOf(writing),
-    );
+    let writing =
+      started.kind === "move" ? await this.arrive(checked) : checked;
+    const date = this.dateOf(writing);
+    result = content.bytes
+      ? await vault.write(writing.to!, content.bytes, writing.expected, date)
+      : await vault.adopt(
+          content.hash,
+          content.hash,
+          writing.to!,
+          writing.expected,
+          date,
+          async () => {
+            writing = { ...writing, tries: started.tries };
+            await this.announce([writing]);
+          },
+        );
     if (
       !result.done &&
       result.reason === "failed" &&
-      (await this.hasLeft(writing, bytes))
+      (await this.hasLeft(writing, content))
     ) {
       // The operation stays recorded: what is on the disk is not a version of
       // the user, and the next cycle finishes it.
@@ -504,21 +538,85 @@ export class DiskWriter {
    * @returns Whether the disk has the content or its beginning, and not the
    *   version of before.
    */
-  private async hasLeft(intent: Intent, target: Uint8Array): Promise<boolean> {
-    const { state, vault } = this.context;
+  private async hasLeft(intent: Intent, target: Loaded): Promise<boolean> {
+    const { state } = this.context;
     // The expected content may itself be what an earlier attempt left.
     const entry = state.index.get(intent.replaces ?? intent.file);
     try {
-      const bytes = await vault.read(intent.to!);
-      const hash = bytes && (await contentHash(bytes));
+      const found = await fingerprint(this.context, intent.to!);
       return (
-        bytes !== null &&
-        hash !== entry?.hash &&
-        (hash === intent.hash || isCut(bytes, target))
+        found !== null &&
+        found.hash !== entry?.hash &&
+        (found.hash === intent.hash || (await this.isCut(found, target)))
       );
     } catch {
       return true;
     }
+  }
+
+  /**
+   * Determine if a file is the beginning of the content that it should have.
+   *
+   * @param found What the disk has.
+   * @param target The whole content.
+   * @returns Whether the end is missing, and nothing else differs.
+   *
+   * @throws {Error} When the partial file cannot be read.
+   */
+  private async isCut(found: Fingerprint, target: Loaded): Promise<boolean> {
+    const { size } = found;
+    if (size >= target.size) {
+      return false;
+    }
+    if (target.bytes) {
+      return (await contentHash(target.bytes.subarray(0, size))) === found.hash;
+    }
+    const { vault, wholeLimit } = this.context;
+    const file = await vault.partials.open(target.hash);
+    try {
+      const start = new RunningHash();
+      if (file && file.size >= size) {
+        await eachPiece(
+          file,
+          wholeLimit,
+          (bytes) => {
+            start.add(bytes);
+          },
+          size,
+        );
+      }
+      return start.size === size && start.end() === found.hash;
+    } finally {
+      await file?.close();
+    }
+  }
+
+  /**
+   * Determine if an operation writes a content that is not held as a whole.
+   *
+   * @param intent The operation.
+   * @returns Whether its target is a large file with another content.
+   */
+  private isLarge({ file, target, hash, expected }: Intent): boolean {
+    const { state, wholeLimit } = this.context;
+    const node = state.journal.graph(file)?.node(target);
+    const size = node?.versions[0]!.change.size ?? 0;
+    return hash !== null && hash !== expected && size > wholeLimit;
+  }
+
+  /**
+   * Report a file whose content decides what remains to do, and that the disk
+   * does not give.
+   *
+   * @param intent The operation.
+   */
+  private reportUnread(intent: Intent): void {
+    this.problems.add(
+      intent.file,
+      "read-failed",
+      "The file cannot be read.",
+      intent.to!,
+    );
   }
 
   /**
@@ -533,6 +631,7 @@ export class DiskWriter {
       "write-failed",
       detail,
       intent.to ?? intent.from ?? undefined,
+      this.isLarge(intent),
     );
   }
 
@@ -614,7 +713,7 @@ export class DiskWriter {
       if (isWritten) {
         // The user may have renamed the file in the middle of the writing. Its
         // content is then the beginning of a version, under another name.
-        const tries = intent.tries - 1;
+        const tries = Math.max(0, intent.tries - 1);
         await this.announce([{ ...intent, tries, lost: true }]);
         return false;
       }
@@ -689,12 +788,34 @@ export class DiskWriter {
    * Load the content that an operation writes.
    *
    * @param intent The operation.
-   * @returns The bytes, or `null` when nobody has them anymore.
+   * @returns The content, or `null` when nobody has it anymore.
+   *
+   * @throws {RemoteError} When the server cannot be reached.
+   * @throws {PartialError} When the disk refuses a large content, which is
+   *   reported.
    */
-  private async load(intent: Intent): Promise<Uint8Array | null> {
-    const bytes = await this.reader.find(intent.hash!, this.onRead);
-    if (!bytes) {
-      const code = this.reader.problemOf(intent.hash!);
+  private async load(intent: Intent): Promise<Loaded | null> {
+    const { state, wholeLimit } = this.context;
+    const hash = intent.hash!;
+    const node = state.journal.graph(intent.file)!.node(intent.target)!;
+    const isLarge = (node.versions[0]!.change.size ?? 0) > wholeLimit;
+    let content: Loaded | null;
+    try {
+      const size = isLarge ? await this.reader.save(hash, this.onRead) : null;
+      const bytes = isLarge ? null : await this.reader.find(hash, this.onRead);
+      content = isLarge
+        ? size === null
+          ? null
+          : { hash, size, bytes }
+        : bytes && { hash, size: bytes.length, bytes };
+    } catch (error) {
+      if (error instanceof PartialError && !(error instanceof TurnEnd)) {
+        this.report(intent, error.message);
+      }
+      throw error;
+    }
+    if (!content) {
+      const code = this.reader.problemOf(hash);
       this.problems.add(
         intent.file,
         code,
@@ -704,7 +825,7 @@ export class DiskWriter {
         intent.to ?? undefined,
       );
     }
-    return bytes;
+    return content;
   }
 
   /**
@@ -743,8 +864,7 @@ export class DiskWriter {
    */
   private async hashAt(path: string): Promise<string | null> {
     try {
-      const bytes = await this.context.vault.read(path);
-      return bytes && (await contentHash(bytes));
+      return (await fingerprint(this.context, path))?.hash ?? null;
     } catch {
       return UNREADABLE;
     }

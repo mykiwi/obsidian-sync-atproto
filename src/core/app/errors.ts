@@ -100,6 +100,7 @@ export const PROBLEM_MESSAGES: Record<ProblemCode, string> = {
   hidden: "Hidden files and the Obsidian folder are not synchronized.",
   "path-invalid": "Its path cannot be used on every device.",
   "too-large": "It is larger than the maximum size.",
+  "too-large-for-server": "It is too large for the server.",
   "name-impossible": "Its name is impossible on this device.",
   "case-clash":
     "Another file or folder has this name, or the same one with other capital letters.",

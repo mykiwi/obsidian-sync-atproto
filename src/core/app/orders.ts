@@ -155,11 +155,16 @@ export function goalOfDeletion(
  *
  * @param goals What the user expects.
  * @param state The local state after the cycle.
+ * @param hasMore Whether the next cycle goes on with the work of this one.
  * @returns Whether everything is done, or waits for the next cycle.
  *
  * @throws {UserError} When something keeps a part of the order from being done.
  */
-export function outcomeOfOrder(goals: Goal[], state: SyncState): Outcome {
+export function outcomeOfOrder(
+  goals: Goal[],
+  state: SyncState,
+  hasMore: boolean,
+): Outcome {
   const waiting = new Set([
     ...[...state.requests.values()].map((request) =>
       request.kind === "resolve" ? request.copy : request.file,
@@ -192,6 +197,9 @@ export function outcomeOfOrder(goals: Goal[], state: SyncState): Outcome {
       isLate = true;
     } else if (progress) {
       blocked.push({ path, reason: progress.reason });
+    } else {
+      // A large file may still be on its way.
+      isLate ||= hasMore;
     }
   }
   const [first] = blocked;

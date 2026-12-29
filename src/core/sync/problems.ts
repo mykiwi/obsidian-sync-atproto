@@ -12,6 +12,18 @@ const FIRST_DELAY = 30_000;
 const LAST_DELAY = 60 * 60 * 1000;
 
 /**
+ * The first delay before a large file is tried again.
+ *
+ * Each attempt may receive or write gigabytes, on a disk that is still full.
+ */
+const FIRST_LARGE_DELAY = 10 * 60 * 1000;
+
+/**
+ * The longest delay before a large file is tried again.
+ */
+const LAST_LARGE_DELAY = 6 * 60 * 60 * 1000;
+
+/**
  * The problems that a new attempt may solve, and that is worth a delay.
  *
  * A file that cannot be read is not one of them: each scan reads it anyway.
@@ -45,8 +57,15 @@ export class ProblemList {
    * @param code The nature of the problem.
    * @param detail The technical detail, without any secret.
    * @param path The path to show.
+   * @param isLarge Whether a new attempt handles a large file.
    */
-  add(subject: string, code: ProblemCode, detail: string, path?: string): void {
+  add(
+    subject: string,
+    code: ProblemCode,
+    detail: string,
+    path?: string,
+    isLarge = false,
+  ): void {
     const now = this.context.now();
     const known = this.context.state.problems.get(subject);
     const same = known?.code === code ? known : undefined;
@@ -58,6 +77,7 @@ export class ProblemList {
       lastTry: now,
       tries: (same?.tries ?? 0) + 1,
       ...(path === undefined ? {} : { path }),
+      ...(isLarge ? { isLarge: true as const } : {}),
     });
   }
 
@@ -72,7 +92,10 @@ export class ProblemList {
     if (!known || !RETRIED.has(known.code)) {
       return false;
     }
-    const delay = Math.min(FIRST_DELAY * 2 ** (known.tries - 1), LAST_DELAY);
+    const [first, last] = known.isLarge
+      ? [FIRST_LARGE_DELAY, LAST_LARGE_DELAY]
+      : [FIRST_DELAY, LAST_DELAY];
+    const delay = Math.min(first * 2 ** (known.tries - 1), last);
     const waited = this.context.now() - known.lastTry;
     // A date in the future comes from a clock that was wrong.
     if (waited < 0 || waited >= delay) {
@@ -90,6 +113,16 @@ export class ProblemList {
    */
   has(subject: string): boolean {
     return this.found.has(subject);
+  }
+
+  /**
+   * Determine if a file has a kind of problem.
+   *
+   * @param code The nature of the problem.
+   * @returns Whether this cycle found one.
+   */
+  includes(code: ProblemCode): boolean {
+    return [...this.found.values()].some((problem) => problem.code === code);
   }
 
   /**

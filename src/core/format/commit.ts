@@ -56,7 +56,7 @@ const ORIGINS = [
 export type Origin = (typeof ORIGINS)[number];
 
 /**
- * A part of a pack: its identifier, then an offset and a length in bytes.
+ * A piece of a pack: its identifier, then an offset and a length in bytes.
  */
 export type Chunk = [packId: string, offset: number, length: number];
 
@@ -100,7 +100,13 @@ export interface Change {
   mtime?: number;
 
   /**
-   * The parts of packs that make the content. Absent for a deletion.
+   * The commit key of the part that the content starts with, after the parts
+   * that come before it. The chunks follow. Only a large content has parts.
+   */
+  after?: string;
+
+  /**
+   * The chunks that make the content, or its end. Absent for a deletion.
    */
   chunks?: Chunk[];
 
@@ -118,6 +124,29 @@ export interface Change {
    * The file that this one is a copy of, or that was at its path.
    */
   counterpart?: string;
+}
+
+/**
+ * A run of chunks that the versions of large files put before their own.
+ *
+ * One commit cannot list all the chunks of a file of any size.
+ */
+export interface Part {
+  /**
+   * The SHA-256 of the bytes that these chunks designate, hex. Writers look for
+   * it before they send the same bytes again.
+   */
+  hash: string;
+
+  /**
+   * The chunks, in the order of the content.
+   */
+  chunks: Chunk[];
+
+  /**
+   * The commit key of the part that comes before this one, if any.
+   */
+  after?: string;
 }
 
 /**
@@ -143,6 +172,11 @@ export interface CommitBody {
    * The packs stored as blobs, with their position in the record.
    */
   blobPacks?: Record<string, number>;
+
+  /**
+   * The part of a large content that the commit holds, if any.
+   */
+  part?: Part;
 
   /**
    * The changes, one by file.
@@ -395,6 +429,12 @@ function readBody(
   if (json.blobPacks !== undefined) {
     body.blobPacks = readBlobPacks(json.blobPacks, problems);
   }
+  const part = json.part === undefined ? null : readPart(json.part, key);
+  if (part) {
+    body.part = part;
+  } else if (json.part !== undefined) {
+    problems.push("The part of a content is not valid.");
+  }
   return { kind: "commit", body };
 }
 
@@ -420,6 +460,31 @@ function readBlobPacks(
     }
   }
   return packs;
+}
+
+/**
+ * Read a part of a content.
+ *
+ * A wrong one is left out: only the files that need it are affected.
+ *
+ * @param value The part to read.
+ * @param key The commit key.
+ * @returns The part, or `null` when it is not valid.
+ */
+function readPart(value: unknown, key: string): Part | null {
+  if (!isObject(value)) {
+    return null;
+  }
+  const { hash, chunks, after } = value;
+  if (
+    !isHash(hash) ||
+    !isChunkList(chunks) ||
+    chunks.length === 0 ||
+    (after !== undefined && !isBefore(after, key))
+  ) {
+    return null;
+  }
+  return { hash, chunks, ...(after === undefined ? {} : { after }) };
 }
 
 /**
@@ -478,14 +543,14 @@ function readChange(
 
   const parents: unknown[] = Array.isArray(value.parents) ? value.parents : [];
   // A parent with a smaller key makes a loop in the history impossible.
-  change.parents = parents.filter(isCommitKey).filter((parent) => parent < key);
+  change.parents = parents.filter((parent) => isBefore(parent, key));
   if (!Array.isArray(value.parents)) {
     reasons.push("The parents are missing.");
   } else if (change.parents.length < parents.length) {
     reasons.push("A parent is not an earlier commit.");
   }
 
-  reasons.push(readState(value, change));
+  reasons.push(readState(value, change, key));
   const refused = reasons.find((reason) => reason !== null);
   if (refused) {
     change.refused = refused;
@@ -499,32 +564,40 @@ function readChange(
  *
  * @param value The change to read.
  * @param change The change that receives the valid fields.
+ * @param key The commit key.
  * @returns The reason to refuse the change, or `null`.
  */
 function readState(
   value: Record<string, unknown>,
   change: ReadChange,
+  key: string,
 ): string | null {
-  const { deleted, hash, size, chunks } = value;
+  const { deleted, hash, size, chunks, after } = value;
   if (deleted === true) {
     change.deleted = true;
-    return hash === undefined && size === undefined && chunks === undefined
+    return [hash, size, chunks, after].every((field) => field === undefined)
       ? null
       : "A deletion has a content.";
   }
   if (deleted !== undefined) {
     return "The deletion mark is not valid.";
   }
-  if (typeof hash !== "string" || !/^[0-9a-f]{64}$/u.test(hash)) {
+  if (!isHash(hash)) {
     return "The hash is missing or not valid.";
   }
   if (!isCount(size)) {
     return "The size is missing or not valid.";
   }
-  if (!Array.isArray(chunks) || !chunks.every(isChunk)) {
+  if (!isChunkList(chunks)) {
     return "The chunks are missing or not valid.";
   }
-  if (chunks.reduce((sum, [, , length]) => sum + length, 0) !== size) {
+  if (after !== undefined && !isBefore(after, key)) {
+    // With a smaller key, a list of parts always ends.
+    return "The part before the chunks is not an earlier commit.";
+  }
+  const length = lengthOf(chunks);
+  // The parts are in other commits, which may not be there yet.
+  if (after === undefined ? length !== size : length > size) {
     return "The chunks do not make the size.";
   }
   if (size === 0 && hash !== EMPTY_HASH) {
@@ -533,7 +606,20 @@ function readState(
   change.hash = hash;
   change.size = size;
   change.chunks = chunks;
+  if (after !== undefined) {
+    change.after = after;
+  }
   return null;
+}
+
+/**
+ * Add up the lengths of some chunks.
+ *
+ * @param chunks The chunks to measure.
+ * @returns The size of the content that they make, in bytes.
+ */
+export function lengthOf(chunks: Chunk[]): number {
+  return chunks.reduce((sum, [, , length]) => sum + length, 0);
 }
 
 /**
@@ -616,7 +702,28 @@ function isCommitKey(value: unknown): value is string {
 }
 
 /**
- * Determine if a value is a part of a pack that is not empty.
+ * Determine if a value is the key of a commit that comes before another one.
+ */
+function isBefore(value: unknown, key: string): value is string {
+  return isCommitKey(value) && value < key;
+}
+
+/**
+ * Determine if a value is a SHA-256 in hex.
+ */
+function isHash(value: unknown): value is string {
+  return typeof value === "string" && /^[0-9a-f]{64}$/u.test(value);
+}
+
+/**
+ * Determine if a value is a list of chunks, which may be empty.
+ */
+function isChunkList(value: unknown): value is Chunk[] {
+  return Array.isArray(value) && value.every(isChunk);
+}
+
+/**
+ * Determine if a value is a piece of a pack that is not empty.
  */
 function isChunk(value: unknown): value is Chunk {
   return (

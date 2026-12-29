@@ -8,7 +8,13 @@ import {
   type SettingDefinitionItem,
   type SettingDefinitionRender,
 } from "obsidian";
-import { copyText, describeError, formatDate, formatSize } from "./common.js";
+import {
+  MEGABYTE,
+  copyText,
+  describeError,
+  formatDate,
+  formatSize,
+} from "./common.js";
 import {
   openChangePassphrase,
   openDisconnect,
@@ -23,11 +29,6 @@ import type { Progress } from "../../core/contracts.js";
 import { openSetup } from "./setup.js";
 import { describeStatus } from "./status.js";
 import { StoragePage, totalOf } from "./storage.js";
-
-/**
- * The bytes in the unit of the maximum size.
- */
-const MEGABYTE = 1024 * 1024;
 
 /**
  * The names of what opens the vault.
@@ -86,7 +87,10 @@ export class AtprotoSettingTab extends PluginSettingTab {
       case "delay":
         return settings.delayMs / 1000;
       case "maxSize":
-        return Math.round((settings.maxSize / MEGABYTE) * 10) / 10;
+        // Rounded to zero, a small limit would read like no limit.
+        return settings.maxSize === 0
+          ? 0
+          : Math.max(0.1, Math.round((settings.maxSize / MEGABYTE) * 10) / 10);
       case "confirmMassDeletions":
         return settings.confirmMassDeletions;
     }
@@ -263,12 +267,11 @@ export class AtprotoSettingTab extends PluginSettingTab {
           this.exclusionsRow(),
           {
             name: "Maximum file size",
-            desc: "In megabytes. Larger files stay where they are, on every device. A large file can close Obsidian on a phone.",
+            desc: "In megabytes, 0 for no limit. Larger files stay where they are, on every device.",
             control: {
               type: "number",
               key: "maxSize",
-              min: 1,
-              max: 1024,
+              min: 0,
               step: "any",
             },
           },

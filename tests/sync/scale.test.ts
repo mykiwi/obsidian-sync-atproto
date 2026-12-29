@@ -250,7 +250,8 @@ describe("20,000 notes and 50,000 versions", () => {
     await laptop.restart();
     expect(await costOf(laptop)).toEqual({
       remote: { getHead: 1 },
-      vault: { list: 1 },
+      // The last session may have left a large file half received.
+      vault: { list: 1, "partials.list": 1 },
     });
   });
 

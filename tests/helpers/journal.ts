@@ -14,6 +14,7 @@ import { openVaultKeys, type VaultKeys } from "../../src/core/crypto/keys.js";
 import {
   commitKey,
   contentHash,
+  type ReadBody,
   readCommit,
   type ReadChange,
 } from "../../src/core/format/commit.js";
@@ -208,6 +209,46 @@ export async function versionsOn(server: FakeServer): Promise<ServerVersion[]> {
 }
 
 /**
+ * A commit as the server holds it, opened.
+ */
+export interface ServerCommit {
+  /**
+   * What names the commit, and tells its time.
+   */
+  key: string;
+
+  /**
+   * What the commit says.
+   */
+  body: ReadBody;
+
+  /**
+   * The number of blobs that its record names.
+   */
+  blobs: number;
+}
+
+/**
+ * Open every commit that holds a part of a large file.
+ *
+ * @param server The server to read.
+ * @returns The commits, in the order of their keys.
+ */
+export async function partsOn(server: FakeServer): Promise<ServerCommit[]> {
+  const { metaBits } = await vaultKeys();
+  const store = server.connect();
+  const commits: ServerCommit[] = [];
+  for (const { key } of await listCommitKeys(server)) {
+    const record = (await store.getCommit(key))!;
+    const reading = await readCommit(metaBits, key, record.body);
+    if (reading.kind === "commit" && reading.body.part) {
+      commits.push({ key, body: reading.body, blobs: record.blobs.length });
+    }
+  }
+  return commits;
+}
+
+/**
  * List the commits of a server.
  *
  * @param server The server to read.
@@ -313,6 +354,24 @@ export async function problemsOf(
 }
 
 /**
+ * Get what a device shows of its problems besides their nature.
+ *
+ * @param device The device to look at.
+ * @returns The stored details, by path, or by subject without a path.
+ */
+export async function detailsOf(
+  device: Device,
+): Promise<Record<string, string>> {
+  const rows = await device.store.readAll("problems");
+  return Object.fromEntries(
+    [...rows.values()].map(({ path, subject, detail }) => [
+      path ?? subject,
+      detail,
+    ]),
+  );
+}
+
+/**
  * Get the paths that several tracked files share, which never happens.
  *
  * @param device The device to look at.
@@ -381,9 +440,15 @@ export function actAt(
  */
 export async function killAt(device: Device, place: Place): Promise<boolean> {
   const death = new Error("The app was killed.");
-  const reached = actAt(device, place, () => {
+  const { store } = device;
+  const write = store.write.bind(store);
+  const die = (): never => {
+    // Nothing runs after that: every later call fails, and nothing is recorded.
+    device.hook = die;
+    store.write = () => Promise.reject(death);
     throw death;
-  });
+  };
+  const reached = actAt(device, place, die);
   try {
     await device.cycle();
   } catch (error) {
@@ -392,6 +457,7 @@ export async function killAt(device: Device, place: Place): Promise<boolean> {
     }
   }
   device.hook = undefined;
+  store.write = write;
   await device.restart();
   return reached();
 }

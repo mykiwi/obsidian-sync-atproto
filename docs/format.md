@@ -47,8 +47,8 @@ the server could recognise a known file.
 | Device | 16 random hex, next to a name chosen by the user. Readers accept any text as identifier |
 
 The time of a commit is the largest of: the clock, the time of its most recent
-parent plus one, and the time of the last commit of this device plus one. A
-commit key is thus always greater than the ones of its parents. Commits are
+parent plus one, the time of the part that it names plus one, and the time of the last commit of this device plus one. A
+commit key is thus always greater than the ones that it names. Commits are
 ordered by comparing their keys as text.
 
 ## Keys
@@ -99,10 +99,12 @@ A reader never falls back to clear text.
 ## Commit
 
 The record has the fields `v` (`1`), `body` (an envelope) and `blobs`, the
-references of **every** blob that its changes need. That includes the blobs of
-older packs that a rename, a restoration or an identical content uses again:
-the server deletes a blob that no record references. `blobs` may be absent when
-there is none.
+references of **every** blob that the chunks written in this commit need. That
+includes the blobs of older packs that a rename, a restoration or an identical
+content uses again: the server deletes a blob that no record references. The
+blobs of the [parts](#parts) that a change names are not repeated: a commit is
+never deleted, so the one that holds a part keeps them. `blobs` may be absent
+when there is none.
 
 The plaintext of `body` is this JSON, in UTF-8, of 262,144 bytes at most before
 padding:
@@ -113,7 +115,16 @@ interface CommitBody {
   device: { id: string; name: string };
   at: number; // the time that the commit key holds
   blobPacks?: Record<string, number>; // pack identifier -> position in `blobs`
-  changes: Change[]; // 500 at most, one by file
+  part?: Part; // chunks that versions can put before their own
+  changes: Change[]; // 500 at most, one by file, or none
+}
+
+type Chunk = [packId: string, offset: number, length: number];
+
+interface Part {
+  hash: string; // SHA-256 of the bytes that `chunks` designate, hex
+  chunks: Chunk[]; // not empty
+  after?: string; // commit key of the part that comes before this one
 }
 
 interface Change {
@@ -124,7 +135,8 @@ interface Change {
   hash?: string; // SHA-256 of the content, hex
   size?: number; // in bytes
   mtime?: number; // modification time of the file, for information
-  chunks?: [packId: string, offset: number, length: number][];
+  after?: string; // commit key of the part that comes before `chunks`
+  chunks?: Chunk[];
   origin?:
     | "edit"
     | "merge"
@@ -140,10 +152,11 @@ interface Change {
 A **version** of a file is one change: a commit key and a file identifier.
 
 - A living version has `hash`, `size` and `chunks`. The chunks are in the order
-  of the content, none is empty, and their lengths add up to `size`. An empty
-  file has `size: 0`, `chunks: []` and the SHA-256 of zero bytes.
-- A deletion has `deleted: true` and none of these three fields. Its `path` is
-  the last path of the file.
+  of the content, none is empty, and their lengths add up to `size`, unless the
+  version has `after`. An empty file has `size: 0`, `chunks: []` and the SHA-256
+  of zero bytes.
+- A deletion has `deleted: true` and none of these fields. Its `path` is the last
+  path of the file.
 - `parents` is empty for the first version of a file. Every parent is an
   earlier commit: its key is smaller than the one of this commit.
 - `origin` tells how the version came to be: a modification by the user
@@ -157,6 +170,31 @@ A **version** of a file is one change: a commit key and a file identifier.
 - `counterpart` is the original of a conflict copy, or the file that had the
   path of a collision. It must be present on the first version of a
   `conflict-copy` and on every version of origin `collision`.
+
+### Parts
+
+One commit cannot list all the chunks of a file of any size, nor reference all
+its blobs. The beginning of a large content can thus be cut in **parts**: runs of
+chunks, each one in a commit of its own, which usually has no change.
+
+- The `after` of a change names a part. The content is made of the chunks of the
+  parts, from the oldest one to the named one, then of the `chunks` of the
+  change, which may be empty.
+- The `after` of a part names the one that comes before it. The first part of a
+  content has none.
+- Every `after` is an earlier commit: its key is smaller than the one of the
+  commit that holds it. A list of parts thus always ends.
+- With `after`, the `chunks` of a change add up to `size` at most. Once the parts
+  are there, all the chunks must add up to `size`.
+- When a part is not there, when its commit has no valid part, or when the sum is
+  wrong, this version cannot give the content. The reader treats it like a
+  version whose pack is lost: the history of the file is known, and its content
+  is missing unless another version has it.
+- Any version can name any part, whoever wrote it. A rename, a restoration or a
+  copy names the same part as the version that had the content.
+- The `hash` of a part is for writers, which look for a part with the same `hash`
+  and the same `after` before they send the same bytes again. A reader does not
+  have to check it, since the hash of the content covers every byte.
 
 ### Paths
 
@@ -186,7 +224,7 @@ cannot write it say so.
 | The key is not a commit key, `at` is not its time, `device` or `changes` is not valid, the body or the list is too large | The commit is set aside and reported, never applied |
 | A change without a valid `file` | The change is ignored |
 | Any other wrong field that a version needs, a wrong path, two changes for one file (both of them) | The change is refused, the others are applied |
-| A wrong `mtime`, `conflicts`, `counterpart` or entry of `blobPacks` | This field, or this entry, is ignored |
+| A wrong `mtime`, `conflicts`, `counterpart`, `part` or entry of `blobPacks` | This field, or this entry, is ignored |
 | An unknown `origin` | It counts as `edit` |
 | An unknown field | It is ignored |
 
@@ -233,14 +271,21 @@ of content less 50 bytes, counted before compression. The text files (`md`,
 `css`, `tex`, `org`) are in packs of their own, which are compressed, unless
 that makes the pack larger; the other files are stored as is. A larger file has
 one chunk by pack. A content that the journal already holds is not sent again:
-the new version points to the old chunks.
+the new version points to the old chunks, and names the same part.
+
+A file of more than 8 MiB is cut in parts of 32 full packs, 67,107,264 bytes. The
+end of the file, of the size of a part at most, is in the `chunks` of the version.
+So a file that is not larger than a part has none, and the versions 0.1.0 and
+0.2.0 can read it. All devices cut at the same places, or they would not find the
+parts of each other.
 
 ## Writing
 
-1. Upload the blobs.
+1. Upload the blobs. When the content has parts, create their commits first, in
+   order, each one alone and like in the next steps.
 2. Create the packs and the commit in one `applyWrites`, with creations only. A
-   commit must never arrive before its packs, nor before its parents. A merge and
-   its conflict copies are always in the same commit.
+   commit must never arrive before its packs, its parents, or the part that it
+   names. A merge and its conflict copies are always in the same commit.
 3. When the answer is lost, read the commit by its key. If it is there, the
    write worked. If it is not, send the same bytes again; `RecordAlreadyExists`
    for the commit then means that the first attempt arrived after all.
@@ -418,6 +463,10 @@ A keyring whose `info` does not open, or whose `slotsHash` differs, was altered.
 
 - An optional field may be added without a new version, since readers ignore the
   fields that they do not know.
+- `part` and `after` came after the version 0.2.0 of the plugin. The earlier ones
+  ignore `part`, and refuse a change whose `chunks` do not add up to its `size`:
+  they leave this file alone, and sync the others. So a client only uses parts
+  for the contents that need them.
 - Any change to the meaning of a field increments `body.v`, in the same
   collection. A new form of envelope must first be announced by a commit that
   the envelope `0x01` can carry.

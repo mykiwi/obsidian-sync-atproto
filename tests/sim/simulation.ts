@@ -1,6 +1,7 @@
 import type { CycleReport } from "../../src/core/contracts.js";
 import { isExcluded } from "../../src/core/format/paths.js";
 import { RemoteError } from "../../src/core/remote/errors.js";
+import { isTooLarge } from "../../src/core/sync/scan.js";
 import { Device } from "../helpers/device.js";
 import { FakeServer } from "../helpers/fake-remote.js";
 import type { HookPoint } from "../helpers/hook.js";
@@ -35,6 +36,27 @@ class Crash extends Error {}
 const EMPTY = hashOf(new Uint8Array());
 
 /**
+ * The maximum size that holds no file back.
+ */
+const NO_LIMIT = 0;
+
+/**
+ * A limit that makes almost every file a large one, in bytes.
+ */
+const SMALL = 24;
+
+/**
+ * The size of a blob that holds a few lines of a note, in bytes.
+ */
+const TINY_BLOB = 130;
+
+/**
+ * The size of the parts of a large file, in bytes. With tiny blobs, a note that
+ * is a little long already has one.
+ */
+const PARTS = { tiny: 100, usual: 300_000 };
+
+/**
  * The largest number of rounds before the devices must be at rest.
  */
 const MAX_ROUNDS = 14;
@@ -60,7 +82,10 @@ export class Simulation extends Users {
    */
   constructor(private readonly scenario: Scenario) {
     super(scenario.seed);
-    this.server = new FakeServer({ now: this.clock.now });
+    this.server = new FakeServer({
+      now: this.clock.now,
+      ...(this.hasTinyBlobs ? { blobLimit: TINY_BLOB } : {}),
+    });
   }
 
   /**
@@ -79,6 +104,9 @@ export class Simulation extends Users {
         name: actor.name,
         seed: this.scenario.seed * 10 + at,
         skew: spec.skew,
+        // Half of the devices handle almost every file piece by piece.
+        ...((this.scenario.seed + at) % 2 === 0 ? { wholeLimit: SMALL } : {}),
+        partSize: this.hasTinyBlobs ? PARTS.tiny : PARTS.usual,
         vault: {
           now,
           ignoreCase: spec.ignoreCase,
@@ -172,6 +200,16 @@ export class Simulation extends Users {
           this.excuse(actor);
         }
         this.note(actor, `excludes ${step.pattern ?? "nothing"}`);
+        return;
+      }
+      case "limit": {
+        const actor = this.actor(step.device);
+        actor.device.settings.maxSize = step.size ?? NO_LIMIT;
+        if (step.size !== null) {
+          this.covered.add("limit");
+          this.excuse(actor);
+        }
+        this.note(actor, `takes files up to ${step.size ?? "any size"}`);
         return;
       }
       case "disk": {
@@ -299,8 +337,8 @@ export class Simulation extends Users {
   /**
    * Note the files that a reconstruction does not look at.
    *
-   * Once they are not excluded anymore, nothing tells an old file from one that
-   * the user took out of the trash.
+   * Once they are not excluded or too large anymore, nothing tells an old file
+   * from one that the user took out of the trash.
    *
    * @param actor The device.
    */
@@ -310,7 +348,10 @@ export class Simulation extends Users {
       return;
     }
     for (const [path, hash] of vault.snapshot()) {
-      if (isExcluded(path, settings.exclusions)) {
+      if (
+        isExcluded(path, settings.exclusions) ||
+        isTooLarge(vault.bytes(path)?.length ?? 0, settings.maxSize)
+      ) {
         this.model.untrashed.add(`${actor.name} ${hash}`);
       }
     }
@@ -425,6 +466,16 @@ export class Simulation extends Users {
       };
       return write(path, bytes, expected, mtime);
     };
+    const adopt = vault.adopt.bind(vault);
+    vault.adopt = (name, hash, path, expected, mtime, onStart) => {
+      actor.writing = {
+        path,
+        before: expected,
+        target: hash,
+        started: false,
+      };
+      return adopt(name, hash, path, expected, mtime, onStart);
+    };
     const remove = vault.remove.bind(vault);
     vault.remove = async (path, expected) => {
       const count = vault.trash.length;
@@ -492,7 +543,7 @@ export class Simulation extends Users {
    */
   private follow(actor: Actor, { method, when }: HookPoint): void {
     const { writing } = actor;
-    if (method !== "write" || !writing) {
+    if ((method !== "write" && method !== "adopt") || !writing) {
       return;
     }
     const place = actor.place(writing.path);
@@ -593,6 +644,10 @@ export class Simulation extends Users {
           `  ${at}: ${when === "after" ? "the answer is lost" : "the network fails"}`,
         );
         throw new RemoteError("offline", "NetworkError");
+      case "slow":
+        this.note(actor, `  ${at}: a minute passes`);
+        this.clock.pass(61_000);
+        return;
       case "limited":
         this.note(actor, `  ${at}: 429`);
         throw new RemoteError("waiting", "RateLimitExceeded", {
@@ -628,6 +683,7 @@ export class Simulation extends Users {
       actor.interrupts.length = 0;
       actor.device.vault.faults.clear();
       actor.device.settings.exclusions.splice(0);
+      actor.device.settings.maxSize = NO_LIMIT;
     }
     let quiet = 0;
     for (let round = 0; quiet < 2; round++) {

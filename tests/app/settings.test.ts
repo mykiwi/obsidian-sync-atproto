@@ -17,14 +17,13 @@ const MIB = 1024 * 1024;
 
 describe("stored settings", () => {
   test("a new installation gets the documented values", () => {
-    expect(defaultSettings(false)).toEqual({
+    expect(defaultSettings()).toEqual({
       autoSync: true,
       delayMs: 10_000,
       exclusions: [],
-      maxSize: 50 * MIB,
+      maxSize: 0,
       confirmMassDeletions: true,
     });
-    expect(defaultSettings(true).maxSize).toBe(20 * MIB);
   });
 
   for (const value of [
@@ -42,26 +41,31 @@ describe("stored settings", () => {
       confirmMassDeletions: 1,
     },
     { delayMs: Number.NaN, maxSize: Number.POSITIVE_INFINITY },
-    { delayMs: -1, maxSize: 0 },
+    { delayMs: -1, maxSize: -1 },
     { delayMs: 999, maxSize: 1e300 },
   ]) {
     test(`${JSON.stringify(value)} gives the default values`, () => {
-      expect(readSettings(value, false)).toEqual(defaultSettings(false));
+      expect(readSettings(value)).toEqual(defaultSettings());
     });
   }
 
+  test("the limit can have any size, and zero stays zero", () => {
+    for (const maxSize of [0, 1, 50 * MIB, 5_000_000 * MIB]) {
+      expect(readSettings({ maxSize }).maxSize).toBe(maxSize);
+      const kept = { ...defaultSettings(), maxSize: 20 * MIB };
+      expect(readSettings({ maxSize }, kept).maxSize).toBe(maxSize);
+    }
+  });
+
   test("each good value is kept, whatever the others are", () => {
     expect(
-      readSettings(
-        {
-          autoSync: false,
-          delayMs: "soon",
-          exclusions: [" Private ", 3, "", null, "*.tmp"],
-          maxSize: 5 * MIB + 0.5,
-          unknown: { nested: true },
-        },
-        false,
-      ),
+      readSettings({
+        autoSync: false,
+        delayMs: "soon",
+        exclusions: [" Private ", 3, "", null, "*.tmp"],
+        maxSize: 5 * MIB + 0.5,
+        unknown: { nested: true },
+      }),
     ).toEqual({
       autoSync: false,
       delayMs: 10_000,
@@ -76,7 +80,7 @@ describe("stored settings", () => {
       const platform = new FakePlatform(new FakeAccount());
       const app = new App(platform, settings);
       await app.start();
-      expect(app.settings()).toEqual(defaultSettings(false));
+      expect(app.settings()).toEqual(defaultSettings());
       expect(app.status().activity.kind).toBe("not-set-up");
       // Reading is not a reason to write.
       expect(platform.settings).toBeNull();
@@ -92,7 +96,7 @@ describe("a change of settings", () => {
     const { app } = await createVault(platform);
     await app.updateSettings({ delayMs: 60_000, exclusions: ["Private"] });
     expect(platform.settings).toEqual({
-      ...defaultSettings(false),
+      ...defaultSettings(),
       delayMs: 60_000,
       exclusions: ["Private"],
     });
@@ -120,7 +124,7 @@ describe("a change of settings", () => {
     expect(app.problems().map(({ path, code }) => [path, code])).toContainEqual(
       ["large.md", "too-large"],
     );
-    app.adoptSettings({ exclusions: [], maxSize: MIB });
+    app.adoptSettings({ exclusions: [], maxSize: 0 });
     await settle(app, platform.timers);
     expect(app.fileHistory("Private/b.md")).toHaveLength(1);
     expect(app.fileHistory("large.md")).toHaveLength(1);

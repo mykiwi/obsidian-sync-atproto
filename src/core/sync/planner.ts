@@ -13,6 +13,7 @@ import {
   type VersionNode,
 } from "../history/graph.js";
 import { NeedsContent } from "../history/merge.js";
+import { MAX_TEXT } from "../merge/text.js";
 import { RemoteError } from "../remote/errors.js";
 import type { ContentReader } from "./contents.js";
 import type { SyncContext } from "./context.js";
@@ -32,7 +33,13 @@ import {
   type Unit,
 } from "./plan.js";
 import type { ProblemList } from "./problems.js";
-import { type DiskFile, ignoredPath, readDisk, type Scan } from "./scan.js";
+import {
+  type DiskFile,
+  ignoredPath,
+  isTooLarge,
+  readDisk,
+  type Scan,
+} from "./scan.js";
 import { setMeta } from "./state.js";
 
 /**
@@ -506,7 +513,7 @@ export class Planner {
     );
     // Deleting a file that did not change moves no content.
     const isLeaving = head.state.hash === null && disk?.hash === entry?.hash;
-    if (size > settings.maxSize && !isLeaving) {
+    if (isTooLarge(size, settings.maxSize) && !isLeaving) {
       return report("too-large", String(size));
     }
     const local = disk && entry && versionPath(entry, disk.localPath, false);
@@ -859,7 +866,7 @@ export class Planner {
         this.problems.add(localPath, "path-invalid", invalid, localPath);
         continue;
       }
-      if (disk.size > settings.maxSize) {
+      if (isTooLarge(disk.size, settings.maxSize)) {
         this.problems.add(localPath, "too-large", String(disk.size), localPath);
         continue;
       }
@@ -1054,12 +1061,19 @@ export class Planner {
     if (!(error instanceof NeedsContent)) {
       throw error;
     }
+    const { journal } = this.context.state;
     for (const hash of error.hashes) {
-      const source = local.find(
-        ({ content }) =>
-          content?.hash === hash && content.source.kind === "disk",
-      )?.content?.source;
-      if (source?.kind === "disk") {
+      const content = local.find(
+        (draft) =>
+          draft.content?.hash === hash && draft.content.source.kind === "disk",
+      )?.content;
+      const source = content?.source;
+      const size =
+        content?.size ?? journal.versionsWith(hash)[0]?.change.size ?? 0;
+      if (size > MAX_TEXT) {
+        // It would not be merged line by line: nobody has to read it.
+        contents.set(hash, null);
+      } else if (source?.kind === "disk") {
         const read = await readDisk(this.context, source.localPath);
         if (read?.file.hash !== hash) {
           return false;

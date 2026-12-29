@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test } from "vitest";
 import { RemoteError } from "../../src/core/remote/errors.js";
 import {
+  detailsOf,
   entryAt,
   offline,
   problemsOf,
@@ -167,15 +168,39 @@ describe("one request that always fails", () => {
 
 describe("a file that no batch can hold", () => {
   test("is a problem, and the others leave", async () => {
-    await open({ blobLimit: 2048 });
-    laptop.settings.maxSize = 1e9;
+    await open({ blobLimit: 1024 });
+    laptop.settings.maxSize = 0;
     laptop.vault.put("v.mp4", new Random(1).bytes(3_000_000));
     laptop.vault.put("w.bin", new Random(2).bytes(600_000));
     laptop.vault.put("n.md", "n");
     expect((await laptop.sync()).outcome.kind).toBe("done");
-    expect(await problemsOf(laptop)).toEqual({ "v.mp4": "too-large" });
+    expect(await problemsOf(laptop)).toEqual({
+      "v.mp4": "too-large-for-server",
+    });
+    expect(await detailsOf(laptop)).toEqual({ "v.mp4": "3000000" });
     await phone.sync();
     expect(phone.paths()).toEqual(["n.md", "w.bin"]);
+  });
+
+  test("is too large for the server too when the version 0.1.0 found it", async () => {
+    await open({ blobLimit: 1024 });
+    laptop.vault.put("v.mp4", new Random(1).bytes(3_000_000));
+    await laptop.sync();
+    const rows = [...(await laptop.store.readAll("refusals"))];
+    expect(rows).not.toEqual([]);
+    await laptop.store.write(
+      rows.map(([key, { detail }]) => ({
+        table: "refusals",
+        key,
+        value: { code: "too-large", detail },
+      })),
+    );
+    await laptop.restart();
+    await laptop.sync();
+    expect(await problemsOf(laptop)).toEqual({
+      "v.mp4": "too-large-for-server",
+    });
+    expect(await detailsOf(laptop)).toEqual({ "v.mp4": "3000000" });
   });
 });
 

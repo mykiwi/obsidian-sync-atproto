@@ -1,5 +1,9 @@
 import { openVaultKeys } from "../../src/core/crypto/keys.js";
-import { type ReadChange, readCommit } from "../../src/core/format/commit.js";
+import {
+  type Chunk,
+  type ReadChange,
+  readCommit,
+} from "../../src/core/format/commit.js";
 import { openPack } from "../../src/core/format/pack.js";
 import type { FakeServer } from "../helpers/fake-remote.js";
 import type { FakeVault } from "../helpers/fake-vault.js";
@@ -152,6 +156,7 @@ export async function readJournal(
   records.sort((a, b) => (a.key < b.key ? -1 : 1));
 
   const packs = new Map<string, Uint8Array>();
+  const starts = new Map<string, Chunk[]>();
   const read = new Set<string>();
   const history: History = new Map();
   const byCommit = new Map<string, Version>();
@@ -161,7 +166,19 @@ export async function readJournal(
     if (reading.kind !== "commit") {
       throw new Violation("history", `Commit ${key} is ${reading.kind}.`);
     }
-    const { changes, blobPacks = {}, device } = reading.body;
+    const { changes, blobPacks = {}, device, part } = reading.body;
+    const startOf = (after: string | undefined): Chunk[] => {
+      const start = after === undefined ? [] : starts.get(after);
+      demand(
+        "unreadable",
+        start !== undefined,
+        () => `${key} names the part ${after}, which is not there.`,
+      );
+      return start!;
+    };
+    if (part) {
+      starts.set(key, [...startOf(part.after), ...part.chunks]);
+    }
     for (const [packId, at] of Object.entries(blobPacks)) {
       const bytes = await remote.getBlob(blobs[at]!);
       if (bytes && !packs.has(packId)) {
@@ -178,7 +195,10 @@ export async function readJournal(
         () => `${key} has a change of ${change.path}: ${change.refused}`,
       );
       const parts: Uint8Array[] = [];
-      for (const [packId, offset, length] of change.chunks ?? []) {
+      for (const [packId, offset, length] of [
+        ...startOf(change.after),
+        ...(change.chunks ?? []),
+      ]) {
         if (!packs.has(packId)) {
           const bytes = await remote.getPack(packId);
           demand(
@@ -400,6 +420,20 @@ function checkDeletions(history: History, model: UserModel): Set<Version> {
         continue;
       }
       if (hash !== null) {
+        const before = version.parents.flatMap((old) => model.marks(old.hash));
+        // What could be merged stays next to the lines of the other version,
+        // without the ones that a user already replaced in the file.
+        const marks = new Set([
+          ...model.marks(hash),
+          ...model.removals
+            .filter(({ whole, undone }) => !whole && !undone)
+            .map(({ token }) => token)
+            .filter((token) => !before.includes(token)),
+        ]);
+        const hasMarksOf = (old: string | null): boolean =>
+          old === hash ||
+          (model.marks(old).length > 0 &&
+            model.marks(old).every((token) => marks.has(token)));
         // The other version of a conflict arrives with the end of its copy.
         const taken = asked.some(
           (request) =>
@@ -410,7 +444,7 @@ function checkDeletions(history: History, model: UserModel): Set<Version> {
                 (copy) =>
                   copy.hash === null &&
                   copy.commits.some((key) => version.commits.includes(key)) &&
-                  [...copy.ancestors].some((old) => old.hash === hash),
+                  [...copy.ancestors].some((old) => hasMarksOf(old.hash)),
               ),
         );
         if (taken) {

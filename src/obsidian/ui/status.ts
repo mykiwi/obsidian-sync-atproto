@@ -1,4 +1,4 @@
-import { Notice, setIcon, type App, type Plugin } from "obsidian";
+import { Notice, Platform, setIcon, type App, type Plugin } from "obsidian";
 import type {
   HeldDeletion,
   Problem,
@@ -7,6 +7,7 @@ import type {
 } from "../../core/contracts.js";
 import {
   ConfirmModal,
+  MEGABYTE,
   TaskModal,
   addButton,
   addButtonRow,
@@ -16,6 +17,7 @@ import {
   describeError,
   describeProgressInDetail,
   describeProgressShortly,
+  formatSize,
   formatTime,
   openOnce,
   plural,
@@ -34,6 +36,7 @@ import type {
   Outcome,
   Status,
 } from "../../core/app/model.js";
+import { isTooLarge } from "../../core/sync/scan.js";
 import { openSetup } from "./setup.js";
 
 /**
@@ -133,14 +136,18 @@ const STOPS: Record<
 };
 
 /**
+ * The problems whose detail is the size of the file.
+ */
+type SizeProblem = "too-large" | "too-large-for-server";
+
+/**
  * The reasons for which a file is not synchronized, in words.
  */
-const PROBLEM_TEXTS: Record<ProblemCode, string> = {
+const PROBLEM_TEXTS: Record<Exclude<ProblemCode, SizeProblem>, string> = {
   excluded: "Excluded by your settings.",
   hidden: "Hidden files and the Obsidian folder are not synchronized.",
   "path-invalid":
     "This path cannot be used on every device. Rename the file or its folder.",
-  "too-large": "Larger than the maximum size of your settings.",
   "name-impossible":
     "This name is impossible on this device. Rename the file on another one.",
   "case-clash":
@@ -308,6 +315,34 @@ function describeActivity(activity: Activity): StatusRow {
 }
 
 /**
+ * Describe why a file is not synchronized.
+ *
+ * @param problem The problem given by the model.
+ * @param limit The maximum file size of this device in bytes, or `0`.
+ * @returns The sentence, and the technical detail when it says more.
+ */
+function describeProblem(
+  { code, detail }: Problem,
+  limit: number,
+): { text: string; detail: string } {
+  if (code !== "too-large" && code !== "too-large-for-server") {
+    return { text: PROBLEM_TEXTS[code], detail };
+  }
+  const bytes = Number(detail);
+  const size = formatSize(bytes, 1);
+  // Once rounded, a size may read like the limit that it exceeds.
+  const over = size === formatSize(limit, 1) ? `A little over ${size}` : size;
+  let text = `${over}, larger than the maximum size of your settings.`;
+  if (code === "too-large-for-server") {
+    text = `${size}, too large for your server.`;
+  } else if (!isTooLarge(bytes, limit)) {
+    // The limit was raised or removed since the last cycle.
+    text = `${size}. Waiting to be synchronized.`;
+  }
+  return { text, detail: "" };
+}
+
+/**
  * Describe the whole state, one line for each thing to know.
  *
  * @param status The state given by the model.
@@ -439,17 +474,22 @@ class StatusModal extends TaskModal {
         sync.disabled = this.isSyncing || !SYNCABLE.has(status.activity.kind);
       }
       const problems = this.model.problems();
-      const content = JSON.stringify(
+      const { maxSize } = this.model.settings();
+      const content = JSON.stringify([
+        maxSize,
         problems.map(({ subject, path, code, detail }) => [
           subject,
           path,
           code,
           detail,
         ]),
-      );
-      if (content !== shownProblems) {
+      ]);
+      // An action ends with a refresh. Until then, new buttons would do nothing.
+      if (content !== shownProblems && !this.isBusy()) {
         shownProblems = content;
-        redraw(problemsEl, () => this.addProblems(problemsEl, problems));
+        redraw(problemsEl, () =>
+          this.addProblems(problemsEl, problems, maxSize),
+        );
       }
     };
     update();
@@ -548,12 +588,18 @@ class StatusModal extends TaskModal {
    *
    * @param el The element that receives them.
    * @param problems The problems of the last cycle.
+   * @param limit The maximum file size of this device in bytes, or `0`.
    */
-  private addProblems(el: HTMLElement, problems: Problem[]): void {
+  private addProblems(
+    el: HTMLElement,
+    problems: Problem[],
+    limit: number,
+  ): void {
     if (problems.length === 0) {
       return;
     }
-    el.createEl("h3", { text: "Problems" });
+    el.createEl("h3", { text: "Problems", attr: { tabindex: -1 } });
+    this.addLimit(el, problems, limit);
     addList(el, problems, (row, problem) => {
       const isEntry = problem.code === "commit-unreadable";
       const name = isEntry
@@ -561,13 +607,11 @@ class StatusModal extends TaskModal {
         : (problem.path ?? problem.subject);
       const text = row.createDiv({ cls: "atproto-row-text" });
       text.createDiv({ cls: "atproto-path", text: name });
-      text.createDiv({
-        cls: "setting-item-description",
-        text: PROBLEM_TEXTS[problem.code],
-      });
+      const reason = describeProblem(problem, limit);
+      text.createDiv({ cls: "setting-item-description", text: reason.text });
       const detail = isEntry
-        ? `${problem.subject}: ${problem.detail}`
-        : problem.detail;
+        ? `${problem.subject}: ${reason.detail}`
+        : reason.detail;
       if (detail !== "") {
         addTechnicalDetail(text, detail);
       }
@@ -603,6 +647,61 @@ class StatusModal extends TaskModal {
         });
       }
     });
+  }
+
+  /**
+   * Add the way to synchronize the files that only the settings hold back.
+   *
+   * @param el The element that receives it.
+   * @param problems The problems of the last cycle.
+   * @param limit The maximum file size of this device in bytes, or `0`.
+   */
+  private addLimit(el: HTMLElement, problems: Problem[], limit: number): void {
+    const sizes = problems
+      .filter(({ code }) => code === "too-large")
+      .map(({ detail }) => Number(detail))
+      .filter((size) => isTooLarge(size, limit));
+    if (sizes.length === 0) {
+      return;
+    }
+    const next = Math.ceil(Math.max(...sizes) / MEGABYTE) * MEGABYTE;
+    const row = el.createDiv({ cls: "atproto-status" });
+    const text = row.createDiv({ cls: "atproto-row-text" });
+    text.createDiv({
+      cls: "atproto-status-text",
+      text: `Maximum file size of this device: ${formatSize(limit, 1)}`,
+    });
+    const effect = `${plural(sizes.length, "file")} can sync with a higher limit.`;
+    text.createDiv({
+      cls: "setting-item-description",
+      text: Platform.isMobile
+        ? `${effect} A large file can close Obsidian on a phone.`
+        : effect,
+    });
+    addButton(row, {
+      text: `Raise it to ${formatSize(next)}`,
+      label: `Raise it to ${formatSize(next)}: maximum file size`,
+      key: "raise",
+      onClick: () => this.raise(next),
+    });
+  }
+
+  /**
+   * Raise the maximum file size, then synchronize what it held back.
+   *
+   * @param maxSize The new limit, in bytes.
+   */
+  private async raise(maxSize: number): Promise<void> {
+    const isDone = await this.run("Changing the maximum file size", () =>
+      this.model.updateSettings({ maxSize }),
+    );
+    if (!isDone || this.isClosed) {
+      return;
+    }
+    new Notice(`Maximum file size raised to ${formatSize(maxSize)}.`);
+    // The button is gone, and the keyboard must stay in the window.
+    this.bodyEl.querySelector("h3")?.focus();
+    await this.sync();
   }
 
   /**

@@ -17,6 +17,7 @@ version 0.6.0 of the reference one.
       accepts them.
 - [ ] A vault can be created, and a note arrives on a second device.
 - [x] Files of 2 MiB and 5 MiB leave, and come back the same.
+- [ ] A recording of 80 MB leaves, and comes back the same.
 - [ ] The passphrase can be changed, and the other device still opens.
 - [ ] The sign-in renews itself after a day, and after two weeks the plugin
       asks to sign in again without losing anything.
@@ -28,6 +29,11 @@ version 0.6.0 of the reference one.
 - [ ] The passphrase opens the vault. Note how long it takes, and whether the
       system closes Obsidian.
 - [ ] A photo of 5 MB leaves and arrives.
+- [ ] Send a video of 300 MB from the phone, and receive another one. Note whether the system closes Obsidian.
+- [ ] Do the same with a file that is neither a sound nor a video, such as a
+      `.zip`: an iPhone reads it through a copy.
+- [ ] Close Obsidian in the middle of both, then open it again: the sync goes on
+      with the missing pieces, and the files are the same on both sides.
 - [ ] After a restart of the phone, nothing is asked again.
 - [ ] Leave Obsidian in the middle of a large sync, then come back: it goes on.
 - [ ] Each screen can be used with the keyboard open.
@@ -49,6 +55,13 @@ The checked lines were tried on 2026-12-28 in two containers of
       character is lost.
 - [x] The page **Storage** of the settings opens, works with the arrow keys and
       the mouse, and follows a new file (2026-12-29).
+- [ ] A video of 3,000 MB leaves and arrives, the same on both sides, while a
+      note is written every 10 seconds. Each note leaves within 75 seconds, and
+      Obsidian never takes more than 400 MB of memory.
+- [ ] Obsidian restarts in the middle of the sending of this video, then of its
+      reception: it goes on with the missing pieces.
+- [ ] A recording of 90 MB replaces another one on the other device.
+- [ ] Two devices change the same large file: both versions are there.
 - [ ] The cursor stays in place meanwhile, in the middle of a long note.
 - [ ] Change files with another program while Obsidian is closed, then open it.
 

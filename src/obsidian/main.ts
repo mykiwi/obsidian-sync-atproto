@@ -35,7 +35,10 @@ export default class AtprotoPlugin extends Plugin {
    */
   async onload(): Promise<void> {
     const { app } = this;
-    const vault = new ObsidianVaultIO(app);
+    const { dir, id } = this.manifest;
+    const vault = new ObsidianVaultIO(app, {
+      partials: `${dir ?? `${app.vault.configDir}/plugins/${id}`}/partial`,
+    });
     const platform = createPlatform({
       app,
       version: this.manifest.version,

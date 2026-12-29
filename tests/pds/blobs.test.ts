@@ -170,4 +170,34 @@ describe("a file that needs several blobs", () => {
     expect((await vault.owner.listBlobs()).items).toHaveLength(1);
     await expectRest(vault, [laptop, phone]);
   });
+
+  test("is cut in parts, whose blobs are not named again by its versions", async () => {
+    const options = { wholeLimit: 100_000, partSize: 200_000 };
+    ({ device: laptop, line } = await vault.device(clock, {
+      name: "Laptop",
+      seed: 1,
+      ...options,
+    }));
+    ({ device: phone } = await vault.device(clock, {
+      name: "Phone",
+      seed: 2,
+      ...options,
+    }));
+    const movie = photo.subarray(0, 1_000_000);
+    laptop.vault.put("movie.mkv", movie);
+    const place = { side: "remote", method: "applyWrites" } as const;
+    expect(await killAt(laptop, { ...place, when: "after", skip: 1 })).toBe(
+      true,
+    );
+    await laptop.sync();
+    laptop.vault.rename("movie.mkv", "film.mkv");
+    await laptop.sync();
+    // Four parts, the version, and its rename.
+    expect((await vault.records("commit")).size).toBe(6);
+    expect(uploads()).toBe(5);
+    expect((await vault.owner.listBlobs()).items).toHaveLength(5);
+    await phone.sync();
+    expect(phone.vault.bytes("film.mkv")).toEqual(movie);
+    await expectRest(vault, [laptop, phone]);
+  });
 });

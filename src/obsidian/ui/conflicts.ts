@@ -262,6 +262,13 @@ export class ConflictsModal extends TaskModal {
         `The other version is too large to be compared (${formatSize(version.size)}).`,
       );
     }
+    const size =
+      originalPath === null ? null : await this.model.sizeOnDisk(originalPath);
+    if (size !== null && size > PREVIEW_LIMIT) {
+      return note(
+        `The current version is too large to be compared (${formatSize(size)}).`,
+      );
+    }
     const read = await this.model.otherVersion(conflict);
     if (!read) {
       return note("The other version cannot be read on this device.");

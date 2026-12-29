@@ -192,6 +192,11 @@ function live(fields: Record<string, unknown> = {}): Change {
 }
 
 /**
+ * The fields of a content, to take them away from a change.
+ */
+const NO_CONTENT = { hash: undefined, size: undefined, chunks: undefined };
+
+/**
  * Create a commit body.
  *
  * @param changes The changes of the commit.
@@ -572,6 +577,14 @@ describe("reading a commit", () => {
       },
     ],
     ["a size that hides nothing", { size: 0, chunks: [] }],
+    ["a part before it that is not a commit key", { after: "01a2" }],
+    ["a part before it that is not text", { after: null }],
+    ["itself as the part before it", { after: KEY }],
+    ["chunks longer than the size after a part", { after: PARENT, size: 13 }],
+    [
+      "both a deletion and a part",
+      { ...NO_CONTENT, deleted: true, after: PARENT },
+    ],
     ["both a deletion and a content", { deleted: true }],
     [
       "a deletion with an empty list of chunks",
@@ -679,6 +692,68 @@ describe("reading a commit", () => {
     expect(bodyOf(await readForged(bodyWith(changes))).changes).toEqual(
       changes,
     );
+  });
+
+  test("a part is read as it is, in a commit without any change", async () => {
+    for (const part of [
+      { hash: HASH, chunks: [[PACK, 0, 14]] },
+      {
+        hash: HASH,
+        chunks: [
+          [PACK, 0, 14],
+          [PACK_2, 3, 5],
+        ],
+        after: PARENT,
+      },
+    ]) {
+      const body = bodyWith([], { part });
+      expect(bodyOf(await readForged(body))).toEqual(body);
+      const sealed = await sealCommit(KEYS.metaBits, KEY, body);
+      expect(bodyOf(await readCommit(KEYS.metaBits, KEY, sealed))).toEqual(
+        body,
+      );
+    }
+  });
+
+  test.each<[string, unknown]>([
+    ["that is not an object", [HASH]],
+    ["that is nothing", null],
+    ["without a hash", { chunks: [[PACK, 0, 14]] }],
+    ["with a hash in upper case", { hash: "AB".repeat(32), chunks: [] }],
+    ["without chunks", { hash: HASH }],
+    ["with an empty list of chunks", { hash: HASH, chunks: [] }],
+    ["with a chunk in no pack", { hash: HASH, chunks: [["pack", 0, 14]] }],
+    ["with an empty chunk", { hash: HASH, chunks: [[PACK, 0, 0]] }],
+    [
+      "after something that is not a commit",
+      { hash: HASH, chunks: [[PACK, 0, 14]], after: "01a2" },
+    ],
+    ["after itself", { hash: HASH, chunks: [[PACK, 0, 14]], after: KEY }],
+    [
+      "after a later commit",
+      {
+        hash: HASH,
+        chunks: [[PACK, 0, 14]],
+        after: "01a2b7ea5f01" + "0".repeat(16),
+      },
+    ],
+  ])("a part %s is left out, and never sealed", async (_, part) => {
+    const body = bodyWith([live()], { part });
+    expect(bodyOf(await readForged(body))).toEqual(bodyWith([live()]));
+    await expect(sealCommit(KEYS.metaBits, KEY, body)).rejects.toBeInstanceOf(
+      CommitError,
+    );
+  });
+
+  test("a version can start with a part, and end with chunks or with none", async () => {
+    const changes = [
+      live({ after: PARENT, size: 1000 }),
+      live({ file: OTHER, path: "B.mkv", after: PARENT, chunks: [] }),
+    ];
+    const body = bodyWith(changes);
+    expect(bodyOf(await readForged(body))).toEqual(body);
+    const sealed = await sealCommit(KEYS.metaBits, KEY, body);
+    expect(bodyOf(await readCommit(KEYS.metaBits, KEY, sealed))).toEqual(body);
   });
 
   test("no body makes the reader reject or return an unsound value", async () => {

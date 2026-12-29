@@ -309,10 +309,16 @@ export class Disk {
    * @param path The file to write.
    * @param bytes The new content.
    * @param options The dates to give.
+   * @param kept The number of bytes that are there already, and stay.
    *
    * @throws {Error} When the disk refuses, or stops in the middle.
    */
-  save(path: string, bytes: Uint8Array, options: DataWriteOptions = {}): void {
+  save(
+    path: string,
+    bytes: Uint8Array,
+    options: DataWriteOptions = {},
+    kept = 0,
+  ): void {
     const known = this.find(path);
     const folder = parentOf(path);
     if (folder !== "" && !this.find(folder)) {
@@ -329,7 +335,10 @@ export class Disk {
     const mtime = this.clock;
     this.entries.set(this.place(path), {
       path: known?.path ?? this.resolve(path),
-      bytes: fault === "partial" ? bytes.slice(0, bytes.length >> 1) : bytes,
+      bytes:
+        fault === "partial"
+          ? bytes.slice(0, kept + ((bytes.length - kept) >> 1))
+          : bytes,
       ctime: options.ctime ?? known?.ctime ?? mtime,
       mtime: (fault === "partial" ? undefined : options.mtime) ?? mtime,
     });
@@ -623,6 +632,48 @@ export class DiskAdapter {
   }
 
   /**
+   * Add raw bytes at the end of a file, which is created when it is missing.
+   *
+   * @param path The file to write.
+   * @param data The bytes to add.
+   * @param options The dates to give.
+   */
+  appendBinary(
+    path: string,
+    data: ArrayBuffer,
+    options?: DataWriteOptions,
+  ): Promise<void> {
+    return this.queue(() => {
+      const known = this.disk.find(path)?.bytes ?? new Uint8Array();
+      const bytes = new Uint8Array(known.length + data.byteLength);
+      bytes.set(known);
+      bytes.set(new Uint8Array(data), known.length);
+      this.save(path, bytes, options, known.length);
+    });
+  }
+
+  /**
+   * Copy a file, over another one if needed.
+   *
+   * @param from The file to copy.
+   * @param to The path of the copy.
+   */
+  copy(from: string, to: string): Promise<void> {
+    return this.queue(() => this.save(to, this.bytesAt(from)));
+  }
+
+  /**
+   * Get the address of a file for the web view.
+   *
+   * @param path The file to show.
+   * @returns The address, which ends with the date of the file.
+   */
+  getResourcePath(path: string): string {
+    const mtime = this.disk.find(path)?.mtime ?? 0;
+    return `app://test/${encodeURI(path)}?${mtime}`;
+  }
+
+  /**
    * Read, change and write a text in one operation.
    *
    * @param path The file to change.
@@ -855,9 +906,10 @@ export class DiskAdapter {
     path: string,
     bytes: Uint8Array,
     options?: DataWriteOptions,
+    kept?: number,
   ): void {
     try {
-      this.disk.save(path, bytes, options);
+      this.disk.save(path, bytes, options, kept);
     } finally {
       this.reconcile(path);
     }

@@ -4,8 +4,10 @@ import { FakeServer } from "../helpers/fake-remote.js";
 import {
   actAt,
   entryAt,
+  killAt,
   listPacks,
   offline,
+  type Place,
   problemsOf,
   revisionOf,
   type ServerVersion,
@@ -34,6 +36,11 @@ let laptop: Device;
  * The device that shows what was sent.
  */
 let phone: Device;
+
+/**
+ * The moment of a scan when the events of Obsidian are applied already.
+ */
+const LISTED = { side: "vault", method: "list", when: "after" } as const;
 
 beforeEach(async () => {
   clock = new Clock();
@@ -319,6 +326,66 @@ describe("deletions", () => {
     await settle([laptop, phone]);
     laptop.vault.delete("a.md");
     await laptop.restart();
+    await laptop.cycle();
+    await phone.sync();
+    expect(phone.paths()).toEqual(["b.md"]);
+  });
+
+  test("a deletion seen in Obsidian survives the end of the app during the scan", async () => {
+    laptop.vault.put("a.md", "content");
+    laptop.vault.put("b.md", "stays");
+    await settle([laptop, phone]);
+    laptop.vault.delete("a.md");
+    expect(await killAt(laptop, LISTED)).toBe(true);
+    await laptop.cycle();
+    await phone.sync();
+    expect(phone.paths()).toEqual(["b.md"]);
+  });
+
+  test("a note that takes the path of a deleted one after such an end keeps its own history", async () => {
+    laptop.vault.put("a.md", "note a");
+    await laptop.sync();
+    laptop.vault.put("b.md", "note b");
+    await settle([laptop, phone]);
+    const [a, b] = [await idOf("a.md"), await idOf("b.md")];
+    laptop.vault.delete("b.md");
+    expect(await killAt(laptop, LISTED)).toBe(true);
+    laptop.vault.rename("a.md", "b.md");
+    await settle([laptop, phone]);
+    const versions = await versionsOn(server);
+    const historyOf = (id: string | undefined): unknown[] =>
+      versions
+        .filter(({ file }) => file === id)
+        .map(({ path, deleted }) => [path, deleted ?? false]);
+    expect(historyOf(a)).toEqual([
+      ["a.md", false],
+      ["b.md", false],
+    ]);
+    expect(historyOf(b)).toEqual([
+      ["b.md", false],
+      ["b.md", true],
+    ]);
+    expect(phone.paths()).toEqual(["b.md"]);
+    expect(phone.vault.text("b.md")).toBe("note a");
+  });
+
+  test("a deleted note that was written again has to be missing twice, like any other", async () => {
+    laptop.vault.put("a.md", "content");
+    laptop.vault.put("b.md", "stays");
+    await settle([laptop, phone]);
+    laptop.vault.delete("a.md");
+    laptop.vault.put("a.md", "written again");
+    const sending: Place = {
+      side: "vault",
+      method: "read",
+      when: "after",
+      skip: 1,
+    };
+    expect(await killAt(laptop, sending)).toBe(true);
+    whileClosed(laptop, (vault) => vault.delete("a.md"));
+    await laptop.cycle();
+    await phone.sync();
+    expect(phone.paths()).toEqual(["a.md", "b.md"]);
     await laptop.cycle();
     await phone.sync();
     expect(phone.paths()).toEqual(["b.md"]);

@@ -7,6 +7,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+#### Sync
+
+- See the size of the files that are too large to be synced, and raise the limit
+  of the device from the sync status to sync them.
+
+### Changed
+
+#### Sync
+
+- Sync large files without filling the memory: they are read, sent and written
+  in small pieces. After a cut, only the missing pieces are sent or received,
+  and your notes do not wait for the end of a long transfer.
+- Sync files of any size, instead of 1 GB at most. No device has a limit any
+  more unless you set one, instead of 50 MB on a computer and 20 MB on a phone.
+  If you already changed a setting, your limit stays as it is: set `0` in
+  **Maximum file size** to remove it.
+- Update the plugin on all your devices: an older version cannot receive a file
+  over about 64 MB that this one sends.
+
+### Fixed
+
+#### Sync
+
+- Say when a file is too large for the server, instead of blaming the maximum
+  size of your settings.
+- Keep a note that you rename to the name of a deleted one apart from it, even
+  when Obsidian was closed in the middle of a sync: the text of one no longer
+  ends up in the history of the other.
+
 ## [0.2.0] - 2026-12-29
 
 ### Added

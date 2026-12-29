@@ -225,6 +225,15 @@ describe("sign in", () => {
     await app.stop();
   });
 
+  test("a disconnection deletes the files that were being received", async () => {
+    const { platform, app } = await scene();
+    const { partials } = platform.vault;
+    await partials.append("film", new Uint8Array(9));
+    await app.disconnect();
+    expect(await partials.list()).toEqual([]);
+    await app.stop();
+  });
+
   /**
    * The ways to end a session.
    */
