@@ -8,7 +8,6 @@ export default defineConfig(
     ".claude",
     "dist",
     "dist-dev",
-    "dist-site",
     "vault",
     "devices",
     "src/core/lexicons",
@@ -34,7 +33,7 @@ export default defineConfig(
     rules: { "no-restricted-globals": "off" },
   },
   {
-    files: ["src/**/*.ts", "tests/**/*.ts", "tools/**/*.mjs"],
+    files: ["src/**/*.ts", "tests/**/*.ts", "tools/**/*.mjs", "oauth/**/*.js"],
     plugins: { jsdoc },
     settings: {
       jsdoc: {
@@ -166,9 +165,10 @@ export default defineConfig(
     },
   },
   {
-    // The tools are programs for Node, and never a part of the plugin. Their
-    // comments hold their types, which `tsc` checks.
-    files: ["tools/**/*.mjs"],
+    // The tools are programs for Node, and the sign-in pages run in a browser:
+    // neither is a part of the plugin. Their comments hold their types, which
+    // `tsc` checks.
+    files: ["tools/**/*.mjs", "oauth/**/*.js"],
     languageOptions: {
       globals: globals.node,
       parserOptions: { projectService: false },

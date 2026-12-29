@@ -1,9 +1,11 @@
 import { oauthClientMetadataSchema } from "@atproto/oauth-client-browser";
 import { Browser } from "happy-dom";
-import { beforeAll, beforeEach, describe, expect, test } from "vitest";
+import { beforeEach, describe, expect, test } from "vitest";
 import {
   clientMetadata,
   createAuthConfig,
+  RETURN_ACTION,
+  RETURN_PARAMETERS,
 } from "../../src/core/auth/config.js";
 import { readReturn } from "../../src/core/auth/session.js";
 import { nodeModule } from "../helpers/node.js";
@@ -12,15 +14,6 @@ import { nodeModule } from "../helpers/node.js";
  * What the test uses of the module `node:child_process`.
  */
 interface NodeChildProcess {
-  /**
-   * Run a program to its end, and fail when it does.
-   */
-  execFileSync(
-    file: string,
-    parameters: string[],
-    options: { env: Record<string, string | undefined>; stdio: "pipe" },
-  ): void;
-
   /**
    * Run a program while the test goes on.
    */
@@ -58,66 +51,45 @@ interface NodeHttp {
  */
 interface NodeFs {
   /**
-   * Create a new folder whose name starts with a prefix.
-   */
-  mkdtempSync(prefix: string): string;
-
-  /**
    * Read a text.
    */
   readFileSync(path: string, encoding: "utf8"): string;
-
-  /**
-   * Delete a folder and what it contains.
-   */
-  rmSync(path: string, options: { recursive: true }): void;
 }
 
 /**
- * The address that will hold the files.
- */
-const SITE = "https://vault.example.org/sign-in";
-
-/**
- * The files that the tool wrote, by name.
- */
-const files: Record<string, string> = {};
-
-/**
- * Write the files as a developer does before a release.
+ * Read a file of the project.
  *
- * @param folder Where to put them.
- * @param siteUrl The address that will hold them, when it is known.
+ * @param path Its path, from the root of the project.
+ * @returns Its text.
  */
-function runTool(folder: string, siteUrl?: string): void {
-  const programs = nodeModule<NodeChildProcess>("node:child_process");
-  programs.execFileSync("node", ["tools/oauth-site.mjs", folder], {
-    env: {
-      ...nodeModule<{ env: Record<string, string> }>("node:process").env,
-      OAUTH_SITE_URL: siteUrl,
-    },
-    stdio: "pipe",
-  });
+function read(path: string): string {
+  return nodeModule<NodeFs>("node:fs").readFileSync(path, "utf8");
 }
 
-beforeAll(() => {
-  const fs = nodeModule<NodeFs>("node:fs");
-  const system = nodeModule<{ tmpdir(): string }>("node:os");
-  const folder = fs.mkdtempSync(`${system.tmpdir()}/oauth-site-`);
-  try {
-    runTool(folder, SITE);
-    for (const name of [
-      "client-metadata.json",
-      "callback/index.html",
-      "index.html",
-      "404.html",
-    ]) {
-      files[name] = fs.readFileSync(`${folder}/${name}`, "utf8");
-    }
-  } finally {
-    fs.rmSync(folder, { recursive: true });
-  }
-});
+/**
+ * The address that holds the files, which is the one of the releases.
+ */
+const SITE =
+  /^OAUTH_SITE_URL = .*default='([^']+)'/m.exec(read("mise.toml"))?.[1] ?? "";
+
+/**
+ * The page of the plugin in the community directory.
+ */
+const PLUGIN_PAGE = "https://community.obsidian.md/plugins/atproto";
+
+/**
+ * The hosted files, by name.
+ */
+const files = Object.fromEntries(
+  [
+    "client-metadata.json",
+    "callback/index.html",
+    "index.html",
+    "404.html",
+    "style.css",
+    "callback.js",
+  ].map((name) => [name, read(`oauth/${name}`)]),
+);
 
 /**
  * Open the return page in a browser.
@@ -127,10 +99,16 @@ beforeAll(() => {
  */
 function openPage(end: string) {
   const page = new Browser({
-    settings: { enableJavaScriptEvaluation: true },
+    settings: {
+      enableJavaScriptEvaluation: true,
+      // The test runs the script itself, once the page is there.
+      disableJavaScriptFileLoading: true,
+      handleDisabledFileLoadingAsSuccess: true,
+    },
   }).newPage();
   page.url = `${SITE}/callback/${end}`;
   page.content = files["callback/index.html"] ?? "";
+  page.evaluate(files["callback.js"] ?? "");
   return (id: string) =>
     page.mainFrame.document.getElementById(id) as unknown as HTMLElement;
 }
@@ -142,13 +120,6 @@ describe("the hosted client", () => {
     expect(written).toEqual(clientMetadata(config));
     const metadata = oauthClientMetadataSchema.parse(written);
     expect(metadata.client_id).toBe(`${SITE}/client-metadata.json`);
-  });
-
-  test("is not written without an address, or for a server without TLS", () => {
-    expect(() => runTool("unused")).toThrow(/OAUTH_SITE_URL/);
-    expect(() => runTool("unused", "http://vault.example.org")).toThrow(
-      /https/,
-    );
   });
 });
 
@@ -173,6 +144,23 @@ describe("the return page", () => {
     },
   );
 
+  test("hands over all that the plugin reads, and only that", () => {
+    const read = Object.fromEntries(
+      RETURN_PARAMETERS.map((name) => [name, `the ${name}`]),
+    );
+    const query = new URLSearchParams({ ...read, tracking: "me" });
+    const link = openPage(`#${query.toString()}`)("open").getAttribute("href");
+    const url = new URL(link ?? "");
+    expect(url.protocol + url.host).toBe(`obsidian:${RETURN_ACTION}`);
+    expect(Object.fromEntries(url.searchParams)).toEqual(read);
+  });
+
+  test("runs its script", () => {
+    expect(files["callback/index.html"]).toContain(
+      '<script src="../callback.js" defer></script>',
+    );
+  });
+
   test("hands a refusal over too, and says it", () => {
     const refusal = {
       state: "s",
@@ -194,7 +182,7 @@ describe("the return page", () => {
 
   test("gives its address, which holds the code, to nobody", () => {
     expect(files["callback/index.html"]).toContain(
-      '<meta name="referrer" content="no-referrer">',
+      '<meta name="referrer" content="no-referrer" />',
     );
   });
 
@@ -208,13 +196,29 @@ describe("the return page", () => {
 
 describe("every page", () => {
   test.each(["callback/index.html", "index.html", "404.html"])(
-    "%s loads nothing from anywhere",
+    "%s loads nothing from another site",
     (name) => {
-      const page = files[name] ?? "";
+      const page = (files[name] ?? "").replaceAll(PLUGIN_PAGE, "");
       expect(page).toContain("default-src 'none'");
-      expect(page).not.toMatch(/https?:|src=|unsafe-inline|@import|url\(/);
+      expect(page).not.toMatch(/https?:|["']\/\/|unsafe-/);
     },
   );
+
+  test.each(["index.html", "404.html"])(
+    "%s leads to the plugin, without telling from where",
+    (name) => {
+      const page = files[name] ?? "";
+      expect(page.replace(/\s+/g, " ")).toContain(
+        `<meta http-equiv="refresh" content="0; url=${PLUGIN_PAGE}" />`,
+      );
+      expect(page).toContain(`<a href="${PLUGIN_PAGE}">`);
+      expect(page).toContain('<meta name="referrer" content="no-referrer" />');
+    },
+  );
+
+  test("has a style that loads nothing", () => {
+    expect(files["style.css"]).not.toMatch(/@import|url\(/);
+  });
 });
 
 describe("the check of the pages online", () => {
@@ -229,10 +233,7 @@ describe("the check of the pages online", () => {
    * @returns Whether it succeeds, and what it says.
    */
   async function check(): Promise<{ right: boolean; said: string }> {
-    const fs = nodeModule<NodeFs>("node:fs");
     const http = nodeModule<NodeHttp>("node:http");
-    const system = nodeModule<{ tmpdir(): string }>("node:os");
-    const folder = fs.mkdtempSync(`${system.tmpdir()}/oauth-check-`);
     const server = http.createServer((request, response) => {
       const [status, type, body] = answers[request.url] ?? [404, "x", ""];
       response.writeHead(status, { "content-type": type, location: "/other" });
@@ -242,13 +243,12 @@ describe("the check of the pages online", () => {
       server.listen(0, "127.0.0.1", resolve),
     );
     try {
-      runTool(folder, SITE);
       return await new Promise((resolve) => {
         nodeModule<NodeChildProcess>("node:child_process").execFile(
           "node",
           [
             "tools/oauth-check.mjs",
-            folder,
+            "oauth",
             `http://127.0.0.1:${server.address().port}/`,
           ],
           (error, said) => resolve({ right: error === null, said }),
@@ -256,7 +256,6 @@ describe("the check of the pages online", () => {
       });
     } finally {
       server.close();
-      fs.rmSync(folder, { recursive: true });
     }
   }
 
@@ -273,10 +272,12 @@ describe("the check of the pages online", () => {
         files["callback/index.html"]!,
       ],
       "/": [200, "text/html", files["index.html"]!],
+      "/style.css": [200, "text/css; charset=utf-8", files["style.css"]!],
+      "/callback.js": [200, "application/javascript", files["callback.js"]!],
     };
   });
 
-  test("accepts the pages that were written", async () => {
+  test("accepts the pages of the project", async () => {
     expect(await check()).toMatchObject({ right: true });
   });
 

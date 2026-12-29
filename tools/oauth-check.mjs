@@ -10,7 +10,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 /**
- * The file behind each address, with the type that it must have.
+ * The file behind each address, with what its type must contain.
  *
  * @type {[path: string, file: string, type: string][]}
  */
@@ -18,6 +18,9 @@ const PAGES = [
   ["client-metadata.json", "client-metadata.json", "application/json"],
   ["callback/", "callback/index.html", "text/html"],
   ["", "index.html", "text/html"],
+  ["style.css", "style.css", "text/css"],
+  // Some hosts say text/javascript, and others application/javascript.
+  ["callback.js", "callback.js", "javascript"],
 ];
 
 /**
@@ -37,7 +40,7 @@ function reason(error) {
  *
  * @param {string} address The full address of the page.
  * @param {string} path The place of the file on this machine.
- * @param {string} type The type that the server must announce.
+ * @param {string} type What the type that the server announces must contain.
  * @returns {Promise<string | null>} What is wrong, or `null`.
  */
 async function inspect(address, path, type) {
@@ -53,7 +56,7 @@ async function inspect(address, path, type) {
     return `answers ${response.status}${target ? `, to ${target}` : ""}`;
   }
   const given = response.headers.get("content-type") ?? "nothing";
-  if (!given.startsWith(type)) {
+  if (!given.includes(type)) {
     return `has the type ${given} instead of ${type}`;
   }
   return (await response.text()) === (await readFile(path, "utf8"))
@@ -82,7 +85,7 @@ async function checkSite(folder, site) {
 }
 
 if (import.meta.main) {
-  const [folder = "dist-site", site = process.env.OAUTH_SITE_URL] =
+  const [folder = "oauth", site = process.env.OAUTH_SITE_URL] =
     process.argv.slice(2);
   if (!site) {
     console.error("Set OAUTH_SITE_URL, or give the address to check.");

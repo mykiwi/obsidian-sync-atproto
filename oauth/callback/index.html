@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'"
+    />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="robots" content="noindex" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Back to Obsidian</title>
+    <link rel="stylesheet" href="../style.css" />
+    <script src="../callback.js" defer></script>
+  </head>
+  <body>
+    <p id="message">
+      This page needs JavaScript. You can also copy its address and paste it in
+      Obsidian.
+    </p>
+    <div id="actions" hidden>
+      <a id="open">Open Obsidian</a>
+      <p>
+        If nothing happens, copy this link and paste it in the settings of the
+        plugin.
+      </p>
+      <textarea
+        id="link"
+        readonly
+        aria-label="Link to paste in Obsidian"
+      ></textarea>
+      <button id="copy" type="button">Copy link</button>
+      <p id="copied" role="status"></p>
+    </div>
+  </body>
+</html>

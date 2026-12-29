@@ -89,12 +89,6 @@ run = "node tools/release.mjs publish"
 description = "Attach the files of a version to its tag on Tangled, as GitHub published them. Takes the version"
 run = "node tools/release.mjs attach"
 
-[tasks."oauth:site"]
-description = "Write the sign-in pages to host at OAUTH_SITE_URL, in dist-site/"
-depends = ["lexicons"]
-# A file of an older version must not go online with the others.
-run = ["rm -rf dist-site", "node tools/oauth-site.mjs dist-site"]
-
 [tasks."oauth:pages"]
 description = "Serve the sign-in pages with GitHub Pages, at their address. Only once"
 run = [
@@ -154,14 +148,12 @@ run = "gh workflow run pages.yml --repo mykiwi/obsidian-sync-atproto --ref main"
 
 [tasks."oauth:preview"]
 description = "Serve the sign-in pages on this machine, as GitHub Pages does"
-depends = ["oauth:site"]
 tools = { "npm:http-server" = "14" }
-run = "http-server dist-site -a 127.0.0.1 -p 8788 -c-1"
+run = "http-server oauth -a 127.0.0.1 -p 8788 -c-1"
 
 [tasks."oauth:check"]
 description = "Check that the sign-in pages are online, and up to date"
-depends = ["oauth:site"]
-run = "node tools/oauth-check.mjs dist-site"
+run = "node tools/oauth-check.mjs oauth"
 
 [tasks."oauth:serve"]
 description = "Serve the page that ends the sign-in of a development build"

@@ -1,5 +1,5 @@
-# Put the sign-in pages of main online. They are built here, from the code of
-# the commit, so that anyone can see what the page that ends a sign-in holds.
+# Put the sign-in pages of main online. They are the files of oauth/, as they
+# are, so that anyone can see what the page that ends a sign-in holds.
 name: Sign-in pages
 
 on:
@@ -21,9 +21,8 @@ env:
   MISE_DISABLE_TOOLS: http:tangled
 
 jobs:
-  # This job runs the code of all the npm packages, so it has no right to write.
-  build:
-    name: Build
+  package:
+    name: Package
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -32,20 +31,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
-        with:
-          # What goes online must not come from the cache of another run.
-          cache: false
-      - run: mise run oauth:site
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
-          path: dist-site
+          path: oauth
 
   # This job has the right to change the site, and runs no code of the project.
   deploy:
     name: Put online
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    needs: build
+    needs: package
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

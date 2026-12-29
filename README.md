@@ -235,8 +235,9 @@ From another machine, use an HTTPS proxy: the screen stays black over HTTP.
 
 The sign-in needs a few pages on the web, so that phones can come back to
 Obsidian by themselves. They are at `https://obsidian.mk.software`, hosted by
-GitHub Pages. At each push to `main`, `.github/workflows/pages.yml` builds them
-from the code of the commit, puts them online, and checks what is online:
+GitHub Pages. Their files are in `oauth/`. At each push to `main`,
+`.github/workflows/pages.yml` puts them online as they are, and checks what is
+online:
 
 ```sh
 mise run oauth:check    # says if they are online, and up to date
@@ -258,9 +259,10 @@ The address is set once, in this order:
 5. `mise run oauth:https` waits for the certificate, then refuses plain HTTP.
    Until the certificate is there, up to an hour, nobody can sign in.
 
-To use another host, set `OAUTH_SITE_URL` to its address, run
-`mise run oauth:site`, and host `dist-site/` there. An empty `OAUTH_SITE_URL`
-builds a plugin without these pages: the user then pastes an address by hand.
+To use another host, write its address in `oauth/client-metadata.json`, and as
+the default of `OAUTH_SITE_URL` in `mise.toml`, then host `oauth/` there. An
+empty `OAUTH_SITE_URL` builds a plugin without these pages: the user then pastes
+an address by hand.
 
 To publish a version:
 
