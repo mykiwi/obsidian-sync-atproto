@@ -71,7 +71,7 @@ Obsidian is open.
 | Command | What it does |
 | --- | --- |
 | Sync now | Send and receive at once |
-| Show sync status | Say what is going on, and which files have a problem |
+| Show sync status | Say what is going on, how much was sent or received, and which files have a problem |
 | Show history of the current file | List its versions, compare them, restore one |
 | Show vault history | List what changed in the vault, by device |
 | Show conflicts | Choose between two versions |
@@ -306,6 +306,7 @@ newer version may do more: tell us when a line is wrong.
 | Ask before many deletions | ✅ | ❌ | ❌ | ⚠️ only when you send by hand |
 | Send edits made while Obsidian was closed | ✅ | ✅ | ✅ | ❌ only after another edit |
 | Send deletions made while Obsidian was closed | ✅ | ✅ | ✅ | ⚠️ off by default |
+| See how far a sync is | ✅ files and megabytes | ✅ number of new files | ⚠️ only above 50 changes | ⚠️ percentage, but not when it receives by itself |
 | Exclude files or folders | ✅ | ✅ | ✅ | ✅ |
 | Sync the settings of Obsidian | ❌ | ❌ | ❌ | ⚠️ optional, only recent changes |
 | Download large files on demand | ❌ | ❌ | ❌ | ✅ |
@@ -498,6 +499,20 @@ Send deletions made while Obsidian was closed (to find it in a new version: offl
   https://github.com/nozamdavid/obsidian-atproto-space-sync/blob/0081fc9c5ea44d92d3fc55a146a1f13caf769ccd/src/types.ts#L305
   https://github.com/nozamdavid/obsidian-atproto-space-sync/blob/0081fc9c5ea44d92d3fc55a146a1f13caf769ccd/src/sync/operations.ts#L373-L391
   https://github.com/nozamdavid/obsidian-atproto-space-sync/blob/0081fc9c5ea44d92d3fc55a146a1f13caf769ccd/src/ui/settingsTab.ts#L678-L690
+
+See how far a sync is (to find it in a new version: progress|percent|bytes.?(done|sent|total))
+- PDS Sync: ✅ number of new files
+  https://github.com/moshyfawn/obsidian-pds-sync/blob/4e825dbb249f23d0ef0b68cad3ab62d0c77e1c27/src/engine/engine.ts#L181-L182
+  https://github.com/moshyfawn/obsidian-pds-sync/blob/4e825dbb249f23d0ef0b68cad3ab62d0c77e1c27/src/ui/status.ts#L60-L63
+  https://github.com/moshyfawn/obsidian-pds-sync/blob/4e825dbb249f23d0ef0b68cad3ab62d0c77e1c27/src/ui/statusBar.ts#L48-L49
+- ATProto Sync: ⚠️ only above 50 changes
+  https://github.com/thats-it-dev/atproto-sync/blob/1eecb8f2226b950de380fe755094f55a3f307e15/packages/core/src/sync/engine.ts#L883-L889
+  https://github.com/thats-it-dev/atproto-sync/blob/1eecb8f2226b950de380fe755094f55a3f307e15/packages/obsidian/src/main.ts#L428-L431
+- ATProto Spaces Sync: ⚠️ percentage, but not when it receives by itself
+  https://github.com/nozamdavid/obsidian-atproto-space-sync/blob/0081fc9c5ea44d92d3fc55a146a1f13caf769ccd/src/sync/operations.ts#L520-L528
+  https://github.com/nozamdavid/obsidian-atproto-space-sync/blob/0081fc9c5ea44d92d3fc55a146a1f13caf769ccd/src/sync/push.ts#L292-L293
+  https://github.com/nozamdavid/obsidian-atproto-space-sync/blob/0081fc9c5ea44d92d3fc55a146a1f13caf769ccd/src/sync/pull.ts#L102-L104
+  https://github.com/nozamdavid/obsidian-atproto-space-sync/blob/0081fc9c5ea44d92d3fc55a146a1f13caf769ccd/src/main.ts#L822-L827
 
 Exclude files or folders
 - PDS Sync: ✅

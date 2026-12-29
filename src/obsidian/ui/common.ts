@@ -158,6 +158,41 @@ export function describeProgressShortly(progress: Progress | null): string {
 }
 
 /**
+ * The number of bytes in a megabyte, as `formatSize` counts them.
+ */
+const MEGABYTE = 1024 * 1024;
+
+/**
+ * Describe what a running cycle is doing, under the text that sums it up.
+ *
+ * @param progress The phase and its counters, or `null` when none is known.
+ * @returns The text, with the size of the contents that are on their way.
+ */
+export function describeProgressInDetail(progress: Progress | null): string {
+  if (progress === null) {
+    return "Looking for changes";
+  }
+  const { phase, bytes } = progress;
+  if (phase === "sending" || phase === "receiving") {
+    const [doing, done] =
+      phase === "sending" ? ["Sending", "Sent"] : ["Receiving", "Received"];
+    if (!bytes || bytes.total === 0) {
+      // Renamed and deleted files have no content to send.
+      return doing;
+    }
+    // In a larger unit, the size would stand still for minutes, and look
+    // complete long before the last file leaves.
+    const write = (size: number): string =>
+      bytes.total < MEGABYTE
+        ? formatSize(size)
+        : `${(size / MEGABYTE).toLocaleString("en", { maximumFractionDigits: 1 })} MB`;
+    return `${done} ${write(bytes.done)} of ${write(bytes.total)}`;
+  }
+  const text = describeProgress(progress);
+  return `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
+}
+
+/**
  * Remove what must not reach the console from a technical message.
  *
  * @param message The message of an error.

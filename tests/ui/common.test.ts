@@ -7,6 +7,7 @@ import {
   closeWindows,
   describeError,
   describeProgress,
+  describeProgressInDetail,
   describeProgressShortly,
   formatSize,
   openOnce,
@@ -113,6 +114,74 @@ describe("texts", () => {
     "a percentage counts only several files on their way: %j",
     (progress, text) => {
       expect(describeProgressShortly(progress)).toBe(text);
+    },
+  );
+});
+
+describe("the detail of a running cycle", () => {
+  const MB = 1024 * 1024;
+
+  test.each<[Progress | null, string]>([
+    [null, "Looking for changes"],
+    [{ phase: "reading-history", done: 0, total: null }, "Reading the history"],
+    [
+      { phase: "checking-files", done: 1100, total: 1183 },
+      "Checking files, 1,100 of 1,183",
+    ],
+    [
+      {
+        phase: "sending",
+        done: 0,
+        total: 1,
+        bytes: { done: 23 * MB, total: 57 * MB },
+      },
+      "Sent 23 MB of 57 MB",
+    ],
+    [
+      {
+        phase: "sending",
+        done: 0,
+        total: 1,
+        bytes: { done: 14 * MB, total: 14.4 * MB },
+      },
+      "Sent 14 MB of 14.4 MB",
+    ],
+    [
+      {
+        phase: "receiving",
+        done: 1,
+        total: 3,
+        bytes: { done: 0, total: 1.5 * MB },
+      },
+      "Received 0 MB of 1.5 MB",
+    ],
+    [
+      {
+        phase: "sending",
+        done: 900,
+        total: 910,
+        bytes: { done: 1998 * MB, total: 2048 * MB },
+      },
+      "Sent 1,998 MB of 2,048 MB",
+    ],
+    [
+      {
+        phase: "sending",
+        done: 1,
+        total: 3,
+        bytes: { done: 512, total: 20 * 1024 },
+      },
+      "Sent 512 B of 20 KB",
+    ],
+    [
+      { phase: "sending", done: 1, total: 3, bytes: { done: 0, total: 0 } },
+      "Sending",
+    ],
+    [{ phase: "receiving", done: 1, total: 3 }, "Receiving"],
+  ])(
+    "a transfer is measured in bytes, anything else in files: %j",
+    (progress, text) => {
+      expect(describeProgressInDetail(progress)).toBe(text);
     },
   );
 });

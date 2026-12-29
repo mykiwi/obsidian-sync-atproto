@@ -107,7 +107,7 @@ const ACTIVITIES: [Activity, string | RegExp, string | null, string | null][] =
         kind: "syncing",
         progress: { phase: "receiving", done: 3, total: 10 },
       },
-      "Syncing: receiving, 3 of 10",
+      "Syncing 30% (3/10 files)",
       null,
       null,
     ],
@@ -222,7 +222,20 @@ describe("status window", () => {
       kind: "syncing",
       progress: { phase: "sending", done: 1, total: 2 },
     });
-    expect(said()).toContain("Syncing: sending, 1 of 2");
+    expect(said()).toContain("Syncing 50% (1/2 files)");
+    const detail = front().querySelector(".setting-item-description")!;
+    expect(detail.textContent).toBe("Sending");
+    for (const done of [10, 20]) {
+      const bytes = { done: done * 1024 * 1024, total: 57 * 1024 * 1024 };
+      model.become({
+        kind: "syncing",
+        progress: { phase: "sending", done: 1, total: 2, bytes },
+      });
+      expect(detail.textContent).toBe(`Sent ${done} MB of 57 MB`);
+    }
+    model.become({ kind: "syncing", progress: null });
+    expect(detail.textContent).toBe("Looking for changes");
+    expect(detail.isConnected).toBe(true);
     expect(button(front(), "Show conflicts")).toBe(conflicts);
   });
 
@@ -431,11 +444,15 @@ describe("status bar and ribbon", () => {
       ["file-warning", false],
       ["file-warning", false],
     ]);
+    const bytes = { done: 1024, total: 2048 };
     model.become({
       kind: "syncing",
-      progress: { phase: "sending", done: 12, total: 83 },
+      progress: { phase: "sending", done: 12, total: 83, bytes },
     });
     expect(bar.textContent).toBe("Syncing 14% (12/83 files) · 5 problems");
+    expect(bar.getAttribute("aria-label")).toBe(
+      "Sync status: Syncing 14% (12/83 files), 5 problems",
+    );
     expect(icons()).toEqual([
       ["refresh-cw", true],
       ["refresh-cw", true],

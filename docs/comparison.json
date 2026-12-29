@@ -440,6 +440,37 @@
       }
     },
     {
+      "feature": "See how far a sync is",
+      "own": "✅ files and megabytes",
+      "search": "progress|percent|bytes.?(done|sent|total)",
+      "others": {
+        "pds-sync": {
+          "text": "✅ number of new files",
+          "proofs": [
+            "src/engine/engine.ts#L181-L182",
+            "src/ui/status.ts#L60-L63",
+            "src/ui/statusBar.ts#L48-L49"
+          ]
+        },
+        "atproto-sync": {
+          "text": "⚠️ only above 50 changes",
+          "proofs": [
+            "packages/core/src/sync/engine.ts#L883-L889",
+            "packages/obsidian/src/main.ts#L428-L431"
+          ]
+        },
+        "atproto-space-sync": {
+          "text": "⚠️ percentage, but not when it receives by itself",
+          "proofs": [
+            "src/sync/operations.ts#L520-L528",
+            "src/sync/push.ts#L292-L293",
+            "src/sync/pull.ts#L102-L104",
+            "src/main.ts#L822-L827"
+          ]
+        }
+      }
+    },
+    {
       "feature": "Exclude files or folders",
       "own": "✅",
       "others": {

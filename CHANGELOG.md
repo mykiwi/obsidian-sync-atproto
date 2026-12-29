@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+#### Sync
+
+- See in the sync status how many megabytes were sent or received, out of the
+  total.
+
 #### History and conflicts
 
 - See what takes the space on your server, folder by folder and file by file:

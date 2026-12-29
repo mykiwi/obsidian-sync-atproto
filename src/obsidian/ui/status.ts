@@ -14,7 +14,7 @@ import {
   addTechnicalDetail,
   announce,
   describeError,
-  describeProgress,
+  describeProgressInDetail,
   describeProgressShortly,
   formatTime,
   openOnce,
@@ -244,11 +244,9 @@ function describeActivity(activity: Activity): StatusRow {
           };
     case "syncing":
       return {
-        text:
-          activity.progress === null
-            ? "Syncing"
-            : `Syncing: ${describeProgress(activity.progress)}`,
+        text: describeProgressShortly(activity.progress),
         icon: "refresh-cw",
+        detail: describeProgressInDetail(activity.progress),
       };
     case "offline":
       return {
@@ -360,12 +358,8 @@ export function describeStatus(status: Status): StatusRow[] {
 export function mainRow(status: Status): StatusRow {
   const [activity, ...others] = describeStatus(status);
   const waiting = others.find((row) => row.action !== undefined);
-  if (status.activity.kind === "syncing") {
-    const text = describeProgressShortly(status.activity.progress);
-    return {
-      ...activity!,
-      text: waiting ? `${text} · ${waiting.text}` : text,
-    };
+  if (status.activity.kind === "syncing" && waiting) {
+    return { ...activity!, text: `${activity!.text} · ${waiting.text}` };
   }
   return (QUIET.has(status.activity.kind) && waiting) || activity!;
 }
@@ -422,7 +416,7 @@ class StatusModal extends TaskModal {
       const [activity, ...others] = rows;
       const structure = JSON.stringify([
         activity!.icon,
-        activity!.detail,
+        activity!.detail === undefined,
         activity!.action,
         others,
       ]);
@@ -436,6 +430,11 @@ class StatusModal extends TaskModal {
       }
       rowsEl.querySelector(".atproto-status-text")!.textContent =
         activity!.text;
+      if (activity!.detail !== undefined) {
+        // The activity is the first line, so this is its explanation.
+        rowsEl.querySelector(".setting-item-description")!.textContent =
+          activity!.detail;
+      }
       if (!this.isBusy()) {
         sync.disabled = this.isSyncing || !SYNCABLE.has(status.activity.kind);
       }
