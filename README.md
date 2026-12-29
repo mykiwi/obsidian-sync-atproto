@@ -291,7 +291,7 @@ newer version may do more: tell us when a line is wrong.
 <!-- oxfmt-ignore -->
 |  | This plugin | [PDS Sync](https://github.com/moshyfawn/obsidian-pds-sync) | [ATProto Sync](https://github.com/thats-it-dev/atproto-sync) | [ATProto Spaces Sync](https://github.com/nozamdavid/obsidian-atproto-space-sync) |
 | --- | --- | --- | --- | --- |
-| Version compared | 0.1.0, not published yet | 2.0.1, 2026-12-04 | 0.1.15, 2026-12-21 | 0.1.8, 2026-12-14 |
+| Version compared | 0.2.0, not published yet | 2.0.1, 2026-12-04 | 0.1.15, 2026-12-21 | 0.1.8, 2026-12-14 |
 | Where the notes are kept | Private Space | Private Space | Public repository, encrypted | Private Space |
 | End-to-end encryption | ✅ always | ✅ on by default | ✅ always, except the published notes | ✅ optional, off by default |
 | Names hidden from the server | ✅ | ✅ with the encryption | ✅ except the name of the vault | ✅ with the encryption |

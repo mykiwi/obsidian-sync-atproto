@@ -1,7 +1,7 @@
 {
   "id": "atproto",
   "name": "Sync AT Protocol",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "minAppVersion": "1.13.0",
   "description": "Sync your vault, encrypted, through your own AT Protocol account.",
   "author": "mykiwi",
