@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test } from "vitest";
-import type { SyncSettings } from "../../src/core/contracts.js";
+import type { Progress, SyncSettings } from "../../src/core/contracts.js";
+import { RemoteError } from "../../src/core/remote/errors.js";
 import { MemoryLocalStore } from "../helpers/memory-store.js";
 import { Clock, Device, settle } from "../helpers/device.js";
 import { FakeServer } from "../helpers/fake-remote.js";
@@ -612,5 +613,59 @@ describe("the preview", () => {
     });
     phone.settings.exclusions = ["*.bin"];
     expect((await phone.engine.preview()).tooLarge).toBe(0);
+  });
+});
+
+/**
+ * One mebibyte.
+ */
+const MB = 1024 * 1024;
+
+describe("the progress of a receiving", () => {
+  test("the files are told from the first download", async () => {
+    laptop.vault.put("c.jpg", new Random(1).bytes(3 * MB), OLD);
+    laptop.vault.put("d.jpg", new Random(2).bytes(MB), OLD);
+    await laptop.sync();
+    let before: Progress | undefined;
+    phone.hook = ({ method, when }) => {
+      if (method === "getBlob" && when === "before") {
+        before ??= phone.progress[phone.progress.length - 1];
+      }
+    };
+    await phone.sync();
+    const start = { phase: "receiving", done: 0, total: 2 };
+    expect(before).toEqual(start);
+    expect(phone.progress.filter(({ phase }) => phase === "receiving")).toEqual(
+      [start, { ...start, done: 1 }, { ...start, done: 2 }],
+    );
+  });
+
+  test("a file that could not be downloaded is not counted as received", async () => {
+    laptop.vault.put("c.jpg", new Random(1).bytes(3 * MB), OLD);
+    await laptop.sync();
+    // Files that leave together can share a pack.
+    laptop.vault.put("d.jpg", new Random(2).bytes(MB), OLD);
+    await laptop.sync();
+    let failures = 1;
+    phone.hook = ({ method, when }) => {
+      if (method === "getBlob" && when === "before" && failures > 0) {
+        failures -= 1;
+        throw new RemoteError("offline", "No network.");
+      }
+    };
+    expect((await phone.cycle()).applied).toBe(1);
+    const first = phone.progress.splice(0);
+    const { done, total } = first[first.length - 1]!;
+    expect([done, total]).toEqual([1, 1]);
+    await phone.sync();
+    const next = phone.progress[phone.progress.length - 1]!;
+    expect([next.done, next.total]).toEqual([1, 1]);
+  });
+
+  test("nothing is told when there is nothing to receive", async () => {
+    await laptop.sync();
+    laptop.progress.splice(0);
+    await laptop.sync();
+    expect(laptop.progress).toEqual([]);
   });
 });

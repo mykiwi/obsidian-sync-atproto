@@ -382,7 +382,14 @@ export class Applier {
     const packOf = ({ node }: Placed): string =>
       node.versions[0]!.change.chunks?.[0]?.[0] ?? "";
     targets.sort((a, b) => compare(packOf(a), packOf(b)));
+    let total = targets.length;
     let done = 0;
+    const tell = (): void =>
+      this.context.onProgress({ phase: "receiving", done, total });
+    if (total > 0) {
+      // The first download can take minutes.
+      tell();
+    }
     for (const target of targets) {
       this.context.check();
       if (!target.entry) {
@@ -390,23 +397,28 @@ export class Applier {
         target.to = await this.context.vault.localPath(target.node.state.path);
       }
       const occupant = this.occupants.get(target.to!);
+      let isReached = false;
       if (occupant === undefined || occupant === target.file) {
-        await this.reach(target);
+        isReached = await this.reach(target);
       } else {
         const holder = this.waiting.get(occupant);
         if (holder?.to === null) {
           this.waiting.delete(occupant);
-          await this.reach(target, this.intentFor(target, holder.entry));
+          isReached = await this.reach(
+            target,
+            this.intentFor(target, holder.entry),
+          );
         } else {
           this.leave(target);
         }
       }
-      done += 1;
-      this.context.onProgress({
-        phase: "receiving",
-        done,
-        total: targets.length,
-      });
+      if (isReached) {
+        done += 1;
+      } else {
+        // It is a problem to report, or a download to try again later.
+        total -= 1;
+      }
+      tell();
     }
   }
 }
