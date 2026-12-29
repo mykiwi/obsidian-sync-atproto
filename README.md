@@ -267,7 +267,7 @@ builds a plugin without these pages: the user then pastes an address by hand.
 <details>
 <summary>Compare with the other plugins that sync through the AT Protocol</summary>
 
-Compared on 2026-12-28, by reading the code of each version. Nothing was run. A
+Compared on 2026-12-29, by reading the code of each version. Nothing was run. A
 newer version may do more: tell us when a line is wrong.
 
 ✅ yes · ⚠️ in part · ❌ no
@@ -283,6 +283,7 @@ newer version may do more: tell us when a line is wrong.
 | Change the passphrase | ✅ | ✅ | ❌ | ⚠️ by decrypting everything first |
 | See and restore old versions | ✅ | ❌ | ❌ | ❌ |
 | Restore deleted files | ✅ | ❌ | ❌ | ⚠️ until the deletion is sent |
+| See what takes the space on the server | ✅ | ❌ | ❌ only the number of files | ❌ only the number of files |
 | Merge the changes of two devices | ✅ text files up to 2 MiB | ✅ Markdown | ✅ Markdown | ✅ text files up to 64 KiB |
 | Same line changed on two devices | Both kept, one in a copy | Both kept, one in a copy | Both kept, one in a copy on one device | Both kept, one in a copy, or the side you set |
 | Compare the versions of a conflict | ✅ | ❌ | ❌ | ❌ |
@@ -390,6 +391,17 @@ Restore deleted files (to find it in a new version: undelete|restore.{0,12}(dele
   https://github.com/nozamdavid/obsidian-atproto-space-sync/blob/0081fc9c5ea44d92d3fc55a146a1f13caf769ccd/src/ui/modals.ts#L122-L156
   https://github.com/nozamdavid/obsidian-atproto-space-sync/blob/0081fc9c5ea44d92d3fc55a146a1f13caf769ccd/src/sync/pull.ts#L296-L312
   https://github.com/nozamdavid/obsidian-atproto-space-sync/blob/0081fc9c5ea44d92d3fc55a146a1f13caf769ccd/src/sync/pull.ts#L425-L449
+
+See what takes the space on the server (to find it in a new version: (storage|disk|space).{0,3}(used|usage|size)|format.?(bytes|size)|total.?(bytes|size)|largest)
+- PDS Sync: ❌
+  https://github.com/moshyfawn/obsidian-pds-sync/blob/4e825dbb249f23d0ef0b68cad3ab62d0c77e1c27/src/ui/status.ts#L14-L24
+  https://github.com/moshyfawn/obsidian-pds-sync/blob/4e825dbb249f23d0ef0b68cad3ab62d0c77e1c27/src/ui/status.ts#L74-L98
+  https://github.com/moshyfawn/obsidian-pds-sync/blob/4e825dbb249f23d0ef0b68cad3ab62d0c77e1c27/src/ui/settingsTab.ts#L215-L239
+- ATProto Sync: ❌ only the number of files
+  https://github.com/thats-it-dev/atproto-sync/blob/1eecb8f2226b950de380fe755094f55a3f307e15/packages/cli/src/session.ts#L327-L340
+  https://github.com/thats-it-dev/atproto-sync/blob/1eecb8f2226b950de380fe755094f55a3f307e15/packages/obsidian/src/settings.ts#L166-L282
+- ATProto Spaces Sync: ❌ only the number of files
+  https://github.com/nozamdavid/obsidian-atproto-space-sync/blob/0081fc9c5ea44d92d3fc55a146a1f13caf769ccd/src/ui/settingsTab.ts#L774-L796
 
 Merge the changes of two devices
 - PDS Sync: ✅ Markdown
