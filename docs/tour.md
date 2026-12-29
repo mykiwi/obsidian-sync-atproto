@@ -39,6 +39,14 @@ A deletion reaches every device, and **Restore deleted files** undoes it.
 
 ![A folder is deleted on a device, then restored from the other one](media/deleted-files.webp)
 
+## See what takes the space
+
+**Storage**, in the settings of the plugin, shows what the files take on the
+server, with their old versions and the deleted files. Open a folder, then a
+file, to see the size of each version, with the mouse or the arrow keys.
+
+![The user opens the storage page, a folder, then a picture with three versions, and lists the largest files](media/storage.webp)
+
 ## Look at it from the server
 
 This is the database of the account, on the disk of the server. The names and

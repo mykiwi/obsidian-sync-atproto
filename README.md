@@ -13,8 +13,8 @@ your own AT Protocol account. It is made for desktop, iOS and Android.
 
 ![Two copies of Obsidian sync a note, keep both sides of a conflict, and the server finds none of its words](docs/media/intro.webp)
 
-More videos: [set up, conflicts, history, deleted files, and what the server
-sees](docs/tour.md).
+More videos: [set up, conflicts, history, deleted files, storage, and what the
+server sees](docs/tour.md).
 
 ## What you need
 

@@ -241,7 +241,8 @@ app.workspace.leftSplit.setSize(200);`);
   }
 
   /**
-   * Run some code in Obsidian. The window at the top is `top_`.
+   * Run some code in Obsidian. The window at the top is `top_`: the settings
+   * have a window of their own, with its own document.
    *
    * @param {string} code The code, which can return a value.
    * @returns {Promise<string>} The value, as a text.
@@ -249,7 +250,7 @@ app.workspace.leftSplit.setSize(200);`);
   async ask(code) {
     const answer = await this.run(
       "eval",
-      `code=(()=>{const top_=[...document.querySelectorAll(".modal")].pop()??document.body;${code}})()`,
+      `code=(()=>{const top_=[...activeDocument.querySelectorAll(".modal")].pop()??activeDocument.body;${code}})()`,
     );
     return answer.replace(/^=> /, "").trim();
   }
@@ -292,7 +293,7 @@ app.workspace.leftSplit.setSize(200);`);
   async find(selector, text = "") {
     for (let time = 0; time < 25; time++) {
       const answer = await this.ask(`
-const found=[...document.querySelectorAll(".menu"),top_].flatMap(e=>[...e.querySelectorAll(${JSON.stringify(selector)})]).find(e=>!e.disabled&&e.getBoundingClientRect().width&&(e.innerText??"").trim().startsWith(${JSON.stringify(text)}));
+const found=[...activeDocument.querySelectorAll(".menu"),top_].flatMap(e=>[...e.querySelectorAll(${JSON.stringify(selector)})]).find(e=>!e.disabled&&e.getBoundingClientRect().width&&(e.innerText??"").trim().startsWith(${JSON.stringify(text)}));
 if(!found)return "";
 found.scrollIntoView({block:"nearest"});
 const box=found.getBoundingClientRect(),zoom=require("electron").webFrame.getZoomFactor();
