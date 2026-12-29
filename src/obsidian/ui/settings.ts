@@ -8,7 +8,13 @@ import {
   type SettingDefinitionItem,
   type SettingDefinitionRender,
 } from "obsidian";
-import { copyText, describeError, formatDate, formatSize } from "./common.js";
+import {
+  MEGABYTE,
+  copyText,
+  describeError,
+  formatDate,
+  formatSize,
+} from "./common.js";
 import {
   openChangePassphrase,
   openDisconnect,
@@ -19,15 +25,11 @@ import {
   openUnlock,
 } from "./keys.js";
 import type { AppModel, KeyInfo } from "../../core/app/model.js";
+import { LARGEST_FILE } from "../../core/app/settings.js";
 import type { Progress } from "../../core/contracts.js";
 import { openSetup } from "./setup.js";
 import { describeStatus } from "./status.js";
 import { StoragePage, totalOf } from "./storage.js";
-
-/**
- * The bytes in the unit of the maximum size.
- */
-const MEGABYTE = 1024 * 1024;
 
 /**
  * The names of what opens the vault.
@@ -268,7 +270,7 @@ export class AtprotoSettingTab extends PluginSettingTab {
               type: "number",
               key: "maxSize",
               min: 1,
-              max: 1024,
+              max: LARGEST_FILE / MEGABYTE,
               step: "any",
             },
           },

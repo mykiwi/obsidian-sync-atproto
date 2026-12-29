@@ -107,8 +107,10 @@ of its plugins are not. You can exclude more paths in the settings. Excluding a
 file never deletes it elsewhere.
 
 Large files are not synced either: by default, the ones over 50 MB on a
-computer and over 20 MB on a phone. **Show sync status** lists them, and
-**Maximum file size** in the settings changes the limit of each device.
+computer and over 20 MB on a phone. **Show sync status** lists them with their
+size, and has a button that raises the limit to sync them, up to 1 GB.
+**Maximum file size** in the settings changes it too. Each device has its own
+limit.
 
 ## Use it from a terminal, or with an AI
 

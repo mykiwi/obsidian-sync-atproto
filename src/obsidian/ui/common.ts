@@ -15,6 +15,11 @@ import {
 const LIST_PAGE = 100;
 
 /**
+ * The bytes in the unit of the maximum file size.
+ */
+export const MEGABYTE = 1024 * 1024;
+
+/**
  * The reasons to refuse a passphrase, in words.
  */
 const PASSPHRASE_PROBLEMS: Record<PassphraseProblem, string> = {
@@ -74,9 +79,11 @@ export function plural(
  * Write a size in the largest unit that keeps it readable.
  *
  * @param bytes What was measured on a file or a server.
+ * @param decimals How many decimals a number keeps from 10 up. A smaller one
+ *   always keeps one.
  * @returns The text, for instance `1.5 MB`.
  */
-export function formatSize(bytes: number): string {
+export function formatSize(bytes: number, decimals = 0): string {
   let size = bytes;
   let unit = "B";
   for (const next of ["KB", "MB", "GB", "TB"]) {
@@ -86,7 +93,7 @@ export function formatSize(bytes: number): string {
     size /= 1024;
     unit = next;
   }
-  const digits = unit === "B" || size >= 10 ? 0 : 1;
+  const digits = unit === "B" ? 0 : size >= 10 ? decimals : 1;
   return `${size.toLocaleString("en", { maximumFractionDigits: digits })} ${unit}`;
 }
 
@@ -136,11 +143,6 @@ export function describeProgress(progress: Progress): string {
   }
   return progress.done > 0 ? `${text}, ${done}` : text;
 }
-
-/**
- * The number of bytes in a megabyte, as `formatSize` counts them.
- */
-const MEGABYTE = 1024 * 1024;
 
 /**
  * Describe a running cycle where there is little room.

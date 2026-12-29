@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+#### Sync
+
+- See the size of the files that are too large to be synced, and raise the limit
+  of the device from the sync status to sync them.
+
 ### Fixed
 
 #### Sync

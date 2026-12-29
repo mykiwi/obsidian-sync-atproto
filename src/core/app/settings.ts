@@ -6,6 +6,11 @@ import type { Settings } from "../contracts.js";
 const MIB = 1024 * 1024;
 
 /**
+ * The largest file that the settings can allow, in bytes.
+ */
+export const LARGEST_FILE = 1024 * MIB;
+
+/**
  * The longest delay after a modification.
  */
 const LONGEST_DELAY = 60 * 60 * 1000;
@@ -80,7 +85,7 @@ export function readSettings(
           .map((item) => item.trim())
           .filter((item) => item !== "")
       : defaults.exclusions,
-    maxSize: number("maxSize", 1, 1024 * MIB),
+    maxSize: number("maxSize", 1, LARGEST_FILE),
     confirmMassDeletions: flag("confirmMassDeletions"),
   };
 }

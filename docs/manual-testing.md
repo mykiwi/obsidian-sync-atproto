@@ -17,6 +17,7 @@ version 0.6.0 of the reference one.
       accepts them.
 - [ ] A vault can be created, and a note arrives on a second device.
 - [x] Files of 2 MiB and 5 MiB leave, and come back the same.
+- [ ] A recording of 80 MB leaves, and comes back the same.
 - [ ] The passphrase can be changed, and the other device still opens.
 - [ ] The sign-in renews itself after a day, and after two weeks the plugin
       asks to sign in again without losing anything.

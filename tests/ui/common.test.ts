@@ -79,6 +79,9 @@ describe("texts", () => {
     expect(formatSize(0)).toBe("0 B");
     expect(formatSize(1536)).toBe("1.5 KB");
     expect(formatSize(20 * 1024 * 1024)).toBe("20 MB");
+    expect(formatSize(76_178_164)).toBe("73 MB");
+    expect(formatSize(76_178_164, 1)).toBe("72.6 MB");
+    expect(formatSize(20 * 1024 * 1024, 1)).toBe("20 MB");
   });
 
   test("a phase shows what it knows of its counters", () => {
