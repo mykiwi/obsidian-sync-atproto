@@ -351,7 +351,7 @@ function citedPacks(context: SyncContext): Set<string> {
   const { journal } = context.state;
   const packs = new Set<string>();
   for (const { body } of journal.commits.values()) {
-    for (const { chunks = [] } of body.changes) {
+    for (const { chunks = [] } of [...body.changes, body.part ?? {}]) {
       for (const [packId] of chunks) {
         if (!journal.blobOf(packId)) {
           packs.add(packId);
@@ -556,7 +556,8 @@ async function rereadAside(context: SyncContext): Promise<void> {
 }
 
 /**
- * Look for the parents that no reception brought.
+ * Look for the parents, and the parts of large files, that no reception
+ * brought.
  *
  * @param context The context of the cycle.
  * @returns Whether it found out that the keyring changed.
@@ -564,15 +565,13 @@ async function rereadAside(context: SyncContext): Promise<void> {
 async function findParents(context: SyncContext): Promise<boolean> {
   const { state } = context;
   const unknown = (): string[] => {
-    const keys = new Set<string>();
+    const keys = new Set(state.journal.missingParts());
     for (const file of state.journal.fileIds()) {
       for (const key of state.journal.graph(file)!.gaps()) {
-        if (knownCid(context, key) === undefined) {
-          keys.add(key);
-        }
+        keys.add(key);
       }
     }
-    return [...keys];
+    return [...keys].filter((key) => knownCid(context, key) === undefined);
   };
   const keys = unknown();
   if (keys.length === 0) {

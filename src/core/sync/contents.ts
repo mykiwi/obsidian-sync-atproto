@@ -179,7 +179,7 @@ export class ContentReader {
       if (isBack()) {
         break;
       }
-      for (const [packId] of change.chunks ?? []) {
+      for (const [packId] of state.journal.chunksIn(change) ?? []) {
         if (state.isUsable(packId)) {
           continue;
         }

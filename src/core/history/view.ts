@@ -133,28 +133,32 @@ export function vaultHistory(
   limit: number,
   before?: string,
 ): CommitInfo[] {
-  return [...journal.commits.keys()]
-    .filter((key) => before === undefined || key < before)
-    .sort((a, b) => compare(b, a))
-    .slice(0, limit)
-    .map((key) => {
-      const { body } = journal.commits.get(key)!;
-      return {
-        commit: key,
-        at: body.at,
-        device: body.device.name,
-        versions: body.changes
-          .filter((change) => change.refused === undefined)
-          .map((change) =>
-            describe(
-              journal,
-              change.file,
-              journal.graph(change.file)!.node(key)!,
-            ),
-          )
-          .sort((a, b) => compare(a.path, b.path)),
-      };
-    });
+  return (
+    [...journal.commits.keys()]
+      .filter((key) => before === undefined || key < before)
+      // A part of a large file is not a change that the user made.
+      .filter((key) => journal.commits.get(key)!.body.changes.length > 0)
+      .sort((a, b) => compare(b, a))
+      .slice(0, limit)
+      .map((key) => {
+        const { body } = journal.commits.get(key)!;
+        return {
+          commit: key,
+          at: body.at,
+          device: body.device.name,
+          versions: body.changes
+            .filter((change) => change.refused === undefined)
+            .map((change) =>
+              describe(
+                journal,
+                change.file,
+                journal.graph(change.file)!.node(key)!,
+              ),
+            )
+            .sort((a, b) => compare(a.path, b.path)),
+        };
+      })
+  );
 }
 
 /**
