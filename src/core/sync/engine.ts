@@ -2,6 +2,7 @@ import type {
   CycleOutcome,
   CycleReport,
   DiskEvent,
+  DiskResult,
   HeldDeletion,
   Intent,
   LocalWrite,
@@ -16,7 +17,7 @@ import { lastOf } from "../history/graph.js";
 import { RemoteError } from "../remote/errors.js";
 import { Applier, findTargets, type Target } from "./apply.js";
 import { buildBatch, sizeLeft } from "./batch.js";
-import { ContentReader } from "./contents.js";
+import { ContentReader, PartialError } from "./contents.js";
 import type { SyncContext } from "./context.js";
 import { DiskWriter, refusalKey } from "./disk.js";
 import { DeletionGuard } from "./guard.js";
@@ -203,6 +204,21 @@ export class SyncEngine {
   private sending: Sending | null = null;
 
   /**
+   * Indicates if the sending of a large file goes on during the next cycle.
+   */
+  private hasPaused = false;
+
+  /**
+   * The contents of the copies that the user asked for, until they are written.
+   */
+  private readonly copying = new Set<string>();
+
+  /**
+   * Indicates if the partial files of an earlier session were looked at.
+   */
+  private hasSwept = false;
+
+  /**
    * Create a new sync engine instance.
    *
    * @param options What the steps of a cycle work with.
@@ -374,6 +390,45 @@ export class SyncEngine {
       this.reader.reset();
     }
     return this.reader.find(hash);
+  }
+
+  /**
+   * Write a content that the journal holds in a new file, without holding a
+   * large one in memory. It cannot run at the same time as a cycle.
+   *
+   * @param hash The SHA-256 of the content.
+   * @param path The free path to write.
+   * @param mtime The modification time to give.
+   * @returns The result, or `null` when the server lost the content.
+   *
+   * @throws {RemoteError} When the server cannot be reached.
+   */
+  async saveAs(
+    hash: string,
+    path: string,
+    mtime: number,
+  ): Promise<DiskResult | null> {
+    this.running = true;
+    this.reader.reset(false);
+    // After a failure, what was received waits for the next attempt.
+    this.copying.add(hash);
+    try {
+      const size = await this.reader.save(hash);
+      const result =
+        size === null
+          ? null
+          : await this.context.vault.adopt(hash, hash, path, null, mtime);
+      this.copying.delete(hash);
+      return result;
+    } catch (error) {
+      if (error instanceof CycleEnd || error instanceof PartialError) {
+        return { done: false, reason: "failed", detail: error.message };
+      }
+      throw error;
+    } finally {
+      this.running = false;
+      this.interrupted = false;
+    }
   }
 
   /**
@@ -599,6 +654,7 @@ export class SyncEngine {
     const guard = new DeletionGuard(context);
     const hadGivenUp = this.hasGivenUp;
     this.hasGivenUp = false;
+    this.hasPaused = false;
     const known = state.journal.commits.size;
     const asked = [...state.requests.keys()];
     report.keyringMoved = (await receive(context)).keyringMoved;
@@ -667,8 +723,9 @@ export class SyncEngine {
       targets.filter(({ file }) => !held.has(file)),
     );
     await guard.save();
+    await this.forgetPartials();
     report.applied = writer.applied;
-    report.again ||= writer.again;
+    report.again ||= writer.again || this.reader.hasPaused;
     if (
       outcome.kind === "done" &&
       !report.again &&
@@ -679,12 +736,15 @@ export class SyncEngine {
         found.unreadable.every(
           (path) => state.journal.filesAt(path.normalize("NFC")).length === 0,
         ),
+        !problems.includes("read-failed"),
       );
     }
     // A cycle that changed nothing would do the same thing again at once. A
     // batch that was given up is worth one more try.
     report.again &&=
       (this.hasGivenUp && !hadGivenUp) ||
+      this.hasPaused ||
+      this.reader.hasPaused ||
       report.sent > 0 ||
       report.applied > 0 ||
       state.journal.commits.size > known ||
@@ -695,18 +755,66 @@ export class SyncEngine {
   }
 
   /**
+   * Delete the partial files that this device does not need anymore.
+   */
+  private async forgetPartials(): Promise<void> {
+    const { context } = this;
+    const { state, vault, settings } = context;
+    // A new state does not know what an earlier one left on the disk, and
+    // nothing tells that a crash left the copy of a file that was being read.
+    if (
+      this.hasSwept &&
+      state.get("receiving") !== true &&
+      state.get("firstDone") === true
+    ) {
+      return;
+    }
+    const targets = findTargets(context, () => false).filter(
+      ({ node }) =>
+        (node.versions[0]!.change.size ?? 0) <= settings.maxSize &&
+        ignoredPath(context, node.state.path) === null &&
+        vault.nameProblem(node.state.path) === null,
+    );
+    const wanted = new Set([
+      ...this.copying,
+      ...targets.map(({ node }) => node.state.hash),
+      ...[...state.intents.values()].map((intent) => intent.hash),
+    ]);
+    let isOver = true;
+    try {
+      for (const name of await vault.partials.list()) {
+        if (wanted.has(name)) {
+          isOver = false;
+        } else {
+          await vault.partials.remove(name);
+        }
+      }
+    } catch {
+      // They only take room on the disk: the next cycle tries again.
+      return;
+    }
+    this.hasSwept = true;
+    if (isOver && state.get("receiving") === true) {
+      await state.save([setMeta("receiving", undefined)]);
+    }
+  }
+
+  /**
    * Record that the vault and its journal agree.
    *
    * @param compared Whether every file of the vault could be compared.
+   * @param isAllSent Whether nothing is left to send. A file that cannot be
+   *   read for now may still need the parts that already left.
    */
-  private async close(compared: boolean): Promise<void> {
+  private async close(compared: boolean, isAllSent: boolean): Promise<void> {
     const { state } = this.context;
-    // Nothing is left to send: these blobs hold contents that changed since.
-    const writes = [...state.ready.keys()].map((key): LocalWrite => ({
-      table: "ready",
-      key,
-      value: undefined,
-    }));
+    const writes: LocalWrite[] = [];
+    if (isAllSent) {
+      // These blobs hold contents that changed since.
+      for (const key of state.ready.keys()) {
+        writes.push({ table: "ready", key, value: undefined });
+      }
+    }
     if (compared && state.get("firstDone") !== true) {
       writes.push(
         setMeta("firstDone", true),
@@ -844,8 +952,9 @@ export class SyncEngine {
       if (batch.unreadable.length > 0) {
         await planner.prepare();
       }
+      this.hasPaused ||= batch.paused;
       if (batch.units.length === 0) {
-        if (batch.gone.length + batch.unreadable.length > 0) {
+        if (!batch.paused && batch.gone.length + batch.unreadable.length > 0) {
           // The other files do not wait for these ones.
           continue;
         }

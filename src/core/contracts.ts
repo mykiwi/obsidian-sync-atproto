@@ -336,6 +336,67 @@ export type DiskResult =
     };
 
 /**
+ * A file that is read piece by piece.
+ */
+export interface OpenFile {
+  /**
+   * The size in bytes, when the file was opened.
+   */
+  readonly size: number;
+
+  /**
+   * Read a piece. The pieces are asked in the order of the file.
+   *
+   * @param at Where the piece starts.
+   * @param length The number of bytes to read.
+   * @returns Exactly these bytes. It rejects when it cannot give them all.
+   */
+  read(at: number, length: number): Promise<Uint8Array>;
+
+  /**
+   * Release what the reading needed.
+   */
+  close(): Promise<void>;
+}
+
+/**
+ * The large files that are being received, out of sight of the user.
+ *
+ * They stay after a crash, so that a reception goes on where it stopped.
+ */
+export interface PartialFiles {
+  /**
+   * List the names of the files.
+   *
+   * @returns The names, in no particular order.
+   */
+  list(): Promise<string[]>;
+
+  /**
+   * Open a file.
+   *
+   * @param name The name of the file.
+   * @returns The file, or `null` when there is none.
+   */
+  open(name: string): Promise<OpenFile | null>;
+
+  /**
+   * Add bytes at the end of a file, which is created when needed.
+   *
+   * @param name The name of the file.
+   * @param bytes The bytes to add.
+   */
+  append(name: string, bytes: Uint8Array): Promise<void>;
+
+  /**
+   * Delete a file, if it exists.
+   *
+   * @param name The name of the file.
+   */
+  remove(name: string): Promise<void>;
+}
+
+/**
  * The files of the local vault.
  *
  * An expectation is the SHA-256 of a content in hex, or `null` for an absence.
@@ -364,6 +425,19 @@ export interface VaultIO {
    * @returns The bytes, or `null` when there is no such file.
    */
   read(path: string): Promise<Uint8Array | null>;
+
+  /**
+   * Open a file, to read it without holding it as a whole.
+   *
+   * @param path The file to read.
+   * @returns The file, or `null` when there is no such file.
+   */
+  open(path: string): Promise<OpenFile | null>;
+
+  /**
+   * The large files that are being received.
+   */
+  readonly partials: PartialFiles;
 
   /**
    * Determine if the disk itself has something at a path.
@@ -395,6 +469,29 @@ export interface VaultIO {
     bytes: Uint8Array,
     expected: string | null,
     mtime?: number,
+  ): Promise<DiskResult>;
+
+  /**
+   * Create or replace a file with a received one, then read it back.
+   *
+   * The received file is gone once this is done, and stays otherwise.
+   *
+   * @param name The name of the received file.
+   * @param hash The SHA-256 of its content.
+   * @param path The file to write.
+   * @param expected The content expected there, or `null` for an absence.
+   * @param mtime The modification time to give, when known.
+   * @param onStart What to do once everything was checked, before the disk
+   *   changes.
+   * @returns The result, `done` only when the disk has the new content.
+   */
+  adopt(
+    name: string,
+    hash: string,
+    path: string,
+    expected: string | null,
+    mtime?: number,
+    onStart?: () => Promise<void>,
   ): Promise<DiskResult>;
 
   /**
@@ -568,6 +665,37 @@ export interface PendingBatch {
 }
 
 /**
+ * A part of a file, in a pack.
+ */
+export interface ReadySpan {
+  /**
+   * The SHA-256 of the whole content of the file.
+   */
+  hash: string;
+
+  /**
+   * Where the part starts in the file.
+   */
+  at: number;
+
+  /**
+   * Where the part starts in the pack.
+   */
+  offset: number;
+
+  /**
+   * The number of bytes.
+   */
+  length: number;
+
+  /**
+   * The SHA-256 of the part, when it was sent before the whole file was read.
+   * Only a part of the disk with this digest is the same one.
+   */
+  digest?: string;
+}
+
+/**
  * A blob that was uploaded and that no commit references yet.
  */
 export interface ReadyBlob {
@@ -584,12 +712,7 @@ export interface ReadyBlob {
   /**
    * The parts of files that the pack holds.
    */
-  spans: {
-    hash: string;
-    at: number;
-    offset: number;
-    length: number;
-  }[];
+  spans: ReadySpan[];
 }
 
 /**
@@ -801,6 +924,12 @@ export interface Problem {
    * The number of failed attempts, for the growing delay.
    */
   tries: number;
+
+  /**
+   * Indicates if a new attempt handles a large file, which deserves a longer
+   * delay.
+   */
+  isLarge?: true;
 }
 
 /**
@@ -871,6 +1000,11 @@ export interface MetaValues {
    * The batch whose arrival is not yet known.
    */
   pending: PendingBatch;
+
+  /**
+   * Indicates if the vault may have partial files.
+   */
+  receiving: boolean;
 
   /**
    * The last keyring that this device accepted.
@@ -965,7 +1099,8 @@ export interface LocalTables {
   refusals: { code: ProblemCode; detail: string };
 
   /**
-   * The hashes computed for untracked files, by path.
+   * The hashes computed for untracked files, and for the large ones whose
+   * content is not the one of the index, by path.
    */
   hashes: { size: number; mtime: number; hash: string };
 

@@ -75,7 +75,8 @@ export class SyncState implements LoadedTables {
   refusals = new Map<string, LocalTables["refusals"]>();
 
   /**
-   * The hashes computed for untracked files, by path.
+   * The hashes computed for untracked files, and for the large ones whose
+   * content is not the one of the index, by path.
    */
   hashes = new Map<string, LocalTables["hashes"]>();
 

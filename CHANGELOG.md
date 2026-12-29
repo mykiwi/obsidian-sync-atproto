@@ -14,6 +14,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - See the size of the files that are too large to be synced, and raise the limit
   of the device from the sync status to sync them.
 
+### Changed
+
+#### Sync
+
+- Sync large files without filling the memory: they are read, sent and written
+  in small pieces. After a cut, only the missing pieces are sent or received,
+  and your notes do not wait for the end of a long transfer.
+
 ### Fixed
 
 #### Sync

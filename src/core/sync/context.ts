@@ -57,6 +57,12 @@ export interface SyncContext {
   mobile: boolean;
 
   /**
+   * The largest file that is held as a whole in memory. The larger ones are
+   * read, sent, received and written piece by piece.
+   */
+  wholeLimit: number;
+
+  /**
    * The clock, in milliseconds.
    */
   now: () => number;

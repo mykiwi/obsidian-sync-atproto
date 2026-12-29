@@ -4,6 +4,8 @@ import type {
   DiskEvent,
   DiskResult,
   FileStat,
+  OpenFile,
+  PartialFiles,
   VaultFile,
   VaultIO,
 } from "../../src/core/contracts.js";
@@ -84,6 +86,20 @@ function hashOf(bytes: Uint8Array): string {
 }
 
 /**
+ * Join two contents.
+ *
+ * @param first The beginning.
+ * @param second What follows.
+ * @returns A new array.
+ */
+function joined(first: Uint8Array, second: Uint8Array): Uint8Array {
+  const both = new Uint8Array(first.length + second.length);
+  both.set(first);
+  both.set(second, first.length);
+  return both;
+}
+
+/**
  * Get the folder that holds a path.
  *
  * @param path The path of a file or folder.
@@ -131,6 +147,42 @@ export class FakeVault implements VaultIO {
   readonly faults = new Map<string, Fault>();
 
   /**
+   * The large files that the engine is receiving. The fault of the path
+   * `partials` concerns all of them.
+   */
+  readonly partials: PartialFiles = {
+    list: () =>
+      around(this.options.hook, "partials.list", () => [
+        ...this.received.keys(),
+      ]),
+    open: (name) =>
+      around(this.options.hook, "partials.open", () =>
+        this.received.has(name)
+          ? this.reading(() => this.received.get(name))
+          : null,
+      ),
+    append: (name, bytes) =>
+      around(this.options.hook, "partials.append", async () => {
+        if (this.faults.has("partials")) {
+          throw new Error("ENOSPC: no space left on device");
+        }
+        const before = this.received.get(name) ?? new Uint8Array();
+        const content = bytes.slice();
+        const half = content.subarray(0, content.length >> 1);
+        this.received.set(name, joined(before, half));
+        await this.options.hook?.({
+          method: "partials.append",
+          when: "during",
+        });
+        this.received.set(name, joined(before, content));
+      }),
+    remove: (name) =>
+      around(this.options.hook, "partials.remove", () => {
+        this.received.delete(name);
+      }),
+  };
+
+  /**
    * The files in the trash, oldest first.
    */
   readonly trash: { path: string; bytes: Uint8Array; mtime: number }[] = [];
@@ -144,6 +196,11 @@ export class FakeVault implements VaultIO {
    * The paths of the folders, by the place that they designate.
    */
   private readonly folders = new Map<string, string>();
+
+  /**
+   * The contents of the partial files, by name.
+   */
+  private readonly received = new Map<string, Uint8Array>();
 
   /**
    * The files that only a cloud service holds, by place.
@@ -216,6 +273,28 @@ export class FakeVault implements VaultIO {
   }
 
   /**
+   * Open a file, whose pieces are read from what the disk has at that time.
+   *
+   * @param path The file to read.
+   * @returns The file, or `null` when there is no such file.
+   *
+   * @throws {Error} When the disk refuses to read it.
+   */
+  open(path: string): Promise<OpenFile | null> {
+    return around(this.options.hook, "open", () => {
+      const place = this.place(path);
+      const read = (): Uint8Array | undefined => {
+        const file = this.files.get(place);
+        if (file && this.faults.get(file.path) === "read") {
+          throw new Error(`EACCES: permission denied, open '${file.path}'`);
+        }
+        return file?.bytes;
+      };
+      return read() ? this.reading(read) : null;
+    });
+  }
+
+  /**
    * Determine if the disk has something at a path.
    *
    * @param path The place to look at.
@@ -257,27 +336,68 @@ export class FakeVault implements VaultIO {
     mtime?: number,
   ): Promise<DiskResult> {
     const content = bytes.slice();
-    return around(this.options.hook, "write", async () => {
-      const refusal = this.mismatch(path, expected) ?? this.obstacle(path);
+    return around(
+      this.options.hook,
+      "write",
+      () =>
+        this.mismatch(path, expected) ??
+        this.obstacle(path) ??
+        this.fill("write", path, content, mtime),
+    );
+  }
+
+  /**
+   * Create or replace a file with a received one.
+   *
+   * A new file appears at once. A replacement goes through the same states as
+   * a writing.
+   *
+   * @param name The name of the received file.
+   * @param hash The SHA-256 of its content.
+   * @param path The file to write.
+   * @param expected The content expected there, or `null` for an absence.
+   * @param mtime The modification time to give, when known.
+   * @param onStart What to do once everything was checked, before the disk
+   *   changes.
+   * @returns The result, `done` only when the disk has the new content.
+   */
+  adopt(
+    name: string,
+    hash: string,
+    path: string,
+    expected: string | null,
+    mtime?: number,
+    onStart?: () => Promise<void>,
+  ): Promise<DiskResult> {
+    return around(this.options.hook, "adopt", async () => {
+      const content = this.received.get(name);
+      if (!content || hashOf(content) !== hash) {
+        this.received.delete(name);
+        return failed("The received file is damaged.");
+      }
+      const refuse = (): DiskResult | null =>
+        this.mismatch(path, expected) ?? this.obstacle(path);
+      const refusal = refuse();
       if (refusal) {
         return refusal;
       }
-      const place = this.place(path);
-      const actual = this.files.get(place)?.path ?? this.resolve(path);
-      this.makeFolders(parentOf(actual));
-      const half = content.subarray(0, content.length >> 1);
-      for (const partial of [content.subarray(0, 0), half]) {
-        const file = this.save(actual, partial);
-        await this.options.hook?.({ method: "write", when: "during" });
-        if (this.files.get(place) !== file) {
-          return this.readBack(place, content);
-        }
+      await onStart?.();
+      const late = refuse();
+      if (late) {
+        return late;
       }
-      if (this.faults.get(actual) === "partial") {
-        return failed("ENOSPC: no space left on device");
+      if (expected === null) {
+        const actual = this.resolve(path);
+        this.makeFolders(parentOf(actual));
+        this.received.delete(name);
+        this.save(actual, content, mtime);
+        return this.readBack(this.place(path), content);
       }
-      this.save(actual, content, mtime);
-      return this.readBack(place, content);
+      const result = await this.fill("adopt", path, content, mtime);
+      if (result.done) {
+        this.received.delete(name);
+      }
+      return result;
     });
   }
 
@@ -577,6 +697,60 @@ export class FakeVault implements VaultIO {
   }
 
   // --- The disk --------------------------------------------------------------
+
+  /**
+   * Write a content, with a call of the hook at each intermediate state.
+   *
+   * @param method The method to announce to the hook.
+   * @param path The file to write.
+   * @param content The new content.
+   * @param mtime The modification time to give, when known.
+   * @returns The result.
+   */
+  private async fill(
+    method: string,
+    path: string,
+    content: Uint8Array,
+    mtime: number | undefined,
+  ): Promise<DiskResult> {
+    const place = this.place(path);
+    const actual = this.files.get(place)?.path ?? this.resolve(path);
+    this.makeFolders(parentOf(actual));
+    const half = content.subarray(0, content.length >> 1);
+    for (const partial of [content.subarray(0, 0), half]) {
+      const file = this.save(actual, partial);
+      await this.options.hook?.({ method, when: "during" });
+      if (this.files.get(place) !== file) {
+        return this.readBack(place, content);
+      }
+    }
+    if (this.faults.get(actual) === "partial") {
+      return failed("ENOSPC: no space left on device");
+    }
+    this.save(actual, content, mtime);
+    return this.readBack(place, content);
+  }
+
+  /**
+   * Open a content that may change between two pieces.
+   *
+   * @param look The function that gives the content of now.
+   * @returns The file, with the size of now.
+   */
+  private reading(look: () => Uint8Array | undefined): OpenFile {
+    return {
+      size: look()!.length,
+      read: (at, length) =>
+        around(this.options.hook, "readPiece", () => {
+          const bytes = look();
+          if (!bytes || at + length > bytes.length) {
+            throw new Error("The file ends too early.");
+          }
+          return bytes.slice(at, at + length);
+        }),
+      close: () => Promise.resolve(),
+    };
+  }
 
   /**
    * Get the place that a path designates on this disk.

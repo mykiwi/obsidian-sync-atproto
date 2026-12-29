@@ -74,6 +74,7 @@ function metaRows(): MetaValues {
     approved: [],
     firstDone: false,
     keepLocal: true,
+    receiving: true,
   };
 }
 

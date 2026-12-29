@@ -75,6 +75,10 @@ The interfaces that matter most:
 - An error is never an absence: a `RemoteStore` returns `null` only when the server says that the thing does not exist, and otherwise rejects with a `RemoteError`.
 - Nothing is ever accepted in clear text from the server.
 
+### Large files
+
+A file over `WHOLE_LIMIT` (`src/core/sync/pieces.ts`) is never held as a whole in memory. `VaultIO.open` reads it in pieces, and `takeLarge` in `batch.ts` sends each piece before the hash of the whole is known: when the file changed meanwhile, no version cites what left. A received one grows in a partial file, in the hidden folder of the plugin, and `VaultIO.adopt` gives it its place once its hash is right. A transfer that lasts more than a minute stops (`Turn`), so that the notes leave and arrive, and the next cycle goes on with the missing pieces. `src/obsidian/large-files.ts` asks the web view for each piece, because the Obsidian API only reads whole files.
+
 ## Mobile constraints
 
 The bundle must load without Node, and on iOS before 15.4. ESLint forbids `structuredClone`, `randomUUID`, `navigator.locks`, `.at()` and `Object.hasOwn` in `src/`. `src/obsidian/polyfills.ts` must stay the first import of `main.ts`, because the sign-in library uses missing APIs as soon as it loads. Requests go through `src/obsidian/fetch.ts`, which wraps `requestUrl`, and throws `RequestError` rather than `TypeError`: on a `TypeError`, the sign-in library deletes the session.

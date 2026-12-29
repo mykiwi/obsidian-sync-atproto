@@ -26,7 +26,10 @@ async function open(
   options: AppOptions = {},
 ): Promise<{ app: App; io: ObsidianVaultIO }> {
   const app = await new App(options).start();
-  return { app, io: new ObsidianVaultIO(app as unknown as RealApp) };
+  const io = new ObsidianVaultIO(app as unknown as RealApp, {
+    partials: ".obsidian/partial",
+  });
+  return { app, io };
 }
 
 /**

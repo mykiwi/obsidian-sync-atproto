@@ -369,6 +369,10 @@ export class VersionModal extends TaskModal {
    */
   private async readCurrent(): Promise<DiffSide | string> {
     const path = currentPath(this.model, this.version);
+    const size = path === null ? null : await this.model.sizeOnDisk(path);
+    if (size !== null && size > PREVIEW_LIMIT) {
+      return `The current file is too large to be compared (${formatSize(size)}).`;
+    }
     const bytes = path === null ? null : await this.model.readDisk(path);
     return path === null || bytes === null
       ? "The file is not on this device now."

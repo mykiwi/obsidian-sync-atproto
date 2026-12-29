@@ -168,7 +168,7 @@ describe("one request that always fails", () => {
 
 describe("a file that no batch can hold", () => {
   test("is a problem, and the others leave", async () => {
-    await open({ blobLimit: 2048 });
+    await open({ blobLimit: 1024 });
     laptop.settings.maxSize = 1e9;
     laptop.vault.put("v.mp4", new Random(1).bytes(3_000_000));
     laptop.vault.put("w.bin", new Random(2).bytes(600_000));
@@ -183,7 +183,7 @@ describe("a file that no batch can hold", () => {
   });
 
   test("is too large for the server too when the version 0.1.0 found it", async () => {
-    await open({ blobLimit: 2048 });
+    await open({ blobLimit: 1024 });
     laptop.vault.put("v.mp4", new Random(1).bytes(3_000_000));
     await laptop.sync();
     const rows = [...(await laptop.store.readAll("refusals"))];

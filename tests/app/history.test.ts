@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { App } from "../../src/core/app/app.js";
+import { contentHash } from "../../src/core/format/commit.js";
 import { RemoteError } from "../../src/core/remote/errors.js";
 import {
   createVault,
@@ -54,7 +55,7 @@ interface Pair {
  * @param files The first files, by path.
  * @returns Both devices with the same files.
  */
-async function pair(files: Record<string, string>): Promise<Pair> {
+async function pair(files: Record<string, string | Uint8Array>): Promise<Pair> {
   const timers = new Timers();
   const account = new FakeAccount();
   const laptop = new FakePlatform(account, { timers });
@@ -288,6 +289,40 @@ describe("the history through two devices", () => {
     await exchange(devices);
     expect(phone.vault.text(path)).toBe("first");
     expect(one.fileHistory(path)).toHaveLength(1);
+    await finish(devices);
+  });
+
+  test("a copy of a large version is written piece by piece", async () => {
+    const film = new Uint8Array(9 * 1024 * 1024).fill(7);
+    const devices = await pair({ "film.mkv": film });
+    const { laptop, one } = devices;
+    laptop.vault.put("film.mkv", "cut");
+    await exchange(devices);
+    const [, first] = one.fileHistory("film.mkv");
+    laptop.vault.write = () => Promise.reject(new Error("held as a whole"));
+    const path = await one.saveCopy(first!);
+    expect(await contentHash(laptop.vault.bytes(path)!)).toBe(first!.hash);
+    expect(laptop.vault.dateOf(path)).toBe(first!.at);
+    expect(await laptop.vault.partials.list()).toEqual([]);
+  });
+
+  test("a large version that is still on its way is not announced as back", async () => {
+    const film = new Uint8Array(9 * 1024 * 1024).fill(7);
+    const devices = await pair({ "film.mkv": film });
+    const { laptop, one, account, timers } = devices;
+    laptop.vault.put("film.mkv", "cut");
+    await exchange(devices);
+    const [, first] = one.fileHistory("film.mkv");
+    account.hook = ({ method, when }) => {
+      if (method === "getBlob" && when === "after") {
+        timers.time += 61_000;
+      }
+    };
+    expect(await one.restore([first!])).toBe("later");
+    expect(laptop.vault.text("film.mkv")).toBe("cut");
+    account.hook = undefined;
+    await exchange(devices);
+    expect(laptop.vault.bytes("film.mkv")!.length).toBe(film.length);
     await finish(devices);
   });
 });

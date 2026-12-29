@@ -215,6 +215,11 @@ export class FakeModel implements AppModel {
   disk = new Map<string, Uint8Array>();
 
   /**
+   * The sizes of the files that are too large to be made by a test, by path.
+   */
+  sizes = new Map<string, number>();
+
+  /**
    * The options of the last key derivation, to report a progress.
    */
   work: WorkOptions | undefined;
@@ -653,6 +658,13 @@ export class FakeModel implements AppModel {
   async readDisk(path: string): Promise<Uint8Array | null> {
     await this.enter("readDisk", [path]);
     return this.disk.get(path) ?? null;
+  }
+
+  /**
+   * Measure the content that the test put on the disk.
+   */
+  async sizeOnDisk(path: string): Promise<number | null> {
+    return this.sizes.get(path) ?? this.disk.get(path)?.length ?? null;
   }
 
   /**

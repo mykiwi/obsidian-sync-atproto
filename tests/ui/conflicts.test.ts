@@ -284,6 +284,17 @@ describe("conflicts", () => {
     );
   });
 
+  test("does not read a very large file to compare its copy", async () => {
+    model.sizes.set("A.md", 200 * 1024 * 1024);
+    await open();
+    button(item(0), "Compare").click();
+    await settle();
+    expect(model.callsOf("readDisk")).toEqual([]);
+    expect(item(0).textContent).toContain(
+      "The current version is too large to be compared (200 MB).",
+    );
+  });
+
   test("drops a comparison that comes after its conflict was settled", async () => {
     const create = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:1");
     const image = {

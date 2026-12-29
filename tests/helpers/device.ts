@@ -6,6 +6,7 @@ import type {
 import { openVaultKeys, type VaultKeys } from "../../src/core/crypto/keys.js";
 import { MemoryLocalStore } from "./memory-store.js";
 import { SyncEngine } from "../../src/core/sync/engine.js";
+import { WHOLE_LIMIT } from "../../src/core/sync/pieces.js";
 import { SyncState } from "../../src/core/sync/state.js";
 import type { FakeServer } from "./fake-remote.js";
 import { FakeVault, type FakeVaultOptions } from "./fake-vault.js";
@@ -66,6 +67,11 @@ export interface DeviceOptions {
    * What the clock of this device adds to the real time.
    */
   skew?: number;
+
+  /**
+   * The largest file that the device holds as a whole, in bytes.
+   */
+  wholeLimit?: number;
 }
 
 /**
@@ -186,6 +192,7 @@ export class Device {
       configDir: ".obsidian",
       version: "1.0.0",
       mobile: false,
+      wholeLimit: this.options.wholeLimit ?? WHOLE_LIMIT,
       now: () => this.clock.now() + skew,
       random: (length) => this.random.bytes(length),
       onProgress: (progress) => {

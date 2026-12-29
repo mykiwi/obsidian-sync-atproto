@@ -46,7 +46,7 @@ interface Watched {
 function watch(options: AppOptions = {}): Watched {
   const app = new App(options);
   const real = app as unknown as RealApp;
-  const io = new ObsidianVaultIO(real);
+  const io = new ObsidianVaultIO(real, { partials: ".obsidian/partial" });
   const owner = new Component();
   const seen: string[] = [];
   void owner.load();

@@ -13,6 +13,7 @@ import {
   type VersionNode,
 } from "../history/graph.js";
 import { NeedsContent } from "../history/merge.js";
+import { MAX_TEXT } from "../merge/text.js";
 import { RemoteError } from "../remote/errors.js";
 import type { ContentReader } from "./contents.js";
 import type { SyncContext } from "./context.js";
@@ -1054,12 +1055,19 @@ export class Planner {
     if (!(error instanceof NeedsContent)) {
       throw error;
     }
+    const { journal } = this.context.state;
     for (const hash of error.hashes) {
-      const source = local.find(
-        ({ content }) =>
-          content?.hash === hash && content.source.kind === "disk",
-      )?.content?.source;
-      if (source?.kind === "disk") {
+      const content = local.find(
+        (draft) =>
+          draft.content?.hash === hash && draft.content.source.kind === "disk",
+      )?.content;
+      const source = content?.source;
+      const size =
+        content?.size ?? journal.versionsWith(hash)[0]?.change.size ?? 0;
+      if (size > MAX_TEXT) {
+        // It would not be merged line by line: nobody has to read it.
+        contents.set(hash, null);
+      } else if (source?.kind === "disk") {
         const read = await readDisk(this.context, source.localPath);
         if (read?.file.hash !== hash) {
           return false;

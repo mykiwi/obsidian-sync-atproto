@@ -399,9 +399,15 @@ export function actAt(
  */
 export async function killAt(device: Device, place: Place): Promise<boolean> {
   const death = new Error("The app was killed.");
-  const reached = actAt(device, place, () => {
+  const { store } = device;
+  const write = store.write.bind(store);
+  const die = (): never => {
+    // Nothing runs after that: every later call fails, and nothing is recorded.
+    device.hook = die;
+    store.write = () => Promise.reject(death);
     throw death;
-  });
+  };
+  const reached = actAt(device, place, die);
   try {
     await device.cycle();
   } catch (error) {
@@ -410,6 +416,7 @@ export async function killAt(device: Device, place: Place): Promise<boolean> {
     }
   }
   device.hook = undefined;
+  store.write = write;
   await device.restart();
   return reached();
 }

@@ -1,10 +1,18 @@
-import type { PendingItem, RemoteWrite, StoredBlob } from "../contracts.js";
-import { utf8 } from "../crypto/bytes.js";
+import type {
+  FileStat,
+  OpenFile,
+  PendingItem,
+  ReadySpan,
+  RemoteWrite,
+  StoredBlob,
+} from "../contracts.js";
+import { concat, utf8 } from "../crypto/bytes.js";
 import {
   type Change,
   type Chunk,
   type CommitBody,
   commitTime,
+  contentHash,
   MAX_BODY,
   MAX_CHANGES,
   sealCommit,
@@ -17,9 +25,12 @@ import {
 } from "../format/pack.js";
 import { isCompressible } from "../format/paths.js";
 import { compare } from "../history/graph.js";
+
+import { TurnEnd } from "./contents.js";
 import type { SyncContext } from "./context.js";
+import { RunningHash, Turn } from "./pieces.js";
 import { type Draft, type ReservedKeys, toChange, type Unit } from "./plan.js";
-import { isFile, readDisk } from "./scan.js";
+import { isFile, readDisk, safeDate } from "./scan.js";
 import { setMeta } from "./state.js";
 
 /**
@@ -40,9 +51,12 @@ const REQUEST_BUDGET = 690_000;
 const BODY_BUDGET = MAX_BODY - 12 * 1024;
 
 /**
- * The room that a chunk takes in a commit, blob references included.
+ * The room that a chunk takes in the body of a commit, with the place of its
+ * pack among the blobs. The references of the blobs are outside of the body.
+ *
+ * A merge names the chunks of both versions: they have to fit together.
  */
-const CHUNK_COST = 260;
+const CHUNK_COST = 100;
 
 /**
  * The content that a pack leaves unused, for its envelope and header.
@@ -103,6 +117,11 @@ export interface Batch {
    * Indicates if something planned is left for later.
    */
   partial: boolean;
+
+  /**
+   * Indicates if a large file left in part, and goes on in the next cycle.
+   */
+  paused: boolean;
 }
 
 /**
@@ -131,6 +150,45 @@ export interface BatchOptions {
 }
 
 /**
+ * A content to put in packs, which may be read as the packs are filled.
+ */
+interface PackedContent {
+  /**
+   * The SHA-256 that the content should have.
+   */
+  hash: string;
+
+  /**
+   * The size in bytes.
+   */
+  size: number;
+
+  /**
+   * Read a part. The parts are asked in the order of the content.
+   *
+   * @param at Where the part starts.
+   * @param length The number of bytes.
+   */
+  read: (at: number, length: number) => Promise<Uint8Array>;
+
+  /**
+   * Indicates if the bytes are known to have this hash. Otherwise, it is only
+   * known once the last part was read.
+   */
+  isSure: boolean;
+}
+
+/**
+ * A part of a file that is already uploaded.
+ */
+type SentSpan = ReadySpan & {
+  /**
+   * The pack that holds it.
+   */
+  packId: string;
+};
+
+/**
  * The packs of one series: contents that compress, or contents that do not.
  */
 class PackSeries {
@@ -147,12 +205,7 @@ class PackSeries {
   /**
    * The places of the waiting contents.
    */
-  private spans: {
-    hash: string;
-    at: number;
-    offset: number;
-    length: number;
-  }[] = [];
+  private spans: ReadySpan[] = [];
 
   /**
    * The identifier of the pack being filled.
@@ -173,16 +226,20 @@ class PackSeries {
   /**
    * Add a content.
    *
-   * @param hash The SHA-256 of the content.
-   * @param bytes The content to store.
+   * @param content The content to store.
    * @returns The places it gets.
+   *
+   * @throws {TurnEnd} When a large content has to let the rest go first.
    */
-  async add(hash: string, bytes: Uint8Array): Promise<Chunk[]> {
+  async add(content: PackedContent): Promise<Chunk[]> {
+    const { hash, size, isSure } = content;
+    const { turn } = this.builder;
     const chunks: Chunk[] = [];
-    const ready = this.builder.readySpans(hash);
+    const ready = this.builder.readySpans(content);
     let at = 0;
-    while (at < bytes.length) {
-      const done = ready.find((span) => span.at === at);
+    while (at < size) {
+      const known = ready.filter((span) => span.at === at);
+      const done = await turn.recall(() => findSame(known, content));
       if (done) {
         chunks.push([done.packId, done.offset, done.length]);
         at += done.length;
@@ -190,15 +247,20 @@ class PackSeries {
       }
       if (this.size >= this.builder.packSize) {
         await this.flush();
+        if (!isSure && turn.isOver) {
+          throw new TurnEnd("The rest goes first.");
+        }
       }
       const next = Math.min(
-        bytes.length,
+        size,
         at + this.builder.packSize - this.size,
         ...ready.filter((span) => span.at > at).map((span) => span.at),
       );
       const length = next - at;
-      this.parts.push(bytes.subarray(at, next));
-      this.spans.push({ hash, at, offset: this.size, length });
+      const part = await content.read(at, length);
+      const digest = isSure ? {} : { digest: await contentHash(part) };
+      this.parts.push(part);
+      this.spans.push({ hash, at, offset: this.size, length, ...digest });
       chunks.push([this.packId, this.size, length]);
       this.size += length;
       at = next;
@@ -213,18 +275,49 @@ class PackSeries {
     if (this.size === 0) {
       return;
     }
+    const { packId, spans } = this;
     const content = new Uint8Array(this.size);
     let at = 0;
     for (const part of this.parts) {
       content.set(part, at);
       at += part.length;
     }
-    await this.builder.store(this.packId, content, this.compress, this.spans);
     this.parts = [];
     this.spans = [];
     this.size = 0;
     this.packId = newPackId();
+    await this.builder.store(packId, content, this.compress, spans);
   }
+}
+
+/**
+ * Find the part already sent that is the next one of a content.
+ *
+ * @param spans The parts that start at the same place, each in its pack.
+ * @param content The content to send.
+ * @returns The part to cite, or `null` when the next part has to be sent.
+ */
+async function findSame(
+  spans: SentSpan[],
+  { size, read }: PackedContent,
+): Promise<SentSpan | null> {
+  const digests = new Map<number, string>();
+  for (const span of spans) {
+    const { at, length, digest } = span;
+    if (at + length > size) {
+      continue;
+    }
+    if (digest === undefined) {
+      return span;
+    }
+    const found =
+      digests.get(length) ?? (await contentHash(await read(at, length)));
+    digests.set(length, found);
+    if (found === digest) {
+      return span;
+    }
+  }
+  return null;
 }
 
 /**
@@ -255,6 +348,11 @@ class BatchBuilder {
   };
 
   /**
+   * The time that the large file of this batch takes.
+   */
+  readonly turn: Turn;
+
+  /**
    * Create a new batch builder instance.
    *
    * @param context The context of the cycle.
@@ -266,6 +364,7 @@ class BatchBuilder {
     readonly asBlobs: boolean,
     private readonly onUploaded: BatchOptions["onUploaded"] = () => {},
   ) {
+    this.turn = new Turn(context.now);
     this.packSize = asBlobs
       ? (context.state.get("packTarget") ?? PACK_TARGET) - PACK_MARGIN
       : RECORD_CONTENT;
@@ -285,21 +384,26 @@ class BatchBuilder {
   }
 
   /**
-   * Get the parts of a content that are already uploaded.
+   * Get the parts already uploaded that a content may have.
    *
-   * @param hash The SHA-256 of the content.
+   * A large file may change while it leaves: the parts of its earlier content
+   * are compared one by one.
+   *
+   * @param content The content to send.
    * @returns The parts, each in its pack.
    */
-  readySpans(
-    hash: string,
-  ): { packId: string; at: number; offset: number; length: number }[] {
+  readySpans({ hash, isSure }: PackedContent): SentSpan[] {
     if (!this.asBlobs) {
       return [];
     }
     return [...this.context.state.ready.values()].flatMap(({ packId, spans }) =>
       spans
-        .filter((span) => span.hash === hash)
-        .map(({ at, offset, length }) => ({ packId, at, offset, length })),
+        .filter((span) =>
+          isSure
+            ? span.hash === hash && span.digest === undefined
+            : span.digest !== undefined,
+        )
+        .map((span) => ({ packId, ...span })),
     );
   }
 
@@ -314,9 +418,26 @@ class BatchBuilder {
     if (bytes.length === 0) {
       this.placed.set(hash, []);
     } else if (this.locate(hash) === null) {
-      const series = isCompressible(path) ? this.series.text : this.series.raw;
-      this.placed.set(hash, await series.add(hash, bytes));
+      const chunks = await this.add(path, {
+        hash,
+        size: bytes.length,
+        read: async (at, length) => bytes.subarray(at, at + length),
+        isSure: true,
+      });
+      this.placed.set(hash, chunks);
     }
+  }
+
+  /**
+   * Put a content in the packs of its series.
+   *
+   * @param path The path, which says if the content compresses.
+   * @param content The content to send.
+   * @returns The places it gets. They count once they are in `placed`.
+   */
+  add(path: string, content: PackedContent): Promise<Chunk[]> {
+    const series = isCompressible(path) ? this.series.text : this.series.raw;
+    return series.add(content);
   }
 
   /**
@@ -331,7 +452,7 @@ class BatchBuilder {
     packId: string,
     content: Uint8Array,
     compress: boolean,
-    spans: { hash: string; at: number; offset: number; length: number }[],
+    spans: ReadySpan[],
   ): Promise<void> {
     const { keys, remote, state } = this.context;
     if (!this.asBlobs) {
@@ -499,12 +620,14 @@ export async function buildBatch(
   options: BatchOptions,
 ): Promise<Batch> {
   const probe = new BatchBuilder(context, false);
+  // What is read in pieces leaves in pieces, which only blobs can hold.
+  const most = Math.min(RECORD_CONTENT, context.wholeLimit);
   const sized = units.map((unit) => {
     const sizes = newContents(probe, [...unit.local, ...unit.computed]);
     const large =
-      [...sizes.values()].some((size) => size > RECORD_CONTENT) ||
+      [...sizes.values()].some((size) => size > most) ||
       // The versions of the disk always leave together.
-      sum(newContents(probe, unit.local).values()) > RECORD_CONTENT;
+      sum(newContents(probe, unit.local).values()) > most;
     return { unit, large, total: sum(sizes.values()) };
   });
   const small = sized.filter((item) => !item.large);
@@ -531,6 +654,7 @@ export async function buildBatch(
   const gone: Unit[] = [];
   const unreadable: Batch["unreadable"] = [];
   let partial = candidates.length < units.length;
+  let paused = false;
   let spent = 0;
   let localCost = 0;
   let computedCost = 0;
@@ -576,6 +700,11 @@ export async function buildBatch(
     const before =
       spent + sum(newContents(builder, [...unit.local, ...later]).values());
     const read = await takeLocal(context, builder, unit.local, budget - spent);
+    if (read === "paused") {
+      partial = true;
+      paused = true;
+      break;
+    }
     if (read === "gone") {
       partial = true;
       gone.push(unit);
@@ -657,6 +786,7 @@ export async function buildBatch(
       )
       .map(({ path }) => path),
     partial,
+    paused,
   };
 }
 
@@ -670,15 +800,17 @@ export async function buildBatch(
  * @param builder The batch under construction.
  * @param drafts The versions that record what the disk has.
  * @param room What the batch can still hold, in bytes.
- * @returns Whether the files are as the scan saw them, or the one that cannot be
- *   read.
+ * @returns Whether the files are as the scan saw them, `paused` when a large one
+ *   goes on later, or the one that cannot be read.
  */
 async function takeLocal(
   context: SyncContext,
   builder: BatchBuilder,
   drafts: Draft[],
   room: number,
-): Promise<"same" | "changed" | "gone" | Batch["unreadable"][number]> {
+): Promise<
+  "same" | "changed" | "gone" | "paused" | Batch["unreadable"][number]
+> {
   let result: "same" | "changed" = "same";
   for (const draft of drafts) {
     const { content } = draft;
@@ -690,13 +822,24 @@ async function takeLocal(
       continue;
     }
     const { localPath } = content.source;
+    if (content.size > context.wholeLimit) {
+      const sent = await takeLarge(context, builder, draft, localPath);
+      if (sent === "unreadable") {
+        return { file: draft.file, localPath };
+      }
+      if (sent !== "same") {
+        return sent;
+      }
+      continue;
+    }
     const read = await readDisk(context, localPath);
     if (!read) {
       // The next scan must not trust the date of what it read before.
       await context.state.save([
         { table: "hashes", key: localPath, value: undefined },
       ]);
-      return (await isFile(context, localPath, true))
+      return (await isFile(context, localPath, true)) &&
+        !(await isLarge(context, localPath))
         ? { file: draft.file, localPath }
         : "gone";
     }
@@ -726,4 +869,137 @@ async function takeLocal(
     await builder.place(draft.path, file.hash, bytes);
   }
   return result;
+}
+
+/**
+ * Determine if a file became too large to be read as a whole.
+ *
+ * @param context The context of the cycle.
+ * @param localPath The path on this disk.
+ * @returns Whether it is large now.
+ */
+async function isLarge(
+  { vault, wholeLimit }: SyncContext,
+  localPath: string,
+): Promise<boolean> {
+  try {
+    return ((await vault.stat(localPath))?.size ?? 0) > wholeLimit;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The signal that the disk does not give the content that has to be sent.
+ */
+class LostContent extends Error {
+  /**
+   * Create a new lost content instance.
+   *
+   * @param isChanged Whether the file has another content now. Otherwise, the
+   *   disk refuses to read it.
+   */
+  constructor(readonly isChanged: boolean) {
+    super("The disk does not give the content anymore.");
+  }
+}
+
+/**
+ * Send a large file, without ever holding it as a whole.
+ *
+ * Each part leaves as soon as it is read, before anyone knows if the file still
+ * is the one that the scan saw. When it is not, no version cites these parts.
+ *
+ * @param context The context of the cycle.
+ * @param builder The batch under construction.
+ * @param draft The version that records what the disk has.
+ * @param localPath The path on this disk.
+ * @returns Whether the file is as the scan saw it, or `paused` when it goes on
+ *   later.
+ *
+ * @throws {RemoteError} When a request failed. What left is not sent again.
+ */
+async function takeLarge(
+  context: SyncContext,
+  builder: BatchBuilder,
+  draft: Draft,
+  localPath: string,
+): Promise<"same" | "gone" | "paused" | "unreadable"> {
+  const { state, vault } = context;
+  const content = draft.content!;
+  const ask = async <T>(work: Promise<T>): Promise<T> => {
+    try {
+      return await work;
+    } catch {
+      throw new LostContent(false);
+    }
+  };
+  let first: FileStat | null = null;
+  const look = async (): Promise<FileStat> => {
+    const stat = await ask(vault.stat(localPath));
+    first ??= stat;
+    if (stat?.size !== content.size || stat.mtime !== first?.mtime) {
+      throw new LostContent(true);
+    }
+    return stat;
+  };
+  const hash = new RunningHash();
+  // Every byte is read once, or the hash would not be the one of what leaves.
+  let last: { at: number; bytes: Uint8Array } = {
+    at: 0,
+    bytes: new Uint8Array(),
+  };
+  let file: OpenFile | null = null;
+  try {
+    const before = await look();
+    file = await ask(vault.open(localPath));
+    if (file?.size !== content.size) {
+      throw new LostContent(true);
+    }
+    const source = file;
+    const chunks = await builder.add(draft.path, {
+      hash: content.hash,
+      size: content.size,
+      read: async (at, length) => {
+        await look();
+        // The parts of an earlier attempt may start inside of the last piece.
+        const known = last.bytes.subarray(at - last.at);
+        if (length > known.length) {
+          const rest = length - known.length;
+          const bytes = await ask(source.read(at + known.length, rest));
+          hash.add(bytes);
+          last = { at, bytes: known.length > 0 ? concat(known, bytes) : bytes };
+        }
+        return last.bytes.subarray(at - last.at, at - last.at + length);
+      },
+      isSure: false,
+    });
+    await look();
+    if (hash.end() !== content.hash) {
+      throw new LostContent(true);
+    }
+    builder.placed.set(content.hash, chunks);
+    const mtime = safeDate(context, before);
+    if (draft.entry) {
+      draft.entry.mtime = mtime;
+    }
+    if (mtime >= 0) {
+      content.mtime = mtime;
+    }
+    return "same";
+  } catch (error) {
+    if (error instanceof TurnEnd) {
+      return "paused";
+    }
+    if (!(error instanceof LostContent)) {
+      throw error;
+    }
+    // The next scan must not trust the date of what it read before.
+    await state.save([{ table: "hashes", key: localPath, value: undefined }]);
+    return !error.isChanged && (await isFile(context, localPath, true))
+      ? "unreadable"
+      : "gone";
+  } finally {
+    await file?.close();
+  }
 }

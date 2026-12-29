@@ -10,7 +10,9 @@ import type {
 import { contentHash } from "../format/commit.js";
 import { isExcluded, isHidden, MOVE_SUFFIX } from "../format/paths.js";
 import type { SyncContext } from "./context.js";
+import { type Fingerprint, hashFile } from "./pieces.js";
 import { setMeta } from "./state.js";
+import { CycleEnd } from "./stop.js";
 
 /**
  * The precision that a file date may have, in milliseconds.
@@ -129,43 +131,88 @@ export function safeDate(context: SyncContext, stat: FileStat): number {
 }
 
 /**
- * Read a file, and note its date in a way that never hides a later change.
+ * Examine a file, and note its date in a way that never hides a later change.
+ *
+ * @template T What the reading gives.
  *
  * @param context The context of the cycle.
  * @param localPath The path on this disk.
- * @returns The bytes with what to remember, or `null` when it cannot be read.
+ * @param read The reading, given the size and date of the file.
+ * @returns What was read with what to remember, or `null` when it cannot be
+ *   read.
+ *
+ * @throws {CycleEnd} When the reading ends the cycle.
+ */
+async function examine<T extends Fingerprint>(
+  context: SyncContext,
+  localPath: string,
+  read: (stat: FileStat) => Promise<T | null>,
+): Promise<{ file: DiskFile; found: T } | null> {
+  const { vault } = context;
+  let before: FileStat | null;
+  let found: T | null;
+  let after: FileStat | null;
+  try {
+    before = await vault.stat(localPath);
+    found = before && (await read(before));
+    after = await vault.stat(localPath);
+  } catch (error) {
+    if (error instanceof CycleEnd) {
+      throw error;
+    }
+    return null;
+  }
+  if (!before || !found) {
+    return null;
+  }
+  const { hash, size } = found;
+  const steady =
+    after?.mtime === before.mtime &&
+    after.size === before.size &&
+    before.size === size;
+  const mtime = steady ? safeDate(context, before) : -1;
+  return { found, file: { localPath, hash, size, mtime } };
+}
+
+/**
+ * Read a file as a whole.
+ *
+ * @param context The context of the cycle.
+ * @param localPath The path on this disk.
+ * @returns The bytes with what to remember, or `null` when it cannot be read,
+ *   or when it became too large for that since it was looked at.
  */
 export async function readDisk(
   context: SyncContext,
   localPath: string,
 ): Promise<{ file: DiskFile; bytes: Uint8Array } | null> {
-  const { vault } = context;
-  let before: FileStat | null;
-  let bytes: Uint8Array | null;
-  let after: FileStat | null;
-  try {
-    before = await vault.stat(localPath);
-    bytes = before && (await vault.read(localPath));
-    after = await vault.stat(localPath);
-  } catch {
-    return null;
-  }
-  if (!before || !bytes) {
-    return null;
-  }
-  const steady =
-    after?.mtime === before.mtime &&
-    after.size === before.size &&
-    before.size === bytes.length;
-  return {
-    bytes,
-    file: {
-      localPath,
-      hash: await contentHash(bytes),
-      size: bytes.length,
-      mtime: steady ? safeDate(context, before) : -1,
-    },
-  };
+  const read = await examine(context, localPath, async ({ size }) => {
+    const bytes =
+      size > context.wholeLimit ? null : await context.vault.read(localPath);
+    return (
+      bytes && { bytes, hash: await contentHash(bytes), size: bytes.length }
+    );
+  });
+  return read && { file: read.file, bytes: read.found.bytes };
+}
+
+/**
+ * Compute the hash of a file, without holding a large one in memory.
+ *
+ * @param context The context of the cycle.
+ * @param localPath The path on this disk.
+ * @returns What to remember of the file, or `null` when it cannot be read.
+ *
+ * @throws {CycleEnd} When the cycle has to end.
+ */
+async function hashDisk(
+  context: SyncContext,
+  localPath: string,
+): Promise<DiskFile | null> {
+  const read = await examine(context, localPath, ({ size }) =>
+    hashFile(context, localPath, size, context.check),
+  );
+  return read && read.file;
 }
 
 /**
@@ -394,6 +441,8 @@ export async function scan(context: SyncContext): Promise<Scan> {
   };
 
   const missing: IndexEntry[] = [];
+  // The large files whose content is not the one of the index.
+  const differing = new Set<string>();
   // A file may have the path of another one that was deleted just before.
   const owners = new Map<string, string>();
   for (const { file, localPath, absent } of state.index.values()) {
@@ -437,25 +486,44 @@ export async function scan(context: SyncContext): Promise<Scan> {
       }
       continue;
     }
-    const read = await readDisk(context, entry.localPath);
+    const known = state.hashes.get(entry.localPath);
+    const isKnown =
+      !rehash &&
+      entry.mtime !== -1 &&
+      known?.mtime === file.mtime &&
+      known.size === file.size;
+    const read = isKnown
+      ? { localPath: entry.localPath, ...known }
+      : await hashDisk(context, entry.localPath);
     if (!read) {
       result.tracked.set(entry.file, { kind: "unreadable" });
       continue;
     }
+    if (read.size > context.wholeLimit && read.hash !== entry.hash) {
+      // It may stay so for long: while it leaves, or when it is over the limit.
+      const { localPath, size, mtime, hash } = read;
+      const value = { size, mtime, hash };
+      if (mtime !== -1) {
+        differing.add(localPath);
+        if (!isKnown) {
+          writes.push({ table: "hashes", key: localPath, value });
+        }
+      }
+    }
     result.tracked.set(entry.file, {
       kind: "present",
       renamed: wasRenamed,
-      file: read.file,
+      file: read,
     });
     if (
-      read.file.hash === entry.hash &&
-      (read.file.mtime !== entry.mtime || entry.absent)
+      read.hash === entry.hash &&
+      (read.mtime !== entry.mtime || entry.absent)
     ) {
       const { absent: _, ...rest } = entry;
       writes.push({
         table: "index",
         key: entry.file,
-        value: { ...rest, size: read.file.size, mtime: read.file.mtime },
+        value: { ...rest, size: read.size, mtime: read.mtime },
       });
     }
   }
@@ -473,14 +541,14 @@ export async function scan(context: SyncContext): Promise<Scan> {
       step();
       continue;
     }
-    const read = await readDisk(context, path);
+    const read = await hashDisk(context, path);
     step();
     if (!read) {
       result.unreadable.push(path);
       continue;
     }
-    result.untracked.set(path, read.file);
-    const { size, mtime, hash } = read.file;
+    result.untracked.set(path, read);
+    const { size, mtime, hash } = read;
     if (mtime !== -1) {
       writes.push({ table: "hashes", key: path, value: { size, mtime, hash } });
     }
@@ -490,7 +558,7 @@ export async function scan(context: SyncContext): Promise<Scan> {
     }
   }
   for (const path of state.hashes.keys()) {
-    if (!listed.has(path)) {
+    if (!listed.has(path) && !differing.has(path)) {
       writes.push({ table: "hashes", key: path, value: undefined });
     }
   }
@@ -756,11 +824,11 @@ async function findMovedAway(
       continue;
     }
     context.check();
-    const read = await readDisk(context, path);
+    const read = await hashDisk(context, path);
     if (read && isOld) {
-      old.add(read.file.hash);
+      old.add(read.hash);
     } else if (read) {
-      const { hash } = read.file;
+      const { hash } = read;
       arrived.set(hash, (arrived.get(hash) ?? 0) + 1);
     }
   }

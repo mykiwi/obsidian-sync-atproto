@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import type { App } from "../../src/core/app/app.js";
 import type { LocalWrite, TableName } from "../../src/core/contracts.js";
 import { RemoteError } from "../../src/core/remote/errors.js";
@@ -185,6 +185,49 @@ describe("a local database that the system closes", () => {
     databases.closeAll();
     await app.restore([first!]);
     expect(platform.vault.text("a.md")).toBe("note");
+    await app.stop();
+  });
+
+  test("a copy of a large version asked at that moment is saved", async () => {
+    const { platform, databases, app } = await scene();
+    platform.vault.put("film.mkv", new Uint8Array(9 * 1024 * 1024).fill(7));
+    await settle(app, platform.timers);
+    const [film] = app.fileHistory("film.mkv");
+    databases.closeAll();
+    const path = await app.saveCopy(film!);
+    expect(platform.vault.bytes(path)!.length).toBe(film!.size);
+    await app.stop();
+  });
+
+  test("a copy that waits for its turn is not written once the vault is locked", async () => {
+    const account = new FakeAccount();
+    const platform = new FakePlatform(account);
+    platform.vault.put("film.mkv", new Uint8Array(9 * 1024 * 1024).fill(7));
+    const { app } = await createVault(platform);
+    await settle(app, platform.timers);
+    const [film] = app.fileHistory("film.mkv");
+    let open = (): void => undefined;
+    const gate = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    const seen: string[] = [];
+    account.hook = async ({ method, when }) => {
+      if (when === "before") {
+        seen.push(method);
+        await gate;
+      }
+    };
+    const cycle = app.syncNow();
+    await vi.waitFor(() => {
+      expect(seen).toHaveLength(1);
+    });
+    const copy = app.saveCopy(film!);
+    const refused = expect(copy).rejects.toThrow("cannot be written");
+    const lock = app.lock(null);
+    open();
+    await Promise.all([cycle, refused, lock]);
+    expect(seen).not.toContain("getBlob");
+    expect([...platform.vault.snapshot().keys()]).toEqual(["film.mkv"]);
     await app.stop();
   });
 
