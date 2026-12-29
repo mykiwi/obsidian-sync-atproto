@@ -2,6 +2,16 @@
 node = "26"
 pnpm = "12"
 
+# The command line of tangled, which attaches the files of a release to its tag.
+[tools."http:tangled"]
+version = "0.1.0"
+
+# It is published for these three platforms only.
+[tools."http:tangled".platforms]
+linux-x64 = { url = "https://tangled.org/tangled.org/core/tags/cli-v{{ version }}/download/tangled-v{{ version }}-x86_64-linux.tar.gz", checksum_url = "https://tangled.org/tangled.org/core/tags/cli-v{{ version }}/download/tangled-v{{ version }}-x86_64-linux.tar.gz.sha256" }
+linux-arm64 = { url = "https://tangled.org/tangled.org/core/tags/cli-v{{ version }}/download/tangled-v{{ version }}-aarch64-linux.tar.gz", checksum_url = "https://tangled.org/tangled.org/core/tags/cli-v{{ version }}/download/tangled-v{{ version }}-aarch64-linux.tar.gz.sha256" }
+macos-arm64 = { url = "https://tangled.org/tangled.org/core/tags/cli-v{{ version }}/download/tangled-v{{ version }}-aarch64-darwin.tar.gz", checksum_url = "https://tangled.org/tangled.org/core/tags/cli-v{{ version }}/download/tangled-v{{ version }}-aarch64-darwin.tar.gz.sha256" }
+
 [settings]
 lockfile = true
 
