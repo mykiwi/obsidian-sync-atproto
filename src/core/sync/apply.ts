@@ -393,12 +393,12 @@ export class Applier {
       total: targets.reduce((size, target) => size + sizeOf(target), 0),
     };
     let done = 0;
-    const tell = (): void =>
+    const tell = (read = 0): void =>
       this.context.onProgress({
         phase: "receiving",
         done,
         total,
-        bytes: { ...bytes },
+        bytes: { done: bytes.done + read, total: bytes.total },
       });
     if (total > 0) {
       // The first download can take minutes.
@@ -406,6 +406,13 @@ export class Applier {
     }
     for (const target of targets) {
       this.context.check();
+      const size = sizeOf(target);
+      this.writer.onRead = (read) => {
+        // A whole content still has to be written, and counts afterwards.
+        if (read < size) {
+          tell(read);
+        }
+      };
       if (!target.entry) {
         // The files written before may have given another case to the folder.
         target.to = await this.context.vault.localPath(target.node.state.path);
@@ -428,11 +435,11 @@ export class Applier {
       }
       if (isReached) {
         done += 1;
-        bytes.done += sizeOf(target);
+        bytes.done += size;
       } else {
         // It is a problem to report, or a download to try again later.
         total -= 1;
-        bytes.total -= sizeOf(target);
+        bytes.total -= size;
       }
       tell();
     }

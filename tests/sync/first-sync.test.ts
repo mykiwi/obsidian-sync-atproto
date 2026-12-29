@@ -1007,14 +1007,68 @@ describe("the progress of a receiving", () => {
     };
     expect(before).toEqual(start);
     const told = phone.progress.filter(({ phase }) => phase === "receiving");
-    expect(told).toHaveLength(3);
     expect(told[0]).toEqual(start);
-    expect([3 * MB, MB]).toContain(told[1]!.bytes!.done);
-    expect(told[2]).toEqual({
+    expect([3 * MB, MB]).toContain(
+      told.find(({ done }) => done === 1)!.bytes!.done,
+    );
+    expect(told[told.length - 1]).toEqual({
       ...start,
       done: 2,
       bytes: { done: total, total },
     });
+  });
+
+  test("the size received grows while a single large file arrives", async () => {
+    laptop.vault.put("c.jpg", new Random(1).bytes(5 * MB), OLD);
+    await laptop.sync();
+    await phone.sync();
+    const told = phone.progress.filter(({ phase }) => phase === "receiving");
+    // It comes in three packs, a little smaller than 2 MB, and only counts as
+    // a file once it is written.
+    expect(
+      told.map(({ done, bytes }) => [done, Math.round(bytes!.done / MB)]),
+    ).toEqual([
+      [0, 0],
+      [0, 2],
+      [0, 4],
+      [1, 5],
+    ]);
+    expect(told.every(({ bytes }) => bytes!.total === 5 * MB)).toBe(true);
+  });
+
+  test("the parts of a large file add up to the files before it", async () => {
+    for (const [seed, path] of ["c.jpg", "d.jpg"].entries()) {
+      laptop.vault.put(path, new Random(seed).bytes(5 * MB), OLD);
+    }
+    await laptop.sync();
+    await phone.sync();
+    const sizes = phone.progress
+      .filter(({ phase }) => phase === "receiving")
+      .map(({ bytes }) => bytes!.done);
+    expect(sizes).toEqual([...sizes].sort((a, b) => a - b));
+    expect(new Set(sizes).size).toBe(sizes.length);
+    expect(sizes[sizes.length - 1]).toBe(10 * MB);
+    expect(sizes.length).toBeGreaterThan(5);
+  });
+
+  test("what arrived of a file whose download fails is not kept", async () => {
+    laptop.vault.put("c.jpg", new Random(1).bytes(5 * MB), OLD);
+    await laptop.sync();
+    let downloads = 0;
+    phone.hook = ({ method, when }) => {
+      if (method === "getBlob" && when === "before" && ++downloads === 2) {
+        throw new RemoteError("offline", "No network.");
+      }
+    };
+    await phone.cycle();
+    const told = phone.progress.splice(0);
+    expect(told.some(({ bytes }) => bytes && bytes.done > MB)).toBe(true);
+    const last = { phase: "receiving", done: 0, total: 0 };
+    const nothing = { done: 0, total: 0 };
+    expect(told[told.length - 1]).toEqual({ ...last, bytes: nothing });
+    await phone.sync();
+    const { done, bytes } = phone.progress[phone.progress.length - 1]!;
+    expect([done, bytes]).toEqual([1, { done: 5 * MB, total: 5 * MB }]);
   });
 
   test("a file that could not be downloaded is not counted as received", async () => {
