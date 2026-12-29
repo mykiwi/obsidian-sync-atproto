@@ -420,12 +420,20 @@ function checkDeletions(history: History, model: UserModel): Set<Version> {
         continue;
       }
       if (hash !== null) {
-        const marks = model.marks(hash);
-        // What could be merged stays next to the lines of the other version.
+        const before = version.parents.flatMap((old) => model.marks(old.hash));
+        // What could be merged stays next to the lines of the other version,
+        // without the ones that a user already replaced in the file.
+        const marks = new Set([
+          ...model.marks(hash),
+          ...model.removals
+            .filter(({ whole, undone }) => !whole && !undone)
+            .map(({ token }) => token)
+            .filter((token) => !before.includes(token)),
+        ]);
         const hasMarksOf = (old: string | null): boolean =>
           old === hash ||
           (model.marks(old).length > 0 &&
-            model.marks(old).every((token) => marks.includes(token)));
+            model.marks(old).every((token) => marks.has(token)));
         // The other version of a conflict arrives with the end of its copy.
         const taken = asked.some(
           (request) =>
