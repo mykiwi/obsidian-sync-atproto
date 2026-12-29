@@ -138,6 +138,26 @@ export function describeProgress(progress: Progress): string {
 }
 
 /**
+ * Describe a running cycle where there is little room.
+ *
+ * @param progress The phase and its counters, or `null` when none is known.
+ * @returns The text, with the part done once several files are on their way.
+ */
+export function describeProgressShortly(progress: Progress | null): string {
+  // The files that are only checked say nothing of what is left to send.
+  if (
+    (progress?.phase !== "sending" && progress?.phase !== "receiving") ||
+    progress.total === null ||
+    progress.total < 2
+  ) {
+    return "Syncing";
+  }
+  const { done, total } = progress;
+  const percent = Math.floor((done * 100) / total);
+  return `Syncing ${percent}% (${done.toLocaleString("en")}/${total.toLocaleString("en")} files)`;
+}
+
+/**
  * Remove what must not reach the console from a technical message.
  *
  * @param message The message of an error.

@@ -413,6 +413,37 @@ describe("status bar and ribbon", () => {
     }
   });
 
+  test("show a running cycle, even when problems wait", () => {
+    const icons = () =>
+      [bar, ribbon].map((el) => {
+        const icon = el.querySelector("[data-icon]")!;
+        return [
+          icon.getAttribute("data-icon"),
+          icon.closest(".atproto-spin") !== null,
+        ];
+      });
+    model.show({
+      activity: { kind: "synced", at: TODAY, pending: false },
+      problems: 5,
+    });
+    expect(bar.textContent).toBe("5 problems");
+    expect(icons()).toEqual([
+      ["file-warning", false],
+      ["file-warning", false],
+    ]);
+    model.become({
+      kind: "syncing",
+      progress: { phase: "sending", done: 12, total: 83 },
+    });
+    expect(bar.textContent).toBe("Syncing 14% (12/83 files) · 5 problems");
+    expect(icons()).toEqual([
+      ["refresh-cw", true],
+      ["refresh-cw", true],
+    ]);
+    model.show({ problems: 0 });
+    expect(bar.textContent).toBe("Syncing 14% (12/83 files)");
+  });
+
   test("open the status with a click or the keyboard", () => {
     for (const open of [
       () => bar.click(),
@@ -434,7 +465,7 @@ describe("status bar and ribbon", () => {
   });
 });
 
-test("one line prefers what blocks sync, then what waits for the user", () => {
+test("one line prefers what blocks sync, then a running cycle, then what waits for the user", () => {
   const status = {
     activity: { kind: "syncing", progress: null },
     deletions: 0,
@@ -443,7 +474,10 @@ test("one line prefers what blocks sync, then what waits for the user", () => {
     requests: 0,
     signInNeeded: false,
   } as const;
-  expect(mainRow(status).text).toBe("1 conflict");
+  expect(mainRow(status).text).toBe("Syncing · 1 conflict");
+  expect(mainRow({ ...status, activity: { kind: "offline" } }).text).toBe(
+    "1 conflict",
+  );
   expect(mainRow({ ...status, activity: { kind: "update-needed" } }).text).toBe(
     "Update the plugin to continue",
   );

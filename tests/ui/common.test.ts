@@ -7,12 +7,14 @@ import {
   closeWindows,
   describeError,
   describeProgress,
+  describeProgressShortly,
   formatSize,
   openOnce,
   plural,
   redraw,
   TaskModal,
 } from "../../src/obsidian/ui/common.js";
+import type { Progress } from "../../src/core/contracts.js";
 import { UserError } from "../../src/core/app/model.js";
 import { notices } from "../mocks/obsidian.js";
 import { FakeModel, settle } from "./fake-model.js";
@@ -89,6 +91,30 @@ describe("texts", () => {
       describeProgress({ phase: "checking-files", done: 0, total: null }),
     ).toBe("checking files");
   });
+
+  test.each<[Progress | null, string]>([
+    [null, "Syncing"],
+    [{ phase: "reading-history", done: 4, total: 8 }, "Syncing"],
+    [{ phase: "checking-files", done: 1100, total: 1183 }, "Syncing"],
+    [{ phase: "sending", done: 0, total: 83 }, "Syncing 0% (0/83 files)"],
+    [{ phase: "sending", done: 12, total: 83 }, "Syncing 14% (12/83 files)"],
+    [
+      { phase: "sending", done: 1999, total: 2000 },
+      "Syncing 99% (1,999/2,000 files)",
+    ],
+    [{ phase: "sending", done: 29, total: 100 }, "Syncing 29% (29/100 files)"],
+    [{ phase: "receiving", done: 10, total: 10 }, "Syncing 100% (10/10 files)"],
+    [{ phase: "receiving", done: 0, total: 0 }, "Syncing"],
+    [{ phase: "sending", done: 0, total: 1 }, "Syncing"],
+    [{ phase: "receiving", done: 1, total: 1 }, "Syncing"],
+    [{ phase: "sending", done: 1, total: 2 }, "Syncing 50% (1/2 files)"],
+    [{ phase: "sending", done: 3, total: null }, "Syncing"],
+  ])(
+    "a percentage counts only several files on their way: %j",
+    (progress, text) => {
+      expect(describeProgressShortly(progress)).toBe(text);
+    },
+  );
 });
 
 describe("errors", () => {

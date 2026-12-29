@@ -15,6 +15,7 @@ import {
   announce,
   describeError,
   describeProgress,
+  describeProgressShortly,
   formatTime,
   openOnce,
   plural,
@@ -202,12 +203,11 @@ const SYNCABLE: ReadonlySet<Activity["kind"]> = new Set<Activity["kind"]>([
 ]);
 
 /**
- * The activities that need nothing from the user.
+ * The activities that leave their place to what waits for the user.
  */
 const QUIET: ReadonlySet<Activity["kind"]> = new Set<Activity["kind"]>([
   "starting",
   "synced",
-  "syncing",
   "offline",
   "waiting",
 ]);
@@ -354,11 +354,19 @@ export function describeStatus(status: Status): StatusRow[] {
  * Choose the line to show where there is room for only one.
  *
  * @param status The state given by the model.
- * @returns What waits for the user, or else the activity.
+ * @returns What waits for the user, or else the activity. A running cycle is
+ *   always shown, with what waits after it.
  */
 export function mainRow(status: Status): StatusRow {
   const [activity, ...others] = describeStatus(status);
   const waiting = others.find((row) => row.action !== undefined);
+  if (status.activity.kind === "syncing") {
+    const text = describeProgressShortly(status.activity.progress);
+    return {
+      ...activity!,
+      text: waiting ? `${text} · ${waiting.text}` : text,
+    };
+  }
   return (QUIET.has(status.activity.kind) && waiting) || activity!;
 }
 
