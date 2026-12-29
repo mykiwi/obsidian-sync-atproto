@@ -112,7 +112,7 @@ The table at the end of `README.md` is generated: edit `docs/comparison.json`, t
 1. `mise run compare` says which plugins have a new version, and for each one: the rows whose proofs changed, with a link to the new lines, and the ❌ and ⚠️ that may have become true, because new lines hold the words of `search`. It also lists the new plugins of the directory. When nothing changed, there is nothing to read.
 2. Read only these rows, in the code of the new version and not only in its README. Never run that code. A wrong ❌ is unfair to its author: search before you write one.
 3. Run `mise run compare:update <plugin>`: it notes the new version, and moves the proofs to where their lines are now. Then correct by hand the `text` and the `proofs` of the rows that you read again, and the `date` of the comparison. A plugin of the directory that does not sync a vault goes in `ignored`.
-4. When this plugin gets a feature of the table, change its `own` cell in the same commit.
+4. When you add a feature that a user can notice, update the table in the same commit. Change the `own` cell of its row, or add a row when none covers it. A new row needs a cell with its proofs for each other plugin, read in its code as in step 2, and the words of `search`.
 
 ### Names
 
