@@ -111,6 +111,8 @@ The bundle must load without Node, and on iOS before 15.4. ESLint forbids `struc
 
 `mise run release` publishes the `main` of GitHub, whatever the working folder holds. `tools/release.mjs` commits the version and pushes its tag, which starts `.github/workflows/release.yml`. It pushes `main` once the release is there, to GitHub then to the mirror.
 
+The sign-in pages are not part of a release: `.github/workflows/pages.yml` puts those of `main` online at each push, on GitHub Pages, and `release.yml` only checks that they are there.
+
 - A workflow must not commit, tag or push: the mirror would not get it.
 - The job that runs the npm packages has no right to write. The one that publishes has it, and runs no code of the project.
 - Actions are pinned to a commit, with their version in a comment.

@@ -235,20 +235,28 @@ From another machine, use an HTTPS proxy: the screen stays black over HTTP.
 
 The sign-in needs a few pages on the web, so that phones can come back to
 Obsidian by themselves. They are at `https://obsidian.mk.software`, hosted by
-Cloudflare Pages:
+GitHub Pages. At each push to `main`, `.github/workflows/pages.yml` builds them
+from the code of the commit, puts them online, and checks what is online:
 
 ```sh
-mise run oauth:login    # once: signs in to Cloudflare
-mise run oauth:setup    # once: creates the project
-mise run oauth:deploy   # puts the pages online
-mise run oauth:domain   # once: signs in again, and sets the address
 mise run oauth:check    # says if they are online, and up to date
+mise run oauth:deploy   # asks GitHub to put them online again
 mise run oauth:preview  # serves them on this machine instead
 ```
 
-Each sign-in gives a code to type in a browser, which can be on another machine.
-The address needs its own one, with the right to change the DNS, and signs out
-at the end.
+The address is set once, in this order:
+
+1. `mise run oauth:pages` turns GitHub Pages on, at this address.
+2. In the settings of the GitHub account, under **Pages**, add the domain
+   `mk.software`, and copy the code that GitHub gives.
+3. `mise run oauth:domain <code>` adds this code to the DNS, and points the
+   address at GitHub. It gives a code to type in a browser, which can be on
+   another machine, to sign in to Cloudflare with the right to change the DNS,
+   and signs out at the end.
+4. Press **Verify** next to the domain: no other account can then serve pages at
+   this address.
+5. `mise run oauth:https` waits for the certificate, then refuses plain HTTP.
+   Until the certificate is there, up to an hour, nobody can sign in.
 
 To use another host, set `OAUTH_SITE_URL` to its address, run
 `mise run oauth:site`, and host `dist-site/` there. An empty `OAUTH_SITE_URL`
@@ -267,8 +275,8 @@ count. GitHub runs every check, builds the plugin, signs its files and publishes
 them, and Obsidian offers them to the users at once.
 
 If GitHub refuses, nothing is left of the version: correct, and run the command
-again. If a sign-in page is old, run `mise run oauth:deploy` first, from a folder
-that has the `main` of GitHub. After an interruption, the same command goes on.
+again. If a sign-in page is old, run `mise run oauth:deploy` first, and wait
+until GitHub has put it online. After an interruption, the same command goes on.
 
 - `docs/format.md`: the records and the encryption, precise enough to write
   another program that reads a vault.

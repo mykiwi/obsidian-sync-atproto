@@ -81,46 +81,68 @@ depends = ["lexicons"]
 # A file of an older version must not go online with the others.
 run = ["rm -rf dist-site", "node tools/oauth-site.mjs dist-site"]
 
-[tasks."oauth:login"]
-description = "Sign in to Cloudflare, with a browser on any machine"
-tools = { "npm:wrangler" = "4" }
-env = { WRANGLER_SEND_METRICS = "false" }
-# Only what the pages need: the default asks for the whole account.
-run = "wrangler login --device --browser=false --scopes account:read user:read pages:write"
-
-[tasks."oauth:setup"]
-description = "Create the Cloudflare Pages project of the sign-in pages. Only once"
-tools = { "npm:wrangler" = "4" }
-env = { WRANGLER_SEND_METRICS = "false" }
-run = "wrangler pages project create obsidian-mk-software --production-branch main"
-
-[tasks."oauth:deploy"]
-description = "Put the sign-in pages online, with Cloudflare Pages"
-depends = ["oauth:site"]
-tools = { "npm:wrangler" = "4" }
-env = { WRANGLER_SEND_METRICS = "false" }
-run = "wrangler pages deploy dist-site --project-name obsidian-mk-software --branch main --commit-message 'Sign-in pages' --commit-dirty=true"
-
-[tasks."oauth:domain"]
-description = "Give its address to the Cloudflare Pages project. Only once"
-tools = { "npm:cf" = "1" }
+[tasks."oauth:pages"]
+description = "Serve the sign-in pages with GitHub Pages, at their address. Only once"
 run = [
-  "cf auth login --no-browser --scopes account:read user:read zone:read pages:write dns.write",
-  # The project must know the domain before the DNS does.
-  "cf pages domains create obsidian-mk-software --name obsidian.mk.software",
-  # Without the proxy, no setting of the zone changes the pages, or stops the
-  # servers that read them.
-  """cf dns records create --zone mk.software --body '{"type":"CNAME","name":"obsidian.mk.software","content":"obsidian-mk-software.pages.dev","proxied":false}'""",
-  # The right to change the DNS is not needed any more.
-  "cf auth logout",
+  # The workflow puts the pages online, and not a branch.
+  "gh api --silent --method POST repos/mykiwi/obsidian-sync-atproto/pages -f build_type=workflow",
+  "gh api --silent --method PUT repos/mykiwi/obsidian-sync-atproto/pages -f cname=obsidian.mk.software",
 ]
 
+[tasks."oauth:domain"]
+description = "Point the address of the sign-in pages at GitHub Pages. Only once, with the code that GitHub gives for mk.software"
+tools = { "npm:cf" = "1" }
+usage = 'arg "<code>" help="The code that GitHub gives to verify mk.software"'
+run = '''
+cf auth login --no-browser --scopes account:read user:read zone:read dns.write
+# The right to change the DNS is not needed after this task, even if it fails.
+trap 'cf auth logout' EXIT
+# Once mk.software is verified, no other account of GitHub can serve pages at
+# this address, even if these ones stop.
+cf dns records create --zone mk.software --body "{\"type\":\"TXT\",\"name\":\"_github-pages-challenge-mykiwi.mk.software\",\"content\":\"$usage_code\"}"
+record=$(cf dns records list --zone mk.software --type CNAME --name obsidian.mk.software | node -e '
+  const found = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+  const records = Array.isArray(found) ? found : found.result;
+  if (records?.length !== 1) {
+    throw new Error("There must be one CNAME record for obsidian.mk.software.");
+  }
+  console.log(records[0].id);
+')
+# Without the proxy, no setting of the zone changes the pages, or stops the
+# servers that read them.
+cf dns records edit "$record" --zone mk.software --body '{"type":"CNAME","name":"obsidian.mk.software","content":"mykiwi.github.io","proxied":false}'
+echo "Now press Verify next to mk.software in the settings of GitHub, under Pages."
+echo "Then run mise run oauth:https."
+'''
+
+[tasks."oauth:https"]
+description = "Wait until GitHub has the certificate of the sign-in pages, then refuse plain HTTP. Only once"
+run = '''
+echo "GitHub asks for a certificate once the address points at it. It can take an hour."
+while :; do
+  state=$(gh api repos/mykiwi/obsidian-sync-atproto/pages --jq '.https_certificate.state // "none"')
+  case "$state" in
+    approved) break ;;
+    errored | bad_authz | authorization_revoked)
+      echo "GitHub could not get a certificate: $state." >&2
+      exit 1
+      ;;
+  esac
+  sleep 30
+done
+gh api --silent --method PUT repos/mykiwi/obsidian-sync-atproto/pages -F https_enforced=true
+echo "The sign-in pages are only served over HTTPS."
+'''
+
+[tasks."oauth:deploy"]
+description = "Ask GitHub to put the sign-in pages of its main online again"
+run = "gh workflow run pages.yml --repo mykiwi/obsidian-sync-atproto --ref main"
+
 [tasks."oauth:preview"]
-description = "Serve the sign-in pages on this machine, as Cloudflare Pages does"
+description = "Serve the sign-in pages on this machine, as GitHub Pages does"
 depends = ["oauth:site"]
-tools = { "npm:wrangler" = "4" }
-env = { WRANGLER_SEND_METRICS = "false" }
-run = "wrangler pages dev dist-site --port 8788"
+tools = { "npm:http-server" = "14" }
+run = "http-server dist-site -a 127.0.0.1 -p 8788 -c-1"
 
 [tasks."oauth:check"]
 description = "Check that the sign-in pages are online, and up to date"

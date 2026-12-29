@@ -3,7 +3,6 @@
 /dist/
 /dist-dev/
 /dist-site/
-/.wrangler/
 /src/core/lexicons/
 
 # Test vault
