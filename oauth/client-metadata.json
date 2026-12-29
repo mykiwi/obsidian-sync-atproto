@@ -1,0 +1,12 @@
+{
+  "client_id": "https://obsidian.mk.software/client-metadata.json",
+  "client_name": "Obsidian sync AT Protocol",
+  "client_uri": "https://obsidian.mk.software/",
+  "redirect_uris": ["https://obsidian.mk.software/callback/"],
+  "scope": "atproto space:software.mk.obsidian.space?collection=software.mk.obsidian.commit&collection=software.mk.obsidian.pack&action=read_self&action=create&manage=create space:software.mk.obsidian.space?collection=software.mk.obsidian.keyring&action=read_self&action=create&action=update blob:application/octet-stream",
+  "application_type": "web",
+  "grant_types": ["authorization_code", "refresh_token"],
+  "response_types": ["code"],
+  "token_endpoint_auth_method": "none",
+  "dpop_bound_access_tokens": true
+}

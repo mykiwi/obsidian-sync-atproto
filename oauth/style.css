@@ -1,0 +1,44 @@
+:root {
+  color-scheme: light dark;
+  font:
+    1.1rem/1.5 system-ui,
+    sans-serif;
+}
+body {
+  max-width: 32rem;
+  margin: 15vh auto 0;
+  padding: 0 1.5rem;
+}
+a,
+button,
+textarea {
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0.5rem 0;
+  font: inherit;
+}
+a,
+button {
+  display: block;
+  min-height: 3rem;
+  padding: 0.6rem;
+  border: 1px solid;
+  border-radius: 0.5rem;
+  text-align: center;
+  text-decoration: none;
+  color: inherit;
+  background: none;
+  cursor: pointer;
+}
+a {
+  background: #6d4aff;
+  border-color: #6d4aff;
+  color: #fff;
+}
+textarea {
+  height: 6rem;
+  padding: 0.6rem;
+}
+[hidden] {
+  display: none;
+}

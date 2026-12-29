@@ -36,6 +36,8 @@ export const RETURN_ACTION = "atproto-oauth";
 
 /**
  * The only parameters that the return page hands over.
+ *
+ * The page has its own copy, in `oauth/callback.js`. A test compares them.
  */
 export const RETURN_PARAMETERS = [
   "state",
@@ -217,8 +219,8 @@ export function needsPastedLink(config: AuthConfig): boolean {
 /**
  * Describe the client to the servers.
  *
- * The hosted file is made from the same function, because a server refuses a
- * request that differs from it.
+ * The hosted file, `oauth/client-metadata.json`, must say the same, because a
+ * server refuses a request that differs from it. A test compares them.
  *
  * @param config The settings of the sign-in.
  * @returns The description, ready to be written as JSON.
