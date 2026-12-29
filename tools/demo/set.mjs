@@ -40,6 +40,11 @@ const NOTES = {
 };
 
 /**
+ * The pictures of the first device, which make ten files with the notes.
+ */
+const PICTURES = ["Coimbra", "Évora", "Lagos", "Lisbon", "Porto", "Sintra"];
+
+/**
  * The end of the bridge that runs in a container: it gives the ports of the
  * test server, and sends what they receive to the sockets of the device.
  */
@@ -164,6 +169,11 @@ export async function prepareSet(running) {
     const whole = join(desktop.home, "vault", path);
     await mkdir(dirname(whole), { recursive: true });
     await writeFile(whole, text);
+  }
+  for (const name of PICTURES) {
+    // Each one weighs about 9 MB, as from a phone: two of them are too large
+    // for one batch of the sync, so the videos show the count go up.
+    await writePicture(desktop.home, `Travel/${name}.jpg`, 5700);
   }
   const { directory } = await network.pds.ctx.actorStore.getLocation(
     account.did,

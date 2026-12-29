@@ -157,7 +157,16 @@ export async function playStory(set, folder) {
   scene("Look at what will be sent, then start", ["desktop"]);
   await sleep(2600);
   await desktop.button("Start");
+  const count = "The status bar counts the files that leave";
+  const sending = { caption: "Your files leave, encrypted", speed: 1 };
+  const started = Date.now();
+  scene(count, ["desktop"], { intro: sending });
+  // Next to the status bar, to show where to look.
+  await desktop.point([1040, 730]);
   await desktop.waitForSync();
+  // Eight seconds, to read each number, however fast the computer is.
+  sending.speed = (Date.now() - started) / 8000;
+  scene(count, ["desktop"]);
   await sleep(2500);
 
   video = "second-device";
@@ -296,7 +305,7 @@ export async function playStory(set, folder) {
   });
   await sleep(600);
   await server.run(
-    `sqlite3 store.sqlite "select collection, rkey, length(value) from space_record"`,
+    `sqlite3 store.sqlite "select collection, rkey, length(value) from space_record limit 18"`,
   );
   await sleep(2800);
   scene(
@@ -338,15 +347,16 @@ export async function playStory(set, folder) {
   video = "storage";
   await resizeBoth(true);
   const { home } = set.desktop;
-  await writePicture(home, "Travel/Lisbon.jpg", 2400);
-  await writePicture(home, "Travel/Porto.jpg", 1700);
-  await writePicture(home, "Travel/Blurry.jpg", 1500);
-  await writePicture(home, "Recipes/Soup.jpg", 1300);
-  for (const width of [900, 1000, 1100]) {
+  // As heavy as the pictures that the vault already has, to be seen next to them.
+  await writePicture(home, "Travel/Blurry.jpg", 5700);
+  await writePicture(home, "Recipes/Soup.jpg", 4000);
+  for (const width of [1800, 1900, 2000]) {
     await writePicture(home, "Travel/Map.png", width);
     // Obsidian needs some time to see a file that another program wrote.
     await sleep(2500);
+    // It leaves in several batches, and must be there before it changes again.
     await desktop.sync();
+    await desktop.waitForSync();
   }
   await rm(join(home, "vault/Travel/Blurry.jpg"));
   await sleep(2500);
