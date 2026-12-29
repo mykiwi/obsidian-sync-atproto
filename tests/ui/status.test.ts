@@ -225,13 +225,17 @@ describe("status window", () => {
     expect(said()).toContain("Syncing 50% (1/2 files)");
     const detail = front().querySelector(".setting-item-description")!;
     expect(detail.textContent).toBe("Sending");
-    for (const done of [10, 20]) {
+    for (const [done, percent] of [
+      [10, 17],
+      [20, 35],
+    ] as const) {
       const bytes = { done: done * 1024 * 1024, total: 57 * 1024 * 1024 };
       model.become({
         kind: "syncing",
         progress: { phase: "sending", done: 1, total: 2, bytes },
       });
       expect(detail.textContent).toBe(`Sent ${done} MB of 57 MB`);
+      expect(said()).toContain(`Syncing ${percent}% (1/2 files)`);
     }
     model.become({ kind: "syncing", progress: null });
     expect(detail.textContent).toBe("Looking for changes");
@@ -449,16 +453,16 @@ describe("status bar and ribbon", () => {
       kind: "syncing",
       progress: { phase: "sending", done: 12, total: 83, bytes },
     });
-    expect(bar.textContent).toBe("Syncing 14% (12/83 files) · 5 problems");
+    expect(bar.textContent).toBe("Syncing 50% (12/83 files) · 5 problems");
     expect(bar.getAttribute("aria-label")).toBe(
-      "Sync status: Syncing 14% (12/83 files), 5 problems",
+      "Sync status: Syncing 50% (12/83 files), 5 problems",
     );
     expect(icons()).toEqual([
       ["refresh-cw", true],
       ["refresh-cw", true],
     ]);
     model.show({ problems: 0 });
-    expect(bar.textContent).toBe("Syncing 14% (12/83 files)");
+    expect(bar.textContent).toBe("Syncing 50% (12/83 files)");
   });
 
   test("open the status with a click or the keyboard", () => {

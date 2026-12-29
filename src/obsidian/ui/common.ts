@@ -138,29 +138,42 @@ export function describeProgress(progress: Progress): string {
 }
 
 /**
+ * The number of bytes in a megabyte, as `formatSize` counts them.
+ */
+const MEGABYTE = 1024 * 1024;
+
+/**
  * Describe a running cycle where there is little room.
  *
  * @param progress The phase and its counters, or `null` when none is known.
- * @returns The text, with the part done once several files are on their way.
+ * @returns The text, with the part of the size that is done, and the number of
+ *   files when there are several. A single small file has neither.
  */
 export function describeProgressShortly(progress: Progress | null): string {
   // The files that are only checked say nothing of what is left to send.
   if (
     (progress?.phase !== "sending" && progress?.phase !== "receiving") ||
-    progress.total === null ||
-    progress.total < 2
+    progress.total === null
   ) {
     return "Syncing";
   }
-  const { done, total } = progress;
-  const percent = Math.floor((done * 100) / total);
-  return `Syncing ${percent}% (${done.toLocaleString("en")}/${total.toLocaleString("en")} files)`;
+  const { done, total, bytes } = progress;
+  const size = bytes?.total ?? 0;
+  if (total < 2 && size <= MEGABYTE) {
+    // It is gone before anyone reads a percentage.
+    return "Syncing";
+  }
+  // One large file can take longer than all the others: their number says
+  // little of what is left. Renamed and deleted files have no size to count.
+  const part =
+    bytes && size > 0 ? (bytes.done * 100) / size : (done * 100) / total;
+  // The last contents go through before their files are counted.
+  const percent = done < total ? Math.min(99, Math.floor(part)) : 100;
+  const text = `Syncing ${percent}%`;
+  return total < 2
+    ? text
+    : `${text} (${done.toLocaleString("en")}/${total.toLocaleString("en")} files)`;
 }
-
-/**
- * The number of bytes in a megabyte, as `formatSize` counts them.
- */
-const MEGABYTE = 1024 * 1024;
 
 /**
  * Describe what a running cycle is doing, under the text that sums it up.

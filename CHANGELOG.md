@@ -11,8 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Sync
 
-- See in the sync status how many megabytes were sent or received, out of the
-  total.
+- See how far a sync is: a percentage of the total size in the status bar, and
+  the megabytes sent or received in the sync status.
 
 #### History and conflicts
 
