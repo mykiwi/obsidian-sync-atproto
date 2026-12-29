@@ -7,8 +7,11 @@ const MIB = 1024 * 1024;
 
 /**
  * The largest file that the settings can allow, in bytes.
+ *
+ * One commit has to name every pack of two versions of the file, when it settles
+ * their conflict. It has room for about 2,400 packs, of 2 MiB each.
  */
-export const LARGEST_FILE = 1024 * MIB;
+export const LARGEST_FILE = 1800 * MIB;
 
 /**
  * The longest delay after a modification.
@@ -26,7 +29,7 @@ export function defaultSettings(mobile: boolean): Settings {
     autoSync: true,
     delayMs: 10_000,
     exclusions: [],
-    maxSize: (mobile ? 20 : 50) * MIB,
+    maxSize: mobile ? 20 * MIB : LARGEST_FILE,
     confirmMassDeletions: true,
   };
 }

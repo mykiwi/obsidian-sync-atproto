@@ -106,11 +106,11 @@ Hidden files and folders are never synced, and so the settings of Obsidian and
 of its plugins are not. You can exclude more paths in the settings. Excluding a
 file never deletes it elsewhere.
 
-Large files are not synced either: by default, the ones over 50 MB on a
-computer and over 20 MB on a phone. **Show sync status** lists them with their
-size, and has a button that raises the limit to sync them, up to 1 GB.
-**Maximum file size** in the settings changes it too. Each device has its own
-limit.
+Files over 1.8 GB are not synced either. The others travel in small pieces, so
+that a large file does not fill the memory. On a phone, the limit starts at
+20 MB. **Show sync status** lists the files that are too large with their size,
+and has a button that raises the limit to sync them. **Maximum file size** in
+the settings changes it too. Each device has its own limit.
 
 ## Use it from a terminal, or with an AI
 

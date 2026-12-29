@@ -261,7 +261,7 @@ describe("a device that restarts", () => {
       autoSync: true,
       delayMs: 10_000,
       exclusions: [],
-      maxSize: 50 * 1024 * 1024,
+      maxSize: 1800 * 1024 * 1024,
       confirmMassDeletions: true,
     });
   });

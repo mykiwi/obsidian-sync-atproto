@@ -265,7 +265,7 @@ export class AtprotoSettingTab extends PluginSettingTab {
           this.exclusionsRow(),
           {
             name: "Maximum file size",
-            desc: "In megabytes. Larger files stay where they are, on every device. A large file can close Obsidian on a phone.",
+            desc: `In megabytes, ${LARGEST_FILE / MEGABYTE} at most. Larger files stay where they are, on every device.`,
             control: {
               type: "number",
               key: "maxSize",

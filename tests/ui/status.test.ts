@@ -342,14 +342,14 @@ describe("status window", () => {
   test("says how large a file is, and what holds it back", () => {
     model.trouble = [
       tooLarge("a.m4a", 76_178_164),
-      tooLarge("b.mkv", 1536 * MB),
+      tooLarge("b.mkv", 2560 * MB),
       tooLarge("c.zip", 30 * MB, "too-large-for-server"),
       tooLarge("d.m4a", 40 * MB),
     ];
     openStatus(app, model, showConflicts);
     expect(reasons()).toEqual([
       ["a.m4a", "72.6 MB, larger than the maximum size of your settings."],
-      ["b.mkv", "1.5 GB. The plugin cannot synchronize a file over 1 GB."],
+      ["b.mkv", "2.5 GB. The plugin cannot synchronize a file over 1.8 GB."],
       ["c.zip", "30 MB, too large for your server."],
       ["d.m4a", "40 MB. Waiting to be synchronized."],
     ]);
@@ -361,7 +361,7 @@ describe("status window", () => {
     model.trouble = [
       tooLarge("a.m4a", 50.41 * MB),
       tooLarge("b.m4a", 50.6 * MB),
-      tooLarge("c.mkv", 1050 * MB),
+      tooLarge("c.mkv", 1801 * MB),
     ];
     openStatus(app, model, showConflicts);
     expect(said()).toContain("Maximum file size of this device: 50.4 MB");
@@ -373,7 +373,7 @@ describe("status window", () => {
       ["b.m4a", "50.6 MB, larger than the maximum size of your settings."],
       [
         "c.mkv",
-        "A little over 1 GB. The plugin cannot synchronize a file over 1 GB.",
+        "A little over 1.8 GB. The plugin cannot synchronize a file over 1.8 GB.",
       ],
     ]);
   });
@@ -382,7 +382,7 @@ describe("status window", () => {
     model.trouble = [
       tooLarge("a.m4a", 76_178_164),
       tooLarge("b.m4a", 85_200_307),
-      tooLarge("c.mkv", 1536 * MB),
+      tooLarge("c.mkv", 2560 * MB),
       tooLarge("d.zip", 900 * MB, "too-large-for-server"),
     ];
     openStatus(app, model, showConflicts);
@@ -444,16 +444,16 @@ describe("status window", () => {
 
   test("offers no limit that the settings cannot have", () => {
     model.trouble = [
-      tooLarge("a.mkv", 1024 * MB + 1),
+      tooLarge("a.mkv", 1800 * MB + 1),
       tooLarge("b.zip", 60 * MB, "too-large-for-server"),
     ];
     openStatus(app, model, showConflicts);
     expect(buttons(front())).toEqual(["Sync now"]);
-    model.trouble = [tooLarge("a.mkv", 1024 * MB)];
+    model.trouble = [tooLarge("a.mkv", 1800 * MB)];
     model.show({ problems: 1 });
-    expect(buttons(front())).toEqual(["Sync now", "Raise it to 1 GB"]);
+    expect(buttons(front())).toEqual(["Sync now", "Raise it to 1.8 GB"]);
     expect(reasons()).toEqual([
-      ["a.mkv", "1 GB, larger than the maximum size of your settings."],
+      ["a.mkv", "1.8 GB, larger than the maximum size of your settings."],
     ]);
   });
 

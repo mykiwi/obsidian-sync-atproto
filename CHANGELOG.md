@@ -21,6 +21,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Sync large files without filling the memory: they are read, sent and written
   in small pieces. After a cut, only the missing pieces are sent or received,
   and your notes do not wait for the end of a long transfer.
+- Sync files up to 1.8 GB, instead of 1 GB. A computer now starts at this limit,
+  instead of 50 MB, and a phone still starts at 20 MB. If you already changed a
+  setting, your limit stays as it is.
 
 ### Fixed
 

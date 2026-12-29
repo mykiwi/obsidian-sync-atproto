@@ -21,7 +21,7 @@ describe("stored settings", () => {
       autoSync: true,
       delayMs: 10_000,
       exclusions: [],
-      maxSize: 50 * MIB,
+      maxSize: 1800 * MIB,
       confirmMassDeletions: true,
     });
     expect(defaultSettings(true).maxSize).toBe(20 * MIB);
@@ -49,6 +49,16 @@ describe("stored settings", () => {
       expect(readSettings(value, false)).toEqual(defaultSettings(false));
     });
   }
+
+  test("the limit can be as large as what one commit can name", () => {
+    for (const mobile of [false, true]) {
+      const read = (maxSize: number): number =>
+        readSettings({ maxSize }, mobile).maxSize;
+      expect(read(50 * MIB)).toBe(50 * MIB);
+      expect(read(1800 * MIB)).toBe(1800 * MIB);
+      expect(read(1800 * MIB + 1)).toBe(defaultSettings(mobile).maxSize);
+    }
+  });
 
   test("each good value is kept, whatever the others are", () => {
     expect(
