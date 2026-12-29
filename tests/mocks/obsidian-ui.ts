@@ -1122,6 +1122,43 @@ function isTrue(
 }
 
 /**
+ * A page that opens from a tab of the settings, and draws itself.
+ */
+export abstract class SettingPage {
+  /**
+   * The element with the title and the content.
+   */
+  rootEl = newElement("div", "setting-page");
+
+  /**
+   * The element of the title.
+   */
+  titlebarEl = newElement("div", "setting-page-titlebar");
+
+  /**
+   * The element of the content.
+   */
+  containerEl = newElement("div", "setting-page-content");
+
+  /**
+   * What the app writes at the top, next to the way back.
+   */
+  title = "";
+
+  /**
+   * Draw the content.
+   */
+  abstract display(): void;
+
+  /**
+   * Leave the page. A subclass may have more to do.
+   */
+  hide(): void {
+    this.containerEl.empty();
+  }
+}
+
+/**
  * The page of a plugin in the settings of the app.
  */
 export abstract class SettingTab {
@@ -1335,6 +1372,7 @@ export abstract class SettingTab {
         const view = page.page();
         view.display();
         this.containerEl.append(view.containerEl);
+        this.cleanups.push(() => view.hide());
       } else {
         this.drawItems(page.items ?? [], this.containerEl);
         this.refreshDomState();

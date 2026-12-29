@@ -357,8 +357,14 @@ export function addSecretField(
  *
  * @param el The element to draw again.
  * @param draw The function that fills it.
+ * @param options Whether to scroll to the element that had the focus, which is
+ *   done by default.
  */
-export function redraw(el: HTMLElement, draw: () => void): void {
+export function redraw(
+  el: HTMLElement,
+  draw: () => void,
+  options?: FocusOptions,
+): void {
   const active = el.ownerDocument.activeElement as HTMLElement | null;
   const key = el.contains(active) ? active?.dataset.atprotoKey : undefined;
   el.empty();
@@ -366,7 +372,7 @@ export function redraw(el: HTMLElement, draw: () => void): void {
   if (key !== undefined) {
     Array.from(el.querySelectorAll<HTMLElement>("[data-atproto-key]"))
       .find((candidate) => candidate.dataset.atprotoKey === key)
-      ?.focus();
+      ?.focus(options);
   }
 }
 

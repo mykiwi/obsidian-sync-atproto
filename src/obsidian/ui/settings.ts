@@ -8,13 +8,7 @@ import {
   type SettingDefinitionItem,
   type SettingDefinitionRender,
 } from "obsidian";
-import {
-  copyText,
-  describeError,
-  formatDate,
-  formatSize,
-  plural,
-} from "./common.js";
+import { copyText, describeError, formatDate, formatSize } from "./common.js";
 import {
   openChangePassphrase,
   openDisconnect,
@@ -27,6 +21,7 @@ import {
 import type { AppModel, KeyInfo } from "../../core/app/model.js";
 import { openSetup } from "./setup.js";
 import { describeStatus } from "./status.js";
+import { StoragePage, totalOf } from "./storage.js";
 
 /**
  * The bytes in the unit of the maximum size.
@@ -288,15 +283,16 @@ export class AtprotoSettingTab extends PluginSettingTab {
         heading: "History",
         visible: isLinked,
         items: [
-          this.liveRow("Size", () => {
-            const root = model.storage()?.root;
-            if (!root) {
-              return "";
-            }
-            const { current, old, deleted } = root.size;
-            const size = formatSize(current + old + deleted);
-            return `${plural(root.versions, "version")}, about ${size} on the server.`;
-          }),
+          {
+            type: "page",
+            name: "Storage",
+            desc: "See what takes the space on your server, old versions included.",
+            displayValue: () => {
+              const root = model.storage()?.root;
+              return root?.files ? formatSize(totalOf(root.size)) : "";
+            },
+            page: () => new StoragePage(app, model),
+          },
         ],
       },
       {

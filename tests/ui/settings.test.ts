@@ -106,7 +106,7 @@ describe("settings", () => {
       "Excluded paths",
       "Maximum file size",
       "Confirm mass deletions",
-      "Size",
+      "Storage",
       "Device name",
       "Resync from scratch",
       "Copy debug info",
@@ -353,12 +353,27 @@ describe("settings", () => {
     expect(input.value).toBe("Laptop");
   });
 
-  test("show the size of the history", async () => {
+  test("the size of the vault opens the page of the storage", async () => {
     model.report = reportOf(["Note.md", 3 * MEGABYTE]);
     await draw();
-    expect(row("Size").textContent).toContain(
-      "1 version, about 3 MB on the server.",
+    const count = model.listeners.size;
+    expect(row("Storage").querySelector(".setting-item-value")).toHaveProperty(
+      "textContent",
+      "3 MB",
     );
+    row("Storage").click();
+    expect(tab.containerEl.textContent).toContain("Note.md");
+    expect(model.listeners.size).toBe(count + 1);
+    await draw();
+    expect(model.listeners.size).toBe(count);
+  });
+
+  test("a history that was not read yet has no size", async () => {
+    model.report = reportOf();
+    await draw();
+    expect(
+      row("Storage").querySelector(".setting-item-value")?.textContent ?? "",
+    ).toBe("");
   });
 
   test("copy the debug info", async () => {
