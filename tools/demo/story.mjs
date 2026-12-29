@@ -300,49 +300,64 @@ export async function playStory(set, folder) {
   await sleep(3800);
 
   video = "server";
-  scene("On the server: the database of the account", ["server"], {
-    intro: { caption: "And on the server?", speed: 1.5 },
-  });
-  await sleep(600);
-  await server.run(
+
+  /**
+   * Prepare what the terminal shows, out of the film, so that each scene is a
+   * single image that stays the time to read it.
+   *
+   * @param {string[]} commands The commands to run, for bash.
+   * @returns {Promise<string>} What the last one answers.
+   */
+  const show = async (...commands) => {
+    scene("");
+    await server.clear();
+    let answer = "";
+    for (const command of commands) {
+      answer = await server.run(command);
+    }
+    await sleep(500);
+    return answer;
+  };
+  await show(
     `sqlite3 store.sqlite "select collection, rkey, length(value) from space_record limit 18"`,
   );
-  await sleep(2800);
+  scene("On the server: the database of the account", ["server"], {
+    intro: { caption: "And on the server?", speed: 2 },
+  });
+  await sleep(3000);
+  await show(
+    `sqlite3 store.sqlite "select writefile('record', value) from space_record where collection like '%pack' limit 1"`,
+    "xxd record",
+  );
   scene(
     "One of these records holds notes. This is all the server has",
     ["server"],
     {
-      intro: { caption: "These are notes, as the server has them", speed: 1.5 },
+      intro: { caption: "These are notes, as the server has them", speed: 1.6 },
     },
   );
-  await server.clear();
-  await server.run(
-    `sqlite3 store.sqlite "select writefile('record', value) from space_record where collection like '%pack' limit 1"`,
+  await sleep(3000);
+  const found = await show(
+    "grep -aicE 'chocolate|bread|to buy|recipes|portugal' store.sqlite",
   );
-  await server.run("xxd record");
-  await sleep(4500);
+  if (found.trim() !== "0") {
+    throw new Error(`The server can read the notes: ${found}`);
+  }
   scene(
     "Search for the words and the names of the notes: 0 lines",
     ["server"],
     {
       intro: {
         caption: "Search for the words and the names: 0 lines",
-        speed: 1.3,
+        speed: 1.6,
       },
     },
   );
-  await server.clear();
-  const found = await server.run(
-    "grep -aicE 'chocolate|bread|to buy|recipes|portugal' store.sqlite",
-  );
-  await sleep(3800);
-  if (found.trim() !== "0") {
-    throw new Error(`The server can read the notes: ${found}`);
-  }
+  await sleep(3000);
   scene("It sees how many records there are, their size, and when they came", [
     "server",
   ]);
-  await sleep(4000);
+  await sleep(2000);
 
   video = "storage";
   await resizeBoth(true);
