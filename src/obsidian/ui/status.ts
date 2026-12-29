@@ -141,6 +141,7 @@ const PROBLEM_TEXTS: Record<ProblemCode, string> = {
   "path-invalid":
     "This path cannot be used on every device. Rename the file or its folder.",
   "too-large": "Larger than the maximum size of your settings.",
+  "too-large-for-server": "Too large for your server.",
   "name-impossible":
     "This name is impossible on this device. Rename the file on another one.",
   "case-clash":

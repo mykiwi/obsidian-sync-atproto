@@ -747,6 +747,7 @@ export type ProblemCode =
   | "hidden"
   | "path-invalid"
   | "too-large"
+  | "too-large-for-server"
   | "name-impossible"
   | "case-clash"
   | "not-downloaded"
@@ -781,7 +782,8 @@ export interface Problem {
   code: ProblemCode;
 
   /**
-   * The technical detail, without any secret.
+   * The technical detail, without any secret. For a file that is too large, it
+   * is the size in bytes, and nothing else.
    */
   detail: string;
 

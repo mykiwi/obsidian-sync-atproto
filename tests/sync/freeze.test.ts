@@ -7,6 +7,7 @@ import {
 } from "../helpers/device.js";
 import { FakeServer } from "../helpers/fake-remote.js";
 import {
+  detailsOf,
   forgeCommit,
   forgeContent,
   newId,
@@ -323,6 +324,10 @@ describe("a file that is too large", () => {
       "new.md": "too-large",
       "tracked.md": "too-large",
     });
+    expect(await detailsOf(laptop)).toEqual({
+      "new.md": "101",
+      "tracked.md": "101",
+    });
     laptop.settings.maxSize = 101;
     await settle([laptop, phone]);
     expect(phone.vault.snapshot()).toEqual(laptop.vault.snapshot());
@@ -341,6 +346,10 @@ describe("a file that is too large", () => {
     expect(await problemsOf(phone)).toEqual({
       "new.md": "too-large",
       "tracked.md": "too-large",
+    });
+    expect(await detailsOf(phone)).toEqual({
+      "new.md": "101",
+      "tracked.md": "101",
     });
     phone.settings.maxSize = 101;
     await settle([phone, laptop]);

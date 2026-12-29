@@ -313,6 +313,24 @@ export async function problemsOf(
 }
 
 /**
+ * Get what a device shows of its problems besides their nature.
+ *
+ * @param device The device to look at.
+ * @returns The stored details, by path, or by subject without a path.
+ */
+export async function detailsOf(
+  device: Device,
+): Promise<Record<string, string>> {
+  const rows = await device.store.readAll("problems");
+  return Object.fromEntries(
+    [...rows.values()].map(({ path, subject, detail }) => [
+      path ?? subject,
+      detail,
+    ]),
+  );
+}
+
+/**
  * Get the paths that several tracked files share, which never happens.
  *
  * @param device The device to look at.

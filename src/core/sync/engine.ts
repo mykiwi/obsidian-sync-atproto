@@ -830,7 +830,7 @@ export class SyncEngine {
       if (batch.oversized.length > 0) {
         for (const unit of batch.oversized) {
           refusals += 1;
-          await this.refuse(unit, "too-large", problems);
+          await this.refuse(unit, "too-large-for-server", problems);
         }
         await planner.prepare();
         continue;
@@ -909,13 +909,13 @@ export class SyncEngine {
    */
   private async refuse(
     unit: Unit,
-    code: Extract<ProblemCode, "server-refused" | "too-large">,
+    code: Extract<ProblemCode, "server-refused" | "too-large-for-server">,
     problems: ProblemList,
   ): Promise<void> {
     const { state } = this.context;
     const drafts = [...unit.local, ...unit.computed];
     const detail =
-      code === "too-large"
+      code === "too-large-for-server"
         ? String(Math.max(...drafts.map(({ content }) => content?.size ?? 0)))
         : "The server refuses this file.";
     if (unit.requests.length > 0) {

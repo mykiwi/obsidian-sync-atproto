@@ -269,6 +269,7 @@ describe("status window", () => {
       hidden: [],
       "path-invalid": [],
       "too-large": [],
+      "too-large-for-server": [],
       "name-impossible": [],
       "case-clash": [],
       "not-downloaded": [],

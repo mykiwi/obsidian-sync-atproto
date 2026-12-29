@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+#### Sync
+
+- Say when a file is too large for the server, instead of blaming the maximum
+  size of your settings.
+
 ## [0.2.0] - 2026-12-29
 
 ### Added
