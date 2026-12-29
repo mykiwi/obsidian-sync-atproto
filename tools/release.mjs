@@ -27,20 +27,23 @@ import { setTimeout } from "node:timers/promises";
 const REPOSITORY = "mykiwi/obsidian-sync-atproto";
 
 /**
- * Where to ask GitHub how the publication goes. The tests have their own.
+ * Where to ask GitHub how the publication goes, and the time between two
+ * questions, in milliseconds. Without an account, it answers 60 times an hour.
+ * The tests have their own values.
  */
-const { GITHUB_API_URL = "https://api.github.com" } = process.env;
-
-/**
- * The time between two questions to GitHub, in milliseconds. Without an
- * account, it answers 60 times an hour.
- */
-const PAUSE = 30_000;
+const { GITHUB_API_URL = "https://api.github.com", RELEASE_PAUSE = "30000" } =
+  process.env;
 
 /**
  * How many times to ask GitHub before giving up.
  */
 const QUESTIONS = 60;
+
+/**
+ * How many times GitHub can say that nothing has started. It takes seconds,
+ * unless something is wrong.
+ */
+const QUESTIONS_TO_START = 10;
 
 /**
  * The only form of a version that Obsidian accepts, also as the name of a tag.
@@ -192,6 +195,60 @@ function git(...parameters) {
 }
 
 /**
+ * Determine if a commit is already a part of another one.
+ *
+ * @param {string} commit The one that may be older.
+ * @param {string} later The one that may hold it.
+ * @returns {boolean} Whether it does. A commit that is not on this machine is
+ *   not a part of one that is.
+ */
+function isPartOf(commit, later) {
+  try {
+    execFileSync("git", ["merge-base", "--is-ancestor", commit, later], {
+      stdio: "ignore",
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Read the main of a repository as it is now.
+ *
+ * @param {string} address The address of the repository.
+ * @returns {string} The last commit of main.
+ */
+function fetchMain(address) {
+  git("fetch", "--quiet", "--no-tags", address, "main");
+  return git("rev-parse", "FETCH_HEAD");
+}
+
+/**
+ * List the versions that have a tag, with their commits.
+ *
+ * @param {string} address The address of the repository.
+ * @returns {Map<string, string>} The commit of each version.
+ */
+function listVersions(address) {
+  /**
+   * The commit of each version.
+   *
+   * @type {Map<string, string>}
+   */
+  const versions = new Map();
+  for (const line of git("ls-remote", "--tags", address).split("\n")) {
+    // The commit of an annotated tag comes after the tag, with this end.
+    const [commit = "", name = ""] = line.replace("^{}", "").split("\t");
+    const version = name.replace("refs/tags/", "");
+    if (VERSION.test(version)) {
+      versions.set(version, commit);
+    }
+  }
+  return versions;
+}
+
+/**
  * Run a program, and show what it says.
  *
  * @param {string} program What to run.
@@ -261,27 +318,19 @@ function writeVersion(version) {
 }
 
 /**
- * Commit the version, in a temporary folder.
+ * Make a commit in a temporary folder.
  *
- * @param {string} version The version to publish.
- * @param {string} main The commit to publish.
- * @returns {string} The commit that follows it, where the files know the
- *   version.
- *
- * @throws {Error} When a file is still wrong.
+ * @param {string} start The commit to start from.
+ * @param {() => void} act What makes the commit, in this folder.
+ * @returns {string} The new commit.
  */
-function commitVersion(version, main) {
+function commitElsewhere(start, act) {
   const home = process.cwd();
   const folder = mkdtempSync(join(tmpdir(), "obsidian-sync-atproto-release-"));
-  git("worktree", "add", "--quiet", "--detach", folder, main);
+  git("worktree", "add", "--quiet", "--detach", folder, start);
   try {
     process.chdir(folder);
-    writeVersion(version);
-    const problems = findProblems(version);
-    if (problems.length > 0) {
-      throw new Error(problems.join("\n"));
-    }
-    git("commit", "--quiet", "-a", "-m", `🔖 chore(release): ${version}`);
+    act();
     return git("rev-parse", "HEAD");
   } finally {
     process.chdir(home);
@@ -290,35 +339,58 @@ function commitVersion(version, main) {
 }
 
 /**
+ * Follow a commit with the one of a release.
+ *
+ * @param {string} version The version to publish.
+ * @param {string} main The commit to publish.
+ * @returns {string} The commit that follows it, where the files know the
+ *   version.
+ */
+function commitVersion(version, main) {
+  return commitElsewhere(main, () => {
+    writeVersion(version);
+    const problems = findProblems(version);
+    if (problems.length > 0) {
+      throw new Error(problems.join("\n"));
+    }
+    git("commit", "--quiet", "-a", "-m", `🔖 chore(release): ${version}`);
+  });
+}
+
+/**
  * Wait until GitHub has published a commit, or refused to.
  *
  * @param {string} commit The commit of the tag.
- * @returns {Promise<{ conclusion: string; html_url: string } | null>} How it
- *   ended and the page that tells more, or `null` when it takes too long.
+ * @returns {Promise<{ conclusion: string; html_url: string } | "late" | "absent">}
+ *   How it ended and the page that tells more, or why nobody knows.
  */
 async function waitForGitHub(commit) {
   const address = `${GITHUB_API_URL}/repos/${REPOSITORY}/actions/workflows/release.yml/runs?head_sha=${commit}&per_page=1`;
+  let absences = 0;
   for (let question = 0; question < QUESTIONS; question++) {
     if (question > 0) {
-      await setTimeout(PAUSE);
+      await setTimeout(Number(RELEASE_PAUSE));
     }
     try {
       const response = await fetch(address);
-      const { workflow_runs: runs = [] } =
+      const { workflow_runs: runs } =
         /**
          * What GitHub answers.
          *
          * @type {{ workflow_runs?: { status: string; conclusion: string; html_url: string }[] }}
          */
         (await response.json());
-      if (runs[0]?.status === "completed") {
+      if (runs?.[0]?.status === "completed") {
         return runs[0];
+      }
+      if (runs?.length === 0 && ++absences === QUESTIONS_TO_START) {
+        return "absent";
       }
     } catch {
       // The network was cut. The next question may go through.
     }
   }
-  return null;
+  return "late";
 }
 
 /**
@@ -345,18 +417,47 @@ async function confirm(question) {
 }
 
 /**
+ * Find what was written under a version after it was published. This happens
+ * when a pull request is older than the version, and merged after it: git puts
+ * its line where the list was.
+ *
+ * @param {string} changelog The changelog now.
+ * @param {string} version The version that is published.
+ * @param {string} commit The commit that was published.
+ * @returns {string[]} The lines that the published changelog did not have.
+ */
+function findLateLines(changelog, version, commit) {
+  const published = findSection(git("show", `${commit}:CHANGELOG.md`), version);
+  const before = unwrap(published?.text ?? "").split("\n");
+  const now = unwrap(findSection(changelog, version)?.text ?? "").split("\n");
+  return now.filter((line) => !before.includes(line));
+}
+
+/**
  * Give its tag to the next version, which starts the publication on GitHub.
  *
  * @param {string} github The address of the repository.
  * @param {string} main The commit to publish.
- * @param {string} last The version that was published before.
+ * @param {Map<string, string>} versions The commits of the versions that have a
+ *   tag.
  * @param {string} [wanted] The version to publish. Without it, the next one.
  * @returns {Promise<string | null>} The version, or `null` when the answer is no.
  *
  * @throws {Error} When there is nothing to publish, or not as this version.
  */
-async function startVersion(github, main, last, wanted) {
+async function startVersion(github, main, versions, wanted) {
+  // A version that was taken back from main keeps its number.
+  const last = [
+    String(JSON.parse(git("show", `${main}:manifest.json`)).version),
+    ...versions.keys(),
+  ].reduce((one, other) => (comesAfter(other, one) ? other : one));
   const changelog = git("show", `${main}:CHANGELOG.md`);
+  const late = findLateLines(changelog, last, versions.get(last) ?? main);
+  if (late.length > 0) {
+    console.error(
+      `Under ${last}, CHANGELOG.md has lines that came after it. If they are new, move them under Unreleased:\n${late.join("\n")}\n`,
+    );
+  }
   const changes = findSection(changelog, "Unreleased")?.text;
   if (!changes) {
     throw new Error("On GitHub, CHANGELOG.md has nothing under Unreleased.");
@@ -369,6 +470,9 @@ async function startVersion(github, main, last, wanted) {
   if (!(await confirm(`Publish this as ${version}? (y/N) `))) {
     console.log("Nothing was changed.");
     return null;
+  }
+  if (fetchMain(github) !== main) {
+    throw new Error("main changed on GitHub meanwhile. Run the command again.");
   }
   const commit = commitVersion(version, main);
   git("tag", "--force", "-a", version, "-m", version, commit);
@@ -394,9 +498,14 @@ async function finishVersion(version, github, mirrors) {
     `GitHub checks and publishes ${version}. It takes a few minutes.`,
   );
   const end = await waitForGitHub(commit);
-  if (end === null) {
+  if (end === "late") {
     throw new Error(
       `GitHub has not finished: https://github.com/${REPOSITORY}/actions\nRun the same command later to go on.`,
+    );
+  }
+  if (end === "absent") {
+    throw new Error(
+      `GitHub did not start: https://github.com/${REPOSITORY}/actions\nTo start again, remove the tag, then run the same command:\ngit push ${github} :${tag}`,
     );
   }
   if (end.conclusion !== "success") {
@@ -406,19 +515,26 @@ async function finishVersion(version, github, mirrors) {
       `GitHub did not publish ${version}: ${end.html_url}\nNothing is left of it. Correct what this page says, then run the same command.`,
     );
   }
+  let main = fetchMain(github);
   try {
-    run("git", "push", "--quiet", github, `${commit}:refs/heads/main`);
+    // A pull request may have been merged during the publication.
+    main = isPartOf(main, commit)
+      ? commit
+      : commitElsewhere(main, () => {
+          run("git", "merge", "--quiet", "-m", `🔀 Merge ${version}`, tag);
+        });
+    run("git", "push", "--quiet", github, `${main}:refs/heads/main`);
   } catch {
     throw new Error(
-      `${version} is published, but Obsidian does not see it before main has it.\nRun the same command again. If main changed on GitHub meanwhile, merge the tag ${version} into it.`,
+      `${version} is published, but Obsidian does not see it before main has it.\nRun the same command again. If the merge has conflicts, merge the tag ${version} into main by hand.`,
     );
   }
   for (const mirror of mirrors) {
     try {
-      run("git", "push", "--quiet", mirror, `${commit}:refs/heads/main`, tag);
+      run("git", "push", "--quiet", mirror, `${main}:refs/heads/main`, tag);
     } catch {
       console.error(
-        `The mirror did not get it. Later: git push ${mirror} ${commit}:refs/heads/main ${tag}`,
+        `The mirror did not get it. Later: git push ${mirror} ${main}:refs/heads/main ${tag}`,
       );
     }
   }
@@ -445,17 +561,16 @@ async function publish(wanted) {
   }
   mirrors.splice(mirrors.indexOf(github), 1);
 
-  git("fetch", "--quiet", "--no-tags", github, "main");
-  const main = git("rev-parse", "FETCH_HEAD");
-  const { version: last } = JSON.parse(git("show", `${main}:manifest.json`));
-  const started = git("ls-remote", "--refs", "--tags", github)
-    .split("\n")
-    .map((line) => line.split("refs/tags/")[1] ?? "")
-    .find((tag) => VERSION.test(tag) && comesAfter(tag, last));
+  const main = fetchMain(github);
+  const versions = listVersions(github);
+  const started = [...versions.keys()].find(
+    (version) => !isPartOf(versions.get(version) ?? "", main),
+  );
   if (started && wanted && wanted !== started) {
     throw new Error(`Finish ${started} first: mise run release`);
   }
-  const version = started ?? (await startVersion(github, main, last, wanted));
+  const version =
+    started ?? (await startVersion(github, main, versions, wanted));
   if (version) {
     await finishVersion(version, github, mirrors);
   }

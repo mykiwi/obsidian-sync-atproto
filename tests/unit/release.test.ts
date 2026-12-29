@@ -27,7 +27,11 @@ interface NodeChildProcess {
     parameters: string[],
     options: { cwd: string; env: Record<string, string | undefined> },
     done: (error: Error | null, stdout: string, stderr: string) => void,
-  ): { stdin: { end(text: string): void }; kill(): void };
+  ): {
+    stdin: { end(text: string): void };
+    stdout: { on(event: "data", listener: (text: string) => void): void };
+    kill(): void;
+  };
 }
 
 /**
@@ -200,14 +204,15 @@ function change(files: Record<string, string>): void {
  *
  * @param mode What to ask for.
  * @param version The version to publish.
- * @param answer What to answer to its question.
+ * @param answer What to answer to its question, or what gives the answer once
+ *   the question is there.
  * @param started What to do with the program that runs.
  * @returns Whether it went well, and what it printed.
  */
 async function runTool(
   mode: "publish" | "check" | "notes",
   version?: string,
-  answer = "",
+  answer: string | (() => string) = "",
   started?: (running: { kill(): void }) => void,
 ) {
   return new Promise<{ isRight: boolean; printed: string; problems: string }>(
@@ -220,7 +225,15 @@ async function runTool(
           resolve({ isRight: error === null, printed, problems });
         },
       );
-      running.stdin.end(answer);
+      if (typeof answer === "string") {
+        running.stdin.end(answer);
+      } else {
+        running.stdout.on("data", (text) => {
+          if (text.includes("(y/N)")) {
+            running.stdin.end(answer());
+          }
+        });
+      }
       started?.(running);
     },
   );
@@ -333,8 +346,9 @@ describe("the publication", () => {
 
   /**
    * What GitHub answers about the publication, or `null` while it runs.
+   * Without a run, the publication never started.
    */
-  let conclusion: "success" | "failure" | null;
+  let conclusion: "success" | "failure" | "absent" | null;
 
   /**
    * What happens on GitHub during the publication.
@@ -465,7 +479,8 @@ describe("the publication", () => {
           conclusion,
           html_url: "https://github.example/run",
         };
-        response.end(JSON.stringify({ workflow_runs: [run] }));
+        const runs = conclusion === "absent" ? [] : [run];
+        response.end(JSON.stringify({ workflow_runs: runs }));
       },
     );
     await new Promise<void>((done) => {
@@ -474,6 +489,7 @@ describe("the publication", () => {
     stop = () => {
       server.close();
     };
+    machine.RELEASE_PAUSE = "1";
     machine.GITHUB_API_URL = `http://127.0.0.1:${server.address().port}`;
   });
 
@@ -611,18 +627,83 @@ describe("the publication", () => {
     }
   });
 
-  test("keeps what was merged on GitHub meanwhile", async () => {
+  test("keeps what is merged during the publication", async () => {
     merge({ "CHANGELOG.md": withChanges("- Share a vault.") });
     let merged = "";
     meanwhile = () => {
       merged = merge({ "code.js": "from a pull request" });
     };
-    const { isRight, problems } = await runTool("publish", undefined, "y\n");
+    const { isRight } = await runTool("publish", undefined, "y\n");
+
+    expect(isRight).toBe(true);
+    const commit = find(GITHUB, "refs/heads/main");
+    expect(git(GITHUB, "log", "-1", "--format=%P", commit)).toBe(
+      `${merged} ${find(GITHUB, "refs/tags/0.3.0")}`,
+    );
+    expect(find(TANGLED, "refs/heads/main")).toBe(commit);
+    expect(git(GITHUB, "show", "main:manifest.json")).toContain("0.3.0");
+  });
+
+  test("does not publish what is merged during the question", async () => {
+    merge({ "CHANGELOG.md": withChanges("- Share a vault.") });
+    const { isRight, problems } = await runTool("publish", undefined, () => {
+      merge({ "code.js": "from a pull request" });
+      return "y\n";
+    });
 
     expect(isRight).toBe(false);
-    expect(problems).toContain("merge the tag 0.3.0 into it");
-    expect(find(GITHUB, "refs/heads/main")).toBe(merged);
+    expect(problems).toBe(
+      "main changed on GitHub meanwhile. Run the command again.\n",
+    );
+    expect(find(GITHUB, "refs/tags/0.3.0")).toBe("");
   });
+
+  test("tells which lines came after the last version", async () => {
+    merge({
+      "CHANGELOG.md": withChanges("- Share a vault.").replace(
+        "- Read the log:",
+        "- Come from an old\n  pull request.\n- Read the log:",
+      ),
+    });
+    const { printed, problems } = await runTool("publish", undefined, "n\n");
+
+    expect(problems).toBe(
+      "Under 0.2.0, CHANGELOG.md has lines that came after it. If they are new, move them under Unreleased:\n- Come from an old pull request.\n\n",
+    );
+    expect(printed).toContain("Publish this as 0.3.0?");
+  });
+
+  test("corrects a version that was taken back", async () => {
+    merge({ "CHANGELOG.md": withChanges("- Share a vault.") });
+    await runTool("publish", undefined, "y\n");
+    merge({
+      ...READY,
+      "CHANGELOG.md": withChanges("### Fixed\n\n- Open an old vault."),
+    });
+    const { isRight, printed } = await runTool("publish", undefined, "y\n");
+
+    expect(printed).toContain("Publish this as 0.3.1?");
+    expect(isRight).toBe(true);
+    expect(find(GITHUB, "refs/heads/main")).toBe(
+      find(GITHUB, "refs/tags/0.3.1"),
+    );
+  });
+
+  test.each([
+    ["absent", "GitHub did not start"],
+    [null, "GitHub has not finished"],
+  ] as const)(
+    "says what to do when GitHub does not answer: %s",
+    async (state, problem) => {
+      merge({ "CHANGELOG.md": withChanges("- Share a vault.") });
+      conclusion = state;
+      const { isRight, problems } = await runTool("publish", undefined, "y\n");
+
+      expect(isRight).toBe(false);
+      expect(problems).toContain(problem);
+      expect(find(GITHUB, "refs/tags/0.3.0")).not.toBe("");
+    },
+  );
 
   test("does not need the mirror", async () => {
     merge({ "CHANGELOG.md": withChanges("- Share a vault.") });

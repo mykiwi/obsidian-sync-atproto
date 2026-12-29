@@ -259,8 +259,8 @@ count. GitHub runs every check, builds the plugin, signs its files and publishes
 them, and Obsidian offers them to the users at once.
 
 If GitHub refuses, nothing is left of the version: correct, and run the command
-again. If a sign-in page is old, run `mise run oauth:deploy` first. After an
-interruption, the same command goes on.
+again. If a sign-in page is old, run `mise run oauth:deploy` first, from a folder
+that has the `main` of GitHub. After an interruption, the same command goes on.
 
 - `docs/format.md`: the records and the encryption, precise enough to write
   another program that reads a vault.
