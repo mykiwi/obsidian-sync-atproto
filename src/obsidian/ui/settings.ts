@@ -19,6 +19,7 @@ import {
   openUnlock,
 } from "./keys.js";
 import type { AppModel, KeyInfo } from "../../core/app/model.js";
+import type { Progress } from "../../core/contracts.js";
 import { openSetup } from "./setup.js";
 import { describeStatus } from "./status.js";
 import { StoragePage, totalOf } from "./storage.js";
@@ -474,7 +475,7 @@ export class AtprotoSettingTab extends PluginSettingTab {
    */
   private followKeys(show: (keys: KeyInfo[] | string) => void): () => void {
     let turn = 0;
-    let wasSyncing = false;
+    let last: Progress | null | undefined;
     const read = async () => {
       turn += 1;
       const mine = turn;
@@ -485,12 +486,16 @@ export class AtprotoSettingTab extends PluginSettingTab {
       }
     };
     const update = () => {
-      // The progress of a cycle changes many times in a second.
-      const isSyncing = this.model.status().activity.kind === "syncing";
-      if (!isSyncing || !wasSyncing) {
+      const { activity } = this.model.status();
+      const progress =
+        activity.kind === "syncing" ? activity.progress : undefined;
+      // The progress of a cycle changes many times in a second. When it stands
+      // still, the model tells something else, which can be a new key: a sync
+      // of many batches is too long to wait for its end.
+      if (last === undefined || progress === undefined || progress === last) {
         void read();
       }
-      wasSyncing = isSyncing;
+      last = progress;
     };
     update();
     return this.model.subscribe(update);

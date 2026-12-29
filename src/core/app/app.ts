@@ -215,6 +215,12 @@ export class App implements AppModel {
   private progress: Progress | null = null;
 
   /**
+   * Indicates if the last cycle left something to the next one, which starts at
+   * once.
+   */
+  private hasMore = false;
+
+  /**
    * When the vault and the server last agreed.
    */
   private syncedAt: number | null = null;
@@ -1290,7 +1296,10 @@ export class App implements AppModel {
     if (this.memory.get("locked")) {
       return { kind: "locked" };
     }
-    const isRunning = this.cadence?.state === "running";
+    const isRunning =
+      this.cadence?.state === "running" ||
+      // Nothing is over between two batches.
+      (this.hasMore && this.cadence?.state === "scheduled");
     if (this.failure !== null && !isRunning) {
       return { kind: "failed", detail: this.failure };
     }
@@ -1663,6 +1672,7 @@ export class App implements AppModel {
     this.conflictList = null;
     this.measured = null;
     this.progress = null;
+    this.hasMore = false;
     this.outcome = null;
     this.failure = null;
     this.syncedAt = null;
@@ -1743,7 +1753,14 @@ export class App implements AppModel {
    * @param result The report, or the failure.
    */
   private ended(result: CycleReport | Error): void {
-    this.progress = null;
+    this.hasMore =
+      !(result instanceof Error) &&
+      result.outcome.kind === "done" &&
+      result.again;
+    // Only what is not finished goes on in the next cycle.
+    if (!this.hasMore || this.progress?.done === this.progress?.total) {
+      this.progress = null;
+    }
     this.conflictList = null;
     if (result instanceof Error) {
       this.fail(result);

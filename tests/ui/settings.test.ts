@@ -247,6 +247,39 @@ describe("settings", () => {
     expect(lines()).toEqual([`Recovery key, created on ${formatDate(old)}`]);
   });
 
+  test("a key changed during a long sync is listed at once", async () => {
+    model.secrets = [{ kind: "recovery-key", label: "", createdAt: 0 }];
+    await draw();
+    const sending = { phase: "sending", total: 9 } as const;
+    model.become({ kind: "syncing", progress: { ...sending, done: 1 } });
+    model.become({ kind: "syncing", progress: { ...sending, done: 2 } });
+    await settle();
+    expect(row("Add a passphrase").isConnected).toBe(true);
+    model.secrets = [
+      ...model.secrets,
+      { kind: "passphrase", label: "", createdAt: 0 },
+    ];
+    model.emit();
+    await settle();
+    expect(row("Change passphrase").isConnected).toBe(true);
+  });
+
+  test("the progress of a sync does not read the keys again", async () => {
+    await draw();
+    const sending = { phase: "sending", total: 9 } as const;
+    model.become({ kind: "syncing", progress: { ...sending, done: 0 } });
+    await settle();
+    const before = model.callsOf("keys").length;
+    for (const done of [1, 2, 3]) {
+      model.become({ kind: "syncing", progress: { ...sending, done } });
+    }
+    await settle();
+    expect(model.callsOf("keys")).toHaveLength(before);
+    model.become({ kind: "synced", at: 0, pending: false });
+    await settle();
+    expect(model.callsOf("keys").length).toBeGreaterThan(before);
+  });
+
   test("the controls use seconds and megabytes", async () => {
     await draw();
     const delay = row("Delay after a change").querySelector("input")!;

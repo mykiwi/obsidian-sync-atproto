@@ -15,6 +15,8 @@ import {
 } from "../helpers/fake-platform.js";
 import type { FakeServer } from "../helpers/fake-remote.js";
 import type { Hook } from "../helpers/hook.js";
+import { waiting } from "../helpers/journal.js";
+import { Random } from "../helpers/random.js";
 import { Component, App as ObsidianApp } from "../mocks/obsidian.js";
 
 /**
@@ -402,6 +404,144 @@ describe("a cycle that waits for its turn", () => {
     await Promise.all([counting, synced, left]);
     expect(server.requests).toHaveLength(requests);
     expect(lists).toBe(2);
+    await app.stop();
+  });
+});
+
+describe("a sending in several batches", () => {
+  test("nothing looks finished between two of them", async () => {
+    const { platform, app } = await scene();
+    for (const [seed, path] of ["b.jpg", "c.jpg"].entries()) {
+      platform.vault.put(path, new Random(seed).bytes(9 * 1024 * 1024));
+    }
+    const seen: string[] = [];
+    app.subscribe(() => seen.push(app.status().activity.kind));
+    await app.syncNow();
+    expect(app.status().activity).toEqual({
+      kind: "syncing",
+      progress: { phase: "sending", done: 1, total: 2 },
+    });
+    while (app.status().activity.kind === "syncing") {
+      platform.timers.pass(0);
+      await new Promise((resolve) => {
+        setTimeout(resolve, 5);
+      });
+    }
+    expect(app.status().activity.kind).toBe("synced");
+    expect(seen.filter((kind) => kind !== "syncing")).toEqual(["synced"]);
+    await app.stop();
+  });
+
+  test("an edit between two of them does not hold the next one", async () => {
+    const { platform, app, cycles } = await scene();
+    for (const [seed, path] of ["b.jpg", "c.jpg"].entries()) {
+      platform.vault.put(path, new Random(seed).bytes(9 * 1024 * 1024));
+    }
+    await app.syncNow();
+    cycles();
+    platform.vault.put("a.md", "edited");
+    app.changed(true);
+    while (app.status().activity.kind === "syncing") {
+      platform.timers.pass(0);
+      await new Promise((resolve) => {
+        setTimeout(resolve, 5);
+      });
+    }
+    expect(cycles()).toBeGreaterThan(0);
+    expect(app.fileHistory("a.md")).toHaveLength(2);
+    expect(app.fileHistory("c.jpg")).toHaveLength(1);
+    await app.stop();
+  });
+
+  test("a key changed between two of them is told while the progress stands still", async () => {
+    const { platform, app } = await scene();
+    for (const [seed, path] of ["b.jpg", "c.jpg"].entries()) {
+      platform.vault.put(path, new Random(seed).bytes(9 * 1024 * 1024));
+    }
+    await app.syncNow();
+    const progress = () => {
+      const { activity } = app.status();
+      return activity.kind === "syncing" ? activity.progress : undefined;
+    };
+    const before = progress();
+    expect(before).toMatchObject({ phase: "sending", done: 1 });
+    const told: ReturnType<typeof progress>[] = [];
+    app.subscribe(() => told.push(progress()));
+    await app.changePassphrase("correct horse battery staple");
+    expect(await app.keys()).toHaveLength(2);
+    // The settings read the keys again because it is the same object.
+    expect(told[told.length - 1]).toBe(before);
+    await app.stop();
+  });
+
+  test("a device whose automatic sync is turned off meanwhile does not look busy", async () => {
+    const { platform, app } = await scene();
+    for (const [seed, path] of ["b.jpg", "c.jpg"].entries()) {
+      platform.vault.put(path, new Random(seed).bytes(9 * 1024 * 1024));
+    }
+    await app.syncNow();
+    expect(app.status().activity.kind).toBe("syncing");
+    await app.updateSettings({ autoSync: false });
+    expect(app.status().activity.kind).toBe("synced");
+    expect(platform.timers.planned).toBe(0);
+    await app.stop();
+  });
+});
+
+describe("a disk that surprises the cycle that writes on it", () => {
+  /**
+   * Let the first device receive two files, one of which finds its path taken.
+   */
+  async function surprise(): Promise<Scene> {
+    let act: (() => void) | undefined;
+    const device = await scene(({ method, when }) => {
+      if (method === "write" && when === "before") {
+        const run = act;
+        act = undefined;
+        run?.();
+      }
+    });
+    const { account, platform, recoveryKey } = device;
+    const { timers } = platform;
+    const phone = new FakePlatform(account, { timers });
+    const { app: other } = await joinVault(phone, recoveryKey);
+    phone.vault.put("x.md", "from the phone");
+    phone.vault.put("y.md", "from the phone");
+    await settle(other, timers);
+    await other.stop();
+    act = () => {
+      platform.vault.put("y.md", "from here");
+    };
+    return device;
+  }
+
+  test("what was received is not shown while the files are checked again", async () => {
+    const { app } = await surprise();
+    const seen: unknown[] = [];
+    app.subscribe(() => seen.push(app.status().activity));
+    await app.syncNow();
+    expect(seen).toContainEqual({
+      kind: "syncing",
+      progress: { phase: "receiving", done: 1, total: 1 },
+    });
+    expect(app.status().activity).toEqual({ kind: "syncing", progress: null });
+    await app.stop();
+  });
+
+  test("a pause of the server is not taken for a running cycle", async () => {
+    const { account, platform, app } = await surprise();
+    const until = platform.timers.time + 60 * 60 * 1000;
+    platform.vault.put("a.md", "edited");
+    account.hook = ({ method, when }) => {
+      if (method === "applyWrites" && when === "before") {
+        throw waiting(until, "writes");
+      }
+    };
+    await app.syncNow();
+    expect(app.status().activity).toEqual({ kind: "waiting", until });
+    await app.updateSettings({ autoSync: false });
+    await app.updateSettings({ autoSync: true });
+    expect(app.status().activity).toEqual({ kind: "waiting", until });
     await app.stop();
   });
 });
