@@ -34,6 +34,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Say when a file is too large for the server, instead of blaming the maximum
   size of your settings.
+- Keep a note that you rename to the name of a deleted one apart from it, even
+  when Obsidian was closed in the middle of a sync: the text of one no longer
+  ends up in the history of the other.
 
 ## [0.2.0] - 2026-12-29
 

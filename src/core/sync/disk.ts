@@ -141,7 +141,7 @@ export class DiskWriter {
       return busy;
     }
     // The user may have renamed a file that was left incomplete.
-    await applyEvents(this.context, { remember: true });
+    await applyEvents(this.context);
     // A temporary file may go back to its old path: the operations that were
     // waiting for that path are looked at before.
     const intents = [...this.context.state.intents.values()].sort(

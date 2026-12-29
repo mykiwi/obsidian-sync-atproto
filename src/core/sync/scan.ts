@@ -303,15 +303,13 @@ function followPending(
  * They have to move together: the half of a version would otherwise pass for a
  * modification of the user as soon as it has another name.
  *
+ * The index keeps the deletions as well: the events are forgotten here, and the
+ * app may end before the scan says what became of the files.
+ *
  * @param context The context of the cycle.
- * @param options What to do with the deletions.
- * @param options.remember Whether the index keeps them for a later scan.
  * @returns The files that an event deleted.
  */
-export async function applyEvents(
-  context: SyncContext,
-  { remember = false } = {},
-): Promise<Set<string>> {
+export async function applyEvents(context: SyncContext): Promise<Set<string>> {
   const { state } = context;
   const deleted = new Set<string>();
   if (state.events.size === 0) {
@@ -372,7 +370,7 @@ export async function applyEvents(
       moved.set(found.file, next);
     }
   }
-  for (const file of remember ? deleted : []) {
+  for (const file of deleted) {
     const entry = moved.get(file) ?? state.index.get(file)!;
     moved.set(file, { ...entry, absent: true });
   }
@@ -526,15 +524,14 @@ export async function scan(context: SyncContext): Promise<Scan> {
       renamed: wasRenamed,
       file: read,
     });
-    if (
-      read.hash === entry.hash &&
-      (read.mtime !== entry.mtime || entry.absent)
-    ) {
+    const isSame = read.hash === entry.hash;
+    if (entry.absent || (isSame && read.mtime !== entry.mtime)) {
       const { absent: _, ...rest } = entry;
+      const { size, mtime } = isSame ? read : entry;
       writes.push({
         table: "index",
         key: entry.file,
-        value: { ...rest, size: read.size, mtime: read.mtime },
+        value: { ...rest, size, mtime },
       });
     }
   }
